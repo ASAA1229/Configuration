@@ -1,0 +1,51 @@
+// Role gating helpers. These only decide what the UI shows; the backend enforces every permission.
+
+export const ROLE_ADMIN = "config-admin";
+export const ROLE_HELPDESK = "config-helpdesk";
+export const ROLE_EMPLOYEE = "employee";
+
+const A = [ROLE_ADMIN];
+const AH = [ROLE_ADMIN, ROLE_HELPDESK];
+
+export const ACTIONS = Object.freeze({
+  "admin.view": AH,
+  "employee.create": A, "employee.update": A, "employee.delete": A,
+  "employee.activate": A, "employee.deactivate": A, "employee.suspend": AH,
+  "department.manage": A, "assignment.manage": A,
+  "device.approve": AH, "device.suspend": AH, "device.reject": A, "device.revoke": A,
+  "enrollment.issue": A,
+  "application.write": A, "application.lifecycle": A,
+  "package.upload": A, "package.assign": A,
+  "policy.write": A, "policy.assign": A, "policy.rollback": A,
+  "rollout.control": A,
+  "portal.view": [ROLE_EMPLOYEE],
+});
+
+// Reads roles from Keycloak-style claims: realm_access.roles, resource_access[clientId].roles and a flat "roles" claim.
+export function extractRoles(claims, clientId) {
+  const out = new Set();
+  const add = (list) => { if (Array.isArray(list)) for (const r of list) if (typeof r === "string") out.add(r); };
+  if (!claims || typeof claims !== "object") return [];
+  add(claims.realm_access?.roles);
+  if (clientId) add(claims.resource_access?.[clientId]?.roles);
+  add(claims.roles);
+  return [...out];
+}
+
+// Unknown actions are denied.
+export function can(roles, action) {
+  const allowed = ACTIONS[action];
+  if (!allowed || !Array.isArray(roles)) return false;
+  return allowed.some((r) => roles.includes(r));
+}
+
+export const canViewAdmin = (roles) => can(roles, "admin.view");
+export const canUsePortal = (roles) => can(roles, "portal.view");
+export const isReadOnly = (roles) => canViewAdmin(roles) && !roles.includes(ROLE_ADMIN);
+
+export function primaryRoleLabel(roles) {
+  if (roles.includes(ROLE_ADMIN)) return "Administrator";
+  if (roles.includes(ROLE_HELPDESK)) return "Helpdesk (limited)";
+  if (roles.includes(ROLE_EMPLOYEE)) return "Employee";
+  return "No role";
+}
