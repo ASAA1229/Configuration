@@ -28,7 +28,7 @@ export async function render(ctx) {
     const sha256 = await sha256Hex(buf);
     step(`Hash ${sha256.slice(0, 16)}…`);
     step("Creating package record…");
-    const rec = await api.post("/admin/packages", { applicationId: v.applicationId, version: v.version.trim(), fileName: file.name, sizeBytes: file.size, sha256 });
+    const rec = await api.post("/admin/packages", { applicationId: v.applicationId, version: v.version.trim(), fileName: file.name, sizeBytes: file.size, sha256, detectionKey: (v.detectionKey ?? "").trim() || undefined });
     step("Uploading content…");
     const done = await api.upload(`/admin/packages/${rec.id}/content`, buf);
     step("Signature check finished", done.signatureStatus);
@@ -45,6 +45,7 @@ export async function render(ctx) {
   form.append(err,
     formField({ name: "applicationId", label: "Application", type: "select", required: true, options: apps.items.map((a) => ({ value: a.id, label: a.name })) }),
     formField({ name: "version", label: "Version", required: true, help: "For example 1.5.3" }),
+    formField({ name: "detectionKey", label: "Install detection", help: "How the agent confirms the install: an MSI product code like {XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX} or a registry key like HKLM\SOFTWARE\Vendor\App. Required by the server." }),
     formField({ name: "file", label: "Package file", type: "file", required: true, help: "Signed installers only. The signature is checked by the server." }), submit);
 
   async function assign(row) {
@@ -61,7 +62,7 @@ export async function render(ctx) {
       go.disabled = true; errBox.classList.add("hidden");
       try {
         const res = await api.post(`/admin/packages/${row.id}/assign`, { target: { type: typeSel.value, id: tSel.value } });
-        handle.close(); toast(`Rollout started: ${res.rollout?.total ?? 0} device(s) targeted.`); table.reload(); ctx.go("#/rollouts");
+        handle.close(); toast(res.rollout?.total != null ? `Rollout started: ${res.rollout.total} device(s) targeted.` : "Assigned. Devices pick the package up on their next sync."); table.reload(); ctx.go("#/rollouts");
       } catch (ex) { errBox.textContent = describeError(ex); errBox.classList.remove("hidden"); go.disabled = false; }
     } }, "Assign and start rollout");
     const handle = openDialog({ title: `Assign ${row.name}`, body: h("div", {}, errBox, h("p", { class: "muted" }, "Assigning starts a rollout. You can pause or roll it back from Rollouts."), fields), actions: [btn("Cancel", () => handle.close(), { sm: false }), go] });
