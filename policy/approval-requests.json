@@ -127,6 +127,28 @@
           "ownerAction": "approve-or-remove"
         }
       ]
+    },
+    {
+      "id": "REQ-20261130-4F2ACBBF",
+      "status": "pending-owner",
+      "createdAt": "2026-11-30T19:23:34.598Z",
+      "requestedBy": "jarvis-agent (JRV-D10/JRV-T05 VS Code extension-host tests)",
+      "reason": "new devDependency @vscode/test-electron 2.5.2 (MIT, Microsoft) for real extension-host tests; manual-only CI job; JARVIS branch feat/vscode-ext-tests-ci",
+      "items": [
+        {
+          "findingId": "DEP-NEW:76b2867f96",
+          "code": "DEP-NEW",
+          "inventoryId": "dep-34c25172fb79",
+          "repo": "JARVIS",
+          "subject": "JARVIS vscode-extension/package.json [devDependencies]: @vscode/test-electron",
+          "ownerAction": "approve-or-remove"
+        }
+      ],
+      "suggestedCovers": [
+        {
+          "inventoryId": "dep-34c25172fb79"
+        }
+      ]
     }
   ]
 }
