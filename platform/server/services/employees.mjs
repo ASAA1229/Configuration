@@ -14,7 +14,7 @@ const TRANSITIONS = {
   deactivate: { from: ["created", "active", "suspended"], to: "deactivated" },
 };
 
-export function createEmployeeService({ db, audit, keycloak, now = () => new Date() }) {
+export function createEmployeeService({ db, audit, keycloak, sessionIdleMinutes = 480, now = () => new Date() }) {
   const ts = () => now().toISOString();
 
   // ----- departments
@@ -258,6 +258,30 @@ export function createEmployeeService({ db, audit, keycloak, now = () => new Dat
       else run(db, "INSERT INTO sessions(id, employee_id, subject, first_seen_at, last_seen_at, revoked_at, revoked_by) VALUES (?,?,?,?,?,?,?)", sessionId, principal.employeeId ?? null, principal.sub, ts(), ts(), ts(), principal.sub);
       audit.append({ ...actor, action: "session.revoke", targetType: "session", targetId: sessionId, detail: { keycloak: keycloakStatus } });
       return { revoked: true, platform: "revoked", keycloak: keycloakStatus };
+    },
+    // Idle expiry: a session unused for longer than sessionIdleMinutes is revoked by the platform (token exp still applies on top).
+    isExpired(principal) {
+      if (!principal.sid) return false;
+      const row = one(db, "SELECT last_seen_at, revoked_at FROM sessions WHERE id = ?", principal.sid);
+      if (!row || row.revoked_at) return false;
+      if (now().getTime() - Date.parse(row.last_seen_at) <= sessionIdleMinutes * 60_000) return false;
+      run(db, "UPDATE sessions SET revoked_at = ?, revoked_by = 'system:idle-expiry' WHERE id = ?", ts(), principal.sid);
+      audit.append({ actorType: "system", action: "session.expired", targetType: "session", targetId: principal.sid, detail: { idleMinutes: sessionIdleMinutes } });
+      return true;
+    },
+    // Admin/offboarding: revoke every session of an employee on the platform and, when configured, in Keycloak.
+    async revokeAllForEmployee(employeeId, actor, reason = "admin") {
+      const emp = employees.getRow(employeeId);
+      const n = run(db, "UPDATE sessions SET revoked_at = ?, revoked_by = ? WHERE revoked_at IS NULL AND (employee_id = ? OR subject = ?)", ts(), `admin:${reason}`, employeeId, emp.keycloak_user_id ?? "").changes;
+      let keycloakStatus = "not_linked";
+      if (emp.keycloak_user_id) {
+        keycloakStatus = "queued";
+        if (keycloak.configured) {
+          try { await keycloak.logoutUser(emp.keycloak_user_id); keycloakStatus = "logged_out"; } catch (err) { keycloakStatus = `failed: ${err.message}`; }
+        }
+      }
+      audit.append({ ...actor, action: "session.revoke_all", targetType: "employee", targetId: employeeId, detail: { revoked: Number(n), reason, keycloak: keycloakStatus } });
+      return { revoked: Number(n), keycloak: keycloakStatus };
     },
     isRevoked: (sid) => Boolean(sid && one(db, "SELECT 1 FROM sessions WHERE id = ? AND revoked_at IS NOT NULL", sid)),
     touch: touchSession,

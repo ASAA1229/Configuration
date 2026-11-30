@@ -101,7 +101,7 @@ test("committed policy bundle fixture verifies and matches the agent's policies 
   assert.equal(p.session.portalUrl, "https://portal.example.test");
   assert.equal(p.packages.uninstallUnassigned, false);
   assert.ok(p.override.token.expiresAt && p.override.signature);
-  assert.equal(verifyOverrideToken({ payload: p.override.token, signature: p.override.signature }, f.serverSigningPublicKeyPem, { deviceId: p.meta.deviceId }).valid, true);
+  assert.equal(verifyOverrideToken({ payload: p.override.token, signature: p.override.signature }, f.serverSigningPublicKeyPem, { deviceId: p.meta.deviceId, now: new Date(Date.parse(p.override.token.issuedAt) + 60_000) }).valid, true); // fixture token is time-bound (1 h): check inside its validity window, not at wall-clock now
 });
 
 test("committed package fixture: manifest signature, hash and the unsigned agent hints", () => {
