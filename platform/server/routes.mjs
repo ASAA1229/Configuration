@@ -160,6 +160,13 @@ route("GET", "/admin/overrides", { auth: "user", roles: STAFF, tag: "Policies", 
 route("POST", "/admin/overrides", { auth: "user", roles: ADMIN, tag: "Policies", summary: "Issue a signed emergency override (max 72 hours) that forces agents to audit mode", req: obj({ scope: "string!", deviceId: "string", reason: "string!", ttlMinutes: "integer" }) }, (c) => ({ status: 201, body: c.svc.policies.overrides.create(c.body, c.actor) }));
 route("POST", "/admin/overrides/{id}/revoke", { auth: "user", roles: ADMIN, tag: "Policies", summary: "Stop including an override in new bundles (agents drop a cached one at its expiry)" }, (c) => { c.svc.policies.overrides.revoke(c.params.id, c.actor); return { status: 204 }; });
 
+// ---- application access decisions and operator backups
+route("POST", "/admin/access/evaluate", { auth: "user", roles: STAFF, tag: "Access", summary: "What-if application access decision for an employee/device (audited)", req: obj({ app: "string!", employeeId: "string", deviceId: "string" }) }, (c) => ({ body: c.svc.access.evaluate(c.body, c.actor) }));
+route("GET", "/agent/access", { auth: "device", tag: "Agent", summary: "Application access decision for the device's employee (?app=)" }, (c) => ({ body: c.svc.access.forDevice(c.device, String(c.query.app ?? ""), c.actor) }));
+route("GET", "/portal/access", { auth: "user", roles: EMPLOYEE, portal: true, tag: "Portal", summary: "Application access decision for my own device (?app=&deviceId=)" }, (c) => ({ body: c.svc.access.forEmployee(c.principal.employee, { app: String(c.query.app ?? ""), deviceId: String(c.query.deviceId ?? "") }, c.actor) }));
+route("GET", "/admin/backups", { auth: "user", roles: ADMIN, tag: "Operations", summary: "Database backups in the backup directory" }, (c) => ({ body: { items: c.svc.backups.list() } }));
+route("POST", "/admin/backups", { auth: "user", roles: ADMIN, tag: "Operations", summary: "Create a consistent database backup (restore is an offline operator action)" }, (c) => ({ status: 201, body: c.svc.backups.create(c.actor) }));
+
 // ---- admin: monitoring, audit, identity, ASAA
 route("GET", "/admin/monitoring/health", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Operational health (same as /admin/status)" }, (c) => ({ body: c.svc.monitoring.operationalStatus() }));
 route("GET", "/admin/monitoring/connectivity", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Approved device connectivity: total, online, stale, offline" }, (c) => ({ body: c.svc.monitoring.connectivity() }));
