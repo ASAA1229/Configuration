@@ -1,0 +1,77 @@
+name: Windows agent CI
+
+# Builds and tests the endpoint agent (agent/windows) on a GitHub-hosted Windows runner. Runs only when agent code
+# changes. Code signing is skipped unless the repository secrets AGENT_SIGNING_CERT_BASE64 and AGENT_SIGNING_CERT_PASSWORD
+# exist; certificates are never committed and are written to a temporary file that is deleted afterwards.
+
+on:
+  push:
+    branches: [new]
+    paths:
+      - "agent/windows/**"
+      - ".github/workflows/agent-windows-ci.yml"
+  pull_request:
+    branches: [new, dev, main]
+    paths:
+      - "agent/windows/**"
+      - ".github/workflows/agent-windows-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: dotnet build and test (agent/windows)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      SIGNING_CERT_BASE64: ${{ secrets.AGENT_SIGNING_CERT_BASE64 }}
+      SIGNING_CERT_PASSWORD: ${{ secrets.AGENT_SIGNING_CERT_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+          dotnet-quality: preview
+      - name: Import signing certificate (only when the signing secrets are configured)
+        shell: pwsh
+        run: |
+          if (-not $env:SIGNING_CERT_BASE64) { Write-Host 'Signing skipped: AGENT_SIGNING_CERT_BASE64 is not configured.'; exit 0 }
+          $pfx = Join-Path $env:RUNNER_TEMP 'agent-signing.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_BASE64))
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password (ConvertTo-SecureString $env:SIGNING_CERT_PASSWORD -AsPlainText -Force)
+          Remove-Item $pfx -Force
+          "CFG_SIGN_THUMBPRINT=$($cert.Thumbprint)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Test, publish and (when configured) sign - agent/windows/build.ps1
+        shell: pwsh
+        run: ./agent/windows/build.ps1
+      - name: Signed installer package (only when the signing certificate secret is configured)
+        shell: pwsh
+        run: |
+          if (-not $env:CFG_SIGN_THUMBPRINT) { Write-Host 'NOTE: installer not signed or published: AGENT_SIGNING_CERT_BASE64 is not configured (owner item: production code-signing certificate).'; exit 0 }
+          if (-not (Select-String -Path ./agent/windows/build.ps1 -Pattern '\$Zip' -Quiet)) { Write-Host 'NOTE: build.ps1 has no -Zip switch on this branch (agent-hardening PR); installer packaging skipped.'; exit 0 }
+          ./agent/windows/build.ps1 -Zip
+          "SIGNED_INSTALLER=1" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Upload signed installer
+        if: env.SIGNED_INSTALLER == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cfg-agent-signed-installer
+          path: agent/windows/out/CfgAgent-*.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-windows-test-results
+          path: "**/TestResults/*.trx"
+          if-no-files-found: ignore
+          retention-days: 14
