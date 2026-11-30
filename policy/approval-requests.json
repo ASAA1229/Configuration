@@ -127,6 +127,24 @@
           "ownerAction": "approve-or-remove"
         }
       ]
+    },
+    {
+      "id": "REQ-20261130-0A51C0DE",
+      "kind": "dependency",
+      "status": "pending-owner",
+      "createdAt": "2026-11-30T12:00:00.000Z",
+      "requestedBy": "development-agent (cfg-e2e: TOTP enrollment QR code)",
+      "reason": "Vendored MIT QR encoder so the portal can show a TOTP enrollment QR code without a CDN (the CSP allows same-origin scripts only). checks/check-dependency-approval.mjs scans npm/python/docker only, so this request was recorded manually in the same schema. A request is not an approval; remove platform/web/shared/vendor/qrcodegen and platform/web/shared/qr.mjs to roll back.",
+      "items": [
+        {
+          "findingId": "DEP-NEW:vendored-qrcodegen",
+          "code": "DEP-NEW",
+          "repo": "Configuration",
+          "ecosystem": "vendored-js",
+          "subject": "Configuration platform/web/shared/vendor/qrcodegen (Project Nayuki QR Code generator v1.8.0, MIT, free; see VENDOR.json for source URL, hashes and the mechanical TS-to-ESM conversion)",
+          "ownerAction": "approve-or-remove"
+        }
+      ]
     }
   ]
 }

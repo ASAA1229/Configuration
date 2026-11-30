@@ -28,5 +28,5 @@ export class Element_ extends Node_ {
   }
 }
 export function installDom() {
-  globalThis.document = { body: new Element_("body"), createElement: (t) => new Element_(t), createTextNode: (t) => new Text_(t) };
+  globalThis.document = { body: new Element_("body"), createElement: (t) => new Element_(t), createElementNS: (ns, t) => new Element_(t), createTextNode: (t) => new Text_(t) };
 }

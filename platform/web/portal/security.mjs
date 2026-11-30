@@ -1,9 +1,10 @@
 // Portal "Security" page: authenticator (TOTP) enrollment, verification, recovery codes shown once, recovery-code sign-in.
-// The QR image is NOT_YET_AVAILABLE (no vetted QR encoder is bundled and the CSP forbids third-party scripts): the
+// The QR image is drawn locally with the vendored MIT encoder (shared/vendor/qrcodegen); the
 // otpauth link and the manual key work in Google Authenticator and every RFC 6238 app.
 import { h, replaceChildren } from "/shared/dom.mjs";
 import { toast, toastError, badge, copyText } from "/shared/ui.mjs";
 import { describeError } from "/shared/api.mjs";
+import { renderQrSvg } from "/shared/qr.mjs";
 import { groupSecret, normalizeTotp, normalizeRecovery, isOtpauthUri, mfaStage } from "./mfa-logic.mjs";
 
 export async function securityPage(api) {
@@ -39,12 +40,17 @@ export async function securityPage(api) {
     return a;
   }
 
+  // The QR encodes the same otpauth URI (and secret) as the setup key below; it is drawn locally and only inside this card.
+  function qrBlock(uri) {
+    try { return h("div", { id: "mfa-qr", class: "qr" }, renderQrSvg(uri, { label: "Authenticator setup QR code" })); } catch { return h("p", { class: "small muted" }, "(QR code unavailable; use the setup key.)"); }
+  }
+
   function confirmCard(enroll) {
     const err = errLine();
     const f = codeField("mfa-confirm-code", "6-digit code from the app", "Enter the code now showing in the app, then confirm.");
     const key = enroll ? [
       h("p", {}, "1. In the app choose Add account, then Enter a setup key (or open the link on your phone)."),
-      isOtpauthUri(enroll.otpauthUri) ? h("p", {}, otpauthLink(enroll.otpauthUri), " ", h("span", { class: "small muted" }, "(A QR image is not available yet.)")) : null,
+      isOtpauthUri(enroll.otpauthUri) ? h("div", { class: "stack" }, qrBlock(enroll.otpauthUri), h("p", {}, otpauthLink(enroll.otpauthUri))) : null,
       h("p", {}, "Setup key (shown once): ", h("code", { id: "mfa-secret", "aria-label": "Setup key" }, groupSecret(enroll.secret)), " ", h("button", { type: "button", class: "btn sm", onclick: async () => { await copyText(enroll.secret); toast("Key copied."); } }, "Copy")),
       h("p", { class: "small muted" }, "Time-based, 6 digits, 30 seconds, SHA-1."),
     ] : [h("p", { class: "muted" }, "Setup is in progress. Start again if you lost the key.")];
