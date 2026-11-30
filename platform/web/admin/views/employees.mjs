@@ -51,6 +51,23 @@ export async function render(ctx) {
     if (!ok) return;
     await run(() => api.post(`/admin/employees/${row.id}/deactivate`), { ok: (r) => `${row.name} deactivated. ${r?.devicesFlagged ?? 0} device(s) revoked.`, after: () => table.reload() });
   }
+  async function onboard(row) {
+    const r = await run(() => api.post(`/admin/employees/${row.id}/onboard`), { ok: `${row.name} onboarded and active. Share the one-time enrollment token with them.`, after: () => table.reload() });
+    if (r?.enrollmentToken) openDialog({ title: "Enrollment token (shown once)", body: h("div", { class: "stack" }, h("p", {}, "Give this one-time token to the employee. It expires at " + fmtDate(r.enrollmentToken.expiresAt) + "."), h("code", { id: "onboard-token" }, r.enrollmentToken.token), h("p", { class: "small muted" }, "The employee must also enroll an authenticator app in the portal under Security.")) });
+  }
+  async function offboard(row) {
+    if (!(await ctx.confirm({ title: `Offboard ${row.name}?`, danger: true, confirmLabel: "Offboard", typeToConfirm: row.name,
+      message: "Deactivates the employee, revokes all of their devices and sessions, and removes their authenticator." }))) return;
+    await run(() => api.post(`/admin/employees/${row.id}/offboard`, { reason: "Offboarding from admin console" }), { ok: (r) => `${row.name} offboarded. ${r?.devicesRevoked ?? 0} device(s) revoked.`, after: () => table.reload() });
+  }
+  async function resetMfa(row) {
+    if (!(await ctx.confirm({ title: `Reset MFA for ${row.name}?`, danger: true, confirmLabel: "Reset MFA", message: "Removes their authenticator and recovery codes. They must enroll again before using the portal." }))) return;
+    await run(() => api.post(`/admin/employees/${row.id}/mfa/reset`), { ok: `MFA reset for ${row.name}. They must enroll a new authenticator.` });
+  }
+  async function revokeSessions(row) {
+    if (!(await ctx.confirm({ title: `Revoke all sessions for ${row.name}?`, danger: true, confirmLabel: "Revoke sessions", message: "Signs this person out everywhere." }))) return;
+    await run(() => api.post(`/admin/employees/${row.id}/sessions/revoke`), { ok: `Sessions revoked for ${row.name}.` });
+  }
   const activate = (row) => run(() => api.post(`/admin/employees/${row.id}/activate`), { ok: `${row.name} is active again. Their devices stay suspended until a device is approved.`, after: () => table.reload() });
   async function remove(row) {
     if (!(await ctx.confirm({ title: `Delete ${row.name}?`, danger: true, confirmLabel: "Delete", typeToConfirm: row.name, message: "This permanently removes the employee record." }))) return;
@@ -97,6 +114,10 @@ export async function render(ctx) {
       btn("View", () => detail(row)),
       can("employee.update") ? btn("Edit", () => editEmployee(row)) : null,
       can("enrollment.issue") && ["active", "invited"].includes(row.status) ? btn("Issue token", () => ctx.go(`#/enrollment?employee=${encodeURIComponent(row.id)}`)) : null,
+      can("employee.onboard") && row.status === "invited" ? btn("Onboard", () => onboard(row), { kind: "primary" }) : null,
+      can("employee.mfa_reset") ? btn("Reset MFA", () => resetMfa(row)) : null,
+      can("employee.sessions_revoke") ? btn("Revoke sessions", () => revokeSessions(row), { kind: "danger" }) : null,
+      can("employee.offboard") && row.status !== "inactive" ? btn("Offboard", () => offboard(row), { kind: "danger" }) : null,
       can("employee.suspend") && row.status === "active" ? btn("Suspend", () => suspend(row), { kind: "danger" }) : null,
       can("employee.activate") && ["suspended", "inactive", "invited"].includes(row.status) ? btn("Activate", () => activate(row)) : null,
       can("employee.deactivate") && row.status !== "inactive" ? btn("Deactivate", () => deactivate(row), { kind: "danger" }) : null,

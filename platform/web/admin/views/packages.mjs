@@ -67,6 +67,10 @@ export async function render(ctx) {
     const handle = openDialog({ title: `Assign ${row.name}`, body: h("div", {}, errBox, h("p", { class: "muted" }, "Assigning starts a rollout. You can pause or roll it back from Rollouts."), fields), actions: [btn("Cancel", () => handle.close(), { sm: false }), go] });
   }
 
+  async function revoke(row) {
+    if (!(await ctx.confirm({ title: `Revoke ${row.name}?`, danger: true, confirmLabel: "Revoke package", message: "The package is removed from catalogs and agent lists and can no longer be downloaded or installed." }))) return;
+    await run(() => api.post(`/admin/packages/${row.id}/revoke`, { reason: "Revoked from admin console" }), { ok: `${row.name} revoked.`, after: () => table.reload() });
+  }
   const showDetail = async (row) => {
     const p = await api.get(`/admin/packages/${row.id}`);
     openDialog({ title: p.name, wide: true, body: kv([["Application", p.applicationName], ["Version", p.version], ["File", p.fileName], ["Size", fmtBytes(p.sizeBytes)], ["SHA-256", h("code", {}, p.sha256)], ["Signature", badge(p.signatureStatus)], ["Signer", p.signer ?? "—"], ["Uploaded", fmtDate(p.uploadedAt)],
@@ -80,6 +84,7 @@ export async function render(ctx) {
       { label: "Install status", render: (r) => `${r.installStatus.installed} ok / ${r.installStatus.pending} pending / ${r.installStatus.failed} failed` }, { label: "Assigned to", render: (r) => r.assignments?.map((a) => a.label).join(", ") || "—" }],
     load: ({ q, filters, page, pageSize }) => api.list("/admin/packages", { q, signatureStatus: filters.signatureStatus, page, pageSize }),
     rowActions: (row) => [btn("Details", () => showDetail(row)),
+      can("package.revoke") && row.signatureStatus !== "revoked" ? btn("Revoke", () => revoke(row), { kind: "danger" }) : null,
       can("package.assign") ? btn("Assign", () => assign(row), { kind: "primary", disabled: row.signatureStatus !== "verified", title: row.signatureStatus !== "verified" ? "Only packages with a verified signature can be assigned." : undefined }) : null],
     emptyText: "No packages yet.",
   });
