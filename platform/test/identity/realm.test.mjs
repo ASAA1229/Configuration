@@ -126,7 +126,12 @@ test("browser flow: bound, admins always get a second factor, recovery code is a
   assert.equal(cfg.config.condUserRole, "config-admin");
   assert.equal(cfg.config.negate, "false");
   const adminsFactors = flow("asaa factors admins").authenticationExecutions;
-  assert.deepEqual(adminsFactors.map((e) => [e.authenticator, e.requirement]), [["auth-otp-form", "ALTERNATIVE"], ["auth-recovery-authn-code-form", "ALTERNATIVE"]]);
+  assert.deepEqual(adminsFactors.map((e) => [e.authenticator ?? e.flowAlias, e.requirement]), [["auth-otp-form", "ALTERNATIVE"], ["auth-recovery-authn-code-form", "ALTERNATIVE"], ["asaa admin enrol", "ALTERNATIVE"]]);
+  // Live finding: an admin with no authenticator matches neither alternative (login error). The nested REQUIRED OTP enrols them;
+  // it needs its own amr reference or the token loses amr=otp (Keycloak records the last executed OTP form).
+  const enrol = flow("asaa admin enrol").authenticationExecutions;
+  assert.deepEqual(enrol.map((e) => [e.authenticator, e.requirement]), [["auth-otp-form", "REQUIRED"]]);
+  assert.equal(realm.authenticatorConfig.find((c) => c.alias === enrol[0].authenticatorConfig).config["default.reference.value"], "otp");
   const users = flow("asaa mfa users").authenticationExecutions;
   const neg = realm.authenticatorConfig.find((c) => c.alias === users[0].authenticatorConfig);
   assert.equal(neg.config.negate, "true", "the user flow skips admins so they are not asked twice");

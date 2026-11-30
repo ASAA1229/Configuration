@@ -2210,6 +2210,14 @@
         "condUserRole": "config-admin",
         "negate": "true"
       }
+    },
+    {
+      "alias": "asaa-otp-amr-enrol",
+      "config": {
+        "default.reference.value": "otp",
+        "default.max.age": "1800",
+        "max.age": "1800"
+      }
     }
   ],
   "authenticationFlows": [
@@ -2329,6 +2337,13 @@
           "authenticator": "auth-recovery-authn-code-form",
           "requirement": "ALTERNATIVE",
           "priority": 20
+        },
+        {
+          "requirement": "ALTERNATIVE",
+          "priority": 30,
+          "autheticatorFlow": true,
+          "flowAlias": "asaa admin enrol",
+          "userSetupAllowed": false
         }
       ]
     },
@@ -2385,6 +2400,23 @@
           "authenticator": "auth-recovery-authn-code-form",
           "requirement": "ALTERNATIVE",
           "priority": 20
+        }
+      ]
+    },
+    {
+      "alias": "asaa admin enrol",
+      "description": "First-time administrator: an unenrolled admin cannot be matched by the OTP/recovery alternatives, so this nested OTP (REQUIRED) adds the CONFIGURE_TOTP action",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-otp-form",
+          "authenticatorConfig": "asaa-otp-amr-enrol",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "autheticatorFlow": false,
+          "userSetupAllowed": false
         }
       ]
     }
