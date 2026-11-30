@@ -75,3 +75,135 @@ async function approvedDeviceRaw(employeeId) {
   return enrollDevice(ctx, kc, employeeId, { serial: "WEB-REAL-1" });
 }
 void approvedDevice;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Contract drift areas: departments, applications, packages, policies (by name), rollouts (agent releases), assignments.
+// Each test sends exactly what the admin views send and reads exactly the fields the views read.
+import { createHash } from "node:crypto";
+
+const sha = (b) => createHash("sha256").update(b).digest("hex");
+const missing = (o, keys) => keys.filter((k) => !(k in o));
+const must = (o, keys, what) => assert.deepEqual(missing(o, keys), [], `${what} is missing view fields`);
+
+test("departments: employee rows carry the department name; detail has devices and assignments", async () => {
+  const dep = await api.post("/admin/departments", { name: "Engineering (TEST DATA)" });
+  const emp = await api.post("/admin/employees", { name: "Row Dept (TEST DATA)", email: "row.dept@test.invalid", departmentId: dep.id });
+  await api.post(`/admin/employees/${emp.id}/activate`);
+  const rows = await api.list("/admin/employees", { departmentId: dep.id });
+  const row = rows.items.find((e) => e.id === emp.id);
+  assert.equal(row.department, "Engineering (TEST DATA)");
+  must(row, ["id", "name", "email", "department", "status"], "employee row");
+  const d = await enrollRaw(emp.id, "DEPT-1");
+  const detail = await api.get(`/admin/employees/${emp.id}`);
+  assert.equal(detail.department, "Engineering (TEST DATA)");
+  assert.ok(Array.isArray(detail.assignments));
+  assert.equal(detail.devices[0].id, d.id);
+  must(detail.devices[0], ["name", "os", "status", "lastCheckInAt"], "employee device");
+});
+
+test("applications: vendor/publisher, versions, derived lifecycle; unsupported lifecycle and availability say so", async () => {
+  const a = await api.post("/admin/applications", { name: "App Drift (TEST DATA)", vendor: "TEST Vendor", category: "Tools", description: "d" });
+  assert.equal(a.vendor, "TEST Vendor");
+  assert.equal(a.lifecycle, "draft");
+  must(a, ["id", "name", "vendor", "category", "lifecycle", "versions"], "application");
+  const edited = await api.put(`/admin/applications/${a.id}`, { name: "App Drift 2 (TEST DATA)", vendor: "TEST Vendor 2" });
+  assert.equal(edited.vendor, "TEST Vendor 2");
+  await api.post(`/admin/applications/${a.id}/versions`, { version: "1.2.3" });
+  const detail = await api.get(`/admin/applications/${a.id}`);
+  assert.equal(detail.lifecycle, "published");
+  assert.equal(detail.versions[0].version, "1.2.3");
+  must(detail.versions[0], ["status", "releasedAt", "packageId"], "application version");
+  const listed = await api.list("/admin/applications", { lifecycle: "published" });
+  assert.ok(listed.items.some((x) => x.id === a.id));
+  await assert.rejects(api.post(`/admin/applications/${a.id}/lifecycle`, { lifecycle: "retired" }), (e) => e.status === 501 && e.code === "not_yet_available");
+  await assert.rejects(api.put(`/admin/applications/${a.id}/availability`, { all: true }), (e) => e.status === 501);
+});
+
+test("packages: upload flow as the view does it, signature status, assignment labels, revoke", async () => {
+  const dep = await api.post("/admin/departments", { name: "Pkg Dept (TEST DATA)" });
+  const app = await api.post("/admin/applications", { name: "Pkg App (TEST DATA)", vendor: "V" });
+  const bytes = Buffer.from("TEMPORARY / TEST DATA package bytes");
+  const rec = await api.post("/admin/packages", { applicationId: app.id, version: "2.0.0", fileName: "pkg-app.msi", sizeBytes: bytes.length, sha256: sha(bytes), detectionKey: "{12345678-1234-1234-1234-123456789ABC}" });
+  assert.equal(rec.signatureStatus, "pending");
+  assert.equal(rec.fileName, "pkg-app.msi");
+  const done = await api.upload(`/admin/packages/${rec.id}/content`, bytes);
+  assert.equal(done.signatureStatus, "verified");
+  must(done, ["id", "name", "fileName", "sizeBytes", "sha256", "signatureStatus", "installStatus", "assignments"], "package");
+  assert.equal(done.sizeBytes, bytes.length);
+  assert.ok((await api.list("/admin/packages", { signatureStatus: "verified" })).items.some((p) => p.id === rec.id));
+  const res = await api.post(`/admin/packages/${rec.id}/assign`, { target: { type: "department", id: dep.id } });
+  assert.ok(res.rollout, "assign answers a rollout summary");
+  const detail = await api.get(`/admin/packages/${rec.id}`);
+  assert.equal(detail.assignments[0].label, "Pkg Dept (TEST DATA)");
+  await assert.rejects(api.post(`/admin/packages/${rec.id}/assign`, { target: { type: "os", id: "windows" } }), (e) => e.code === "not_yet_available");
+  assert.equal((await api.post(`/admin/packages/${rec.id}/revoke`, { reason: "TEST" })).signatureStatus, "revoked");
+  // a missing detection rule is the backend's 422 with details, not a silent default
+  await assert.rejects(api.post("/admin/packages", { applicationId: app.id, version: "2.0.1", fileName: "x.msi", sizeBytes: 1, sha256: sha("x") }), (e) => e.status === 422);
+});
+
+test("policies: addressed by name; versions are numbers; content/document, diff, rollback and assignments map", async () => {
+  const doc = (extra = {}) => ({ type: "securityBaseline", name: "Drift baseline", mode: "enforce", settings: { firewall: true, ...extra } });
+  const valid = await api.post("/admin/policies/validate", { content: doc() });
+  assert.equal(valid.valid, true);
+  await api.post("/admin/policies", { name: "drift-policy", description: "TEST DATA", content: doc() });
+  const v2 = await api.post("/admin/policies/drift-policy/versions", { content: doc({ screenLock: true }), note: "second" });
+  assert.equal(v2.number, 2);
+  assert.ok(Array.isArray((await api.post("/admin/policies/drift-policy/conflicts", { content: doc() })).conflicts));
+  const list = await api.list("/admin/policies");
+  const row = list.items.find((p) => p.id === "drift-policy");
+  assert.equal(row.versionCount, 2);
+  assert.ok(Array.isArray(row.assignments));
+  const detail = await api.get("/admin/policies/drift-policy");
+  must(detail, ["id", "name", "activeVersionId", "versions", "assignments"], "policy");
+  assert.equal(detail.activeVersionId, "2");
+  must(detail.versions[0], ["id", "number", "content", "createdAt", "createdBy", "note"], "policy version");
+  assert.equal(detail.versions.find((v) => v.id === "2").content.settings.screenLock, true);
+  const diff = await api.get("/admin/policies/drift-policy/diff", { from: "1", to: "2" });
+  assert.equal(diff.changes[0].type, "added");
+  const rolled = await api.post("/admin/policies/drift-policy/rollback", { versionId: "1" });
+  assert.equal(rolled.number, 3);
+  const dep = await api.post("/admin/departments", { name: "Pol Dept (TEST DATA)" });
+  const after = await api.post("/admin/policies/drift-policy/assign", { versionId: "3", target: { type: "department", id: dep.id } });
+  assert.equal(after.assignments[0].label, "Pol Dept (TEST DATA)");
+  assert.equal((await api.list("/admin/policies")).items.find((p) => p.id === "drift-policy").assignments.length, 1);
+  await assert.rejects(api.post("/admin/policies/drift-policy/assign", { target: { type: "os", id: "windows" } }), (e) => e.code === "not_yet_available");
+});
+
+test("rollouts are agent releases: rows, progress fields, pause, resume, rollback", async () => {
+  const token = adminToken(kc);
+  await ctx.api("POST", "/admin/agent-releases", { token, body: { version: "8.0.0", file: "agent-8.msi", installerType: "msi", sha256: sha("b"), size: 1 } });
+  const created = await ctx.api("POST", "/admin/agent-releases", { token, body: { version: "9.0.0", file: "agent-9.msi", installerType: "msi", sha256: sha("a"), size: 1, strategy: { type: "rings" }, previousVersion: "8.0.0" } });
+  assert.equal(created.status, 201, created.text);
+  const list = await api.list("/admin/rollouts");
+  const row = list.items.find((r) => r.id === "9.0.0");
+  must(row, ["id", "name", "applicationName", "version", "status", "startedAt", "total", "succeeded", "failed", "pending"], "rollout row");
+  assert.equal(row.status, "running");
+  assert.equal((await api.post("/admin/rollouts/9.0.0/pause")).status, "paused");
+  assert.ok((await api.list("/admin/rollouts", { status: "paused" })).items.some((r) => r.id === "9.0.0"));
+  assert.equal((await api.list("/admin/rollouts", { status: "running" })).items.some((r) => r.id === "9.0.0"), false);
+  assert.equal((await api.post("/admin/rollouts/9.0.0/resume")).status, "running");
+  assert.equal((await api.post("/admin/rollouts/9.0.0/rollback")).status, "rolled_back");
+  assert.equal((await api.get("/admin/rollouts/9.0.0")).version, "9.0.0");
+});
+
+test("employee assignments: policy and application assignments map to the assignment routes and back", async () => {
+  const emp = await api.post("/admin/employees", { name: "Assignee (TEST DATA)", email: "assignee@test.invalid" });
+  await api.post("/admin/policies", { name: "assign-policy", content: { type: "securityBaseline", name: "A", mode: "enforce", settings: { firewall: true } } });
+  const app = await api.post("/admin/applications", { name: "Assign App (TEST DATA)" });
+  await assert.rejects(api.post(`/admin/employees/${emp.id}/assignments`, { type: "application", id: app.id }), (e) => e.code === "no_verified_package");
+  const bytes = Buffer.from("TEMPORARY / TEST DATA assign app");
+  const rec = await api.post("/admin/packages", { applicationId: app.id, version: "1.0.0", fileName: "a.msi", sizeBytes: bytes.length, sha256: sha(bytes), detectionKey: "HKLM\\SOFTWARE\\TEST\\Assign" });
+  await api.upload(`/admin/packages/${rec.id}/content`, bytes);
+  await api.post(`/admin/employees/${emp.id}/assignments`, { type: "policy", id: "assign-policy" });
+  const both = await api.post(`/admin/employees/${emp.id}/assignments`, { type: "application", id: app.id });
+  assert.deepEqual(both.items.map((a) => a.type).sort(), ["application", "policy"]);
+  must(both.items[0], ["id", "type", "name"], "assignment");
+  assert.equal((await api.get(`/admin/employees/${emp.id}`)).assignments.length, 2);
+  for (const a of both.items) await api.del(`/admin/employees/${emp.id}/assignments/${a.id}`);
+  assert.equal((await api.get(`/admin/employees/${emp.id}/assignments`)).items.length, 0);
+});
+
+async function enrollRaw(employeeId, serial) {
+  const { enrollDevice } = await import("../server/helpers.mjs");
+  return enrollDevice(ctx, kc, employeeId, { serial });
+}

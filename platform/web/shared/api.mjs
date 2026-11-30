@@ -76,14 +76,28 @@ export function normalizeList(data) {
   return { items, total: Number.isFinite(data?.total) ? data.total : items.length };
 }
 
-import { adaptRequest, adaptResponse } from "./adapt.mjs";
+import { adaptRequest, adaptResponse, intercept } from "./adapt.mjs";
 
-export function createApi({ baseUrl = "/api/v1", getToken, onUnauthorized, fetchImpl, crypto: c } = {}) {
+// contract "platform" (default): talk to the real backend through the contract adapter. "mock": the TEMPORARY / TEST DATA mock
+// already speaks the view model, so nothing is adapted.
+export function createApi({ baseUrl = "/api/v1", getToken, onUnauthorized, fetchImpl, crypto: c, contract = "platform" } = {}) {
   const doFetch = fetchImpl ?? ((...a) => globalThis.fetch(...a));
+  const adapting = contract === "platform";
+  const cache = {};
+  const ctx = {
+    cache,
+    call: (m, p, o = {}) => request(m, p, { ...o, noAdapt: true }),
+    get: (p, q) => request("GET", p, { query: q }),
+  };
 
   async function request(method, path, opts = {}) {
     let { query, body, headers: extra, raw } = opts;
-    if (!raw) ({ method, query, body } = adaptRequest(method, path, query, body));
+    const origPath = path, origQuery = query, adapt = adapting && !opts.noAdapt;
+    if (adapt && !raw) {
+      const i = await intercept(method, path, query, body, ctx);
+      if (i.handled) return i.value;
+      ({ method, path, query, body } = adaptRequest(method, path, query, body));
+    }
     const requestId = newRequestId(c);
     const headers = { Accept: "application/json", "X-Request-Id": requestId, ...(extra ?? {}) };
     const token = getToken ? await getToken() : null;
@@ -105,9 +119,11 @@ export function createApi({ baseUrl = "/api/v1", getToken, onUnauthorized, fetch
       throw err;
     }
     if (res.status === 204) return null;
-    try { return adaptResponse(path, await res.json()); } catch {
+    let json;
+    try { json = await res.json(); } catch {
       throw new ApiError({ status: res.status, code: "bad_response", message: "The server sent an unreadable response.", requestId });
     }
+    return adapt ? adaptResponse(origPath, json, ctx, origQuery) : json;
   }
 
   return {
