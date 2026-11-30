@@ -52,7 +52,7 @@ route("GET", "/me", { auth: "user", roles: ANY_USER, tag: "Me", summary: "Signed
     devices: c.principal.employee ? c.svc.devices.list({ employeeId: c.principal.employee.id }).items : [],
   },
 }));
-route("GET", "/me/mfa", { auth: "user", roles: ANY_USER, mfaExempt: true, tag: "MFA", summary: "Own MFA (TOTP) status" }, (c) => ({ body: c.svc.mfa.status(c.principal.employee) }));
+route("GET", "/me/mfa", { auth: "user", roles: ANY_USER, mfaExempt: true, tag: "MFA", summary: "Own MFA (TOTP) status" }, (c) => ({ body: { ...c.svc.mfa.status(c.principal.employee), source: c.config.mfaSource, idpAssertsOtp: c.principal.amr.includes("otp") } }));
 route("POST", "/me/mfa/enroll", { auth: "user", roles: ANY_USER, mfaExempt: true, tag: "MFA", summary: "Start TOTP enrollment (RFC 6238, Google Authenticator); returns the secret and otpauth URI once" }, (c) => ({ status: 201, body: c.svc.mfa.enroll(c.principal.employee, c.actor) }));
 route("POST", "/me/mfa/confirm", { auth: "user", roles: ANY_USER, mfaExempt: true, tag: "MFA", summary: "Confirm enrollment with a current code; returns one-time recovery codes", req: obj({ code: "string!" }) }, (c) => ({ body: c.svc.mfa.confirm(c.principal.employee, c.body, c.principal.sid, c.actor) }));
 route("POST", "/me/mfa/verify", { auth: "user", roles: ANY_USER, mfaExempt: true, tag: "MFA", summary: "Verify a TOTP code and mark this session MFA-verified (replay-protected, locks after repeated failures)", req: obj({ code: "string!" }) }, (c) => ({ body: c.svc.mfa.verify(c.principal.employee, c.body, c.principal.sid, c.actor) }));
