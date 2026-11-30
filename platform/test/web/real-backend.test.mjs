@@ -104,19 +104,33 @@ test("departments: employee rows carry the department name; detail has devices a
 test("applications: vendor/publisher, versions, derived lifecycle; unsupported lifecycle and availability say so", async () => {
   const a = await api.post("/admin/applications", { name: "App Drift (TEST DATA)", vendor: "TEST Vendor", category: "Tools", description: "d" });
   assert.equal(a.vendor, "TEST Vendor");
-  assert.equal(a.lifecycle, "draft");
-  must(a, ["id", "name", "vendor", "category", "lifecycle", "versions"], "application");
+  assert.equal(a.lifecycle, "draft", "the console creates drafts");
+  must(a, ["id", "name", "vendor", "category", "lifecycle", "versions", "availability"], "application");
   const edited = await api.put(`/admin/applications/${a.id}`, { name: "App Drift 2 (TEST DATA)", vendor: "TEST Vendor 2" });
   assert.equal(edited.vendor, "TEST Vendor 2");
   await api.post(`/admin/applications/${a.id}/versions`, { version: "1.2.3" });
   const detail = await api.get(`/admin/applications/${a.id}`);
-  assert.equal(detail.lifecycle, "published");
+  assert.equal(detail.lifecycle, "draft", "a version does not publish by itself");
   assert.equal(detail.versions[0].version, "1.2.3");
   must(detail.versions[0], ["status", "releasedAt", "packageId"], "application version");
-  const listed = await api.list("/admin/applications", { lifecycle: "published" });
-  assert.ok(listed.items.some((x) => x.id === a.id));
-  await assert.rejects(api.post(`/admin/applications/${a.id}/lifecycle`, { lifecycle: "retired" }), (e) => e.status === 501 && e.code === "not_yet_available");
-  await assert.rejects(api.put(`/admin/applications/${a.id}/availability`, { all: true }), (e) => e.status === 501);
+  const pub = await api.post(`/admin/applications/${a.id}/lifecycle`, { lifecycle: "published" });
+  assert.equal(pub.lifecycle, "published");
+  await assert.rejects(api.post(`/admin/applications/${a.id}/lifecycle`, { lifecycle: "draft" }), (e) => e.status === 409);
+  const dep = await api.post("/admin/departments", { name: "Avail (TEST DATA)" });
+  const av = await api.put(`/admin/applications/${a.id}/availability`, { all: false, departments: [dep.id], platforms: ["windows"] });
+  assert.deepEqual(av.availability, { all: false, departments: [dep.id], platforms: ["windows"] });
+  assert.deepEqual((await api.get(`/admin/applications/${a.id}`)).availability.platforms, ["windows"]);
+  await api.del(`/admin/applications/${a.id}`);
+  await assert.rejects(api.get(`/admin/applications/${a.id}`), (e) => e.status === 404);
+});
+
+test("applications: delete is refused while a package is assigned", async () => {
+  const a = await api.post("/admin/applications", { name: "App Assigned (TEST DATA)" });
+  const bytes = Buffer.from("TEMPORARY / TEST DATA assigned app");
+  const rec = await api.post("/admin/packages", { applicationId: a.id, version: "1.0.0", fileName: "z.msi", sizeBytes: bytes.length, sha256: sha(bytes), detectionKey: "HKLM\\SOFTWARE\\TEST\\Z" });
+  await api.upload(`/admin/packages/${rec.id}/content`, bytes);
+  await api.post(`/admin/packages/${rec.id}/assign`, { target: { type: "all", id: "*" } });
+  await assert.rejects(api.del(`/admin/applications/${a.id}`), (e) => e.status === 409 && e.code === "application_assigned");
 });
 
 test("packages: upload flow as the view does it, signature status, assignment labels, revoke", async () => {
@@ -135,7 +149,10 @@ test("packages: upload flow as the view does it, signature status, assignment la
   assert.ok(res.rollout, "assign answers a rollout summary");
   const detail = await api.get(`/admin/packages/${rec.id}`);
   assert.equal(detail.assignments[0].label, "Pkg Dept (TEST DATA)");
-  await assert.rejects(api.post(`/admin/packages/${rec.id}/assign`, { target: { type: "os", id: "windows" } }), (e) => e.code === "not_yet_available");
+  const byOs = await api.post(`/admin/packages/${rec.id}/assign`, { target: { type: "os", id: "windows" } });
+  assert.ok(byOs.rollout, "assignment by operating system is accepted");
+  assert.ok((await api.get(`/admin/packages/${rec.id}`)).assignments.some((a) => a.type === "os" && a.label === "os: windows"));
+  assert.equal(typeof (await api.get(`/admin/packages/${rec.id}`)).installStatus.pending, "number");
   assert.equal((await api.post(`/admin/packages/${rec.id}/revoke`, { reason: "TEST" })).signatureStatus, "revoked");
   // a missing detection rule is the backend's 422 with details, not a silent default
   await assert.rejects(api.post("/admin/packages", { applicationId: app.id, version: "2.0.1", fileName: "x.msi", sizeBytes: 1, sha256: sha("x") }), (e) => e.status === 422);
@@ -166,7 +183,8 @@ test("policies: addressed by name; versions are numbers; content/document, diff,
   const after = await api.post("/admin/policies/drift-policy/assign", { versionId: "3", target: { type: "department", id: dep.id } });
   assert.equal(after.assignments[0].label, "Pol Dept (TEST DATA)");
   assert.equal((await api.list("/admin/policies")).items.find((p) => p.id === "drift-policy").assignments.length, 1);
-  await assert.rejects(api.post("/admin/policies/drift-policy/assign", { target: { type: "os", id: "windows" } }), (e) => e.code === "not_yet_available");
+  const byOs = await api.post("/admin/policies/drift-policy/assign", { target: { type: "os", id: "windows" } });
+  assert.ok(byOs.assignments.some((a) => a.type === "os" && a.targetId === "windows"));
 });
 
 test("rollouts are agent releases: rows, progress fields, pause, resume, rollback", async () => {
@@ -207,3 +225,35 @@ async function enrollRaw(employeeId, serial) {
   const { enrollDevice } = await import("../server/helpers.mjs");
   return enrollDevice(ctx, kc, employeeId, { serial });
 }
+
+test("package rollouts: rows with install progress from agent reports, pause, resume, rollback through the rollout routes", async () => {
+  const { agentCall } = await import("../server/helpers.mjs");
+  const emp = await api.post("/admin/employees", { name: "Roll Owner (TEST DATA)", email: "roll.owner@test.invalid" });
+  await api.post(`/admin/employees/${emp.id}/activate`);
+  const dev = await enrollRaw(emp.id, "ROLL-1");
+  await api.post(`/admin/devices/${dev.id}/approve`);
+  const app = await api.post("/admin/applications", { name: "Roll App (TEST DATA)" });
+  const bytes = Buffer.from("TEMPORARY / TEST DATA roll app");
+  const rec = await api.post("/admin/packages", { applicationId: app.id, version: "3.0.0", fileName: "roll.msi", sizeBytes: bytes.length, sha256: sha(bytes), detectionKey: "HKLM\SOFTWARE\TEST\Roll" });
+  await api.upload(`/admin/packages/${rec.id}/content`, bytes);
+  await api.post(`/admin/applications/${app.id}/lifecycle`, { lifecycle: "published" }); // drafts are never offered to devices
+  await api.post(`/admin/packages/${rec.id}/assign`, { target: { type: "os", id: "windows" } });
+  const started = await api.post(`/admin/packages/${rec.id}/rollout`, { strategy: { type: "percentage", percent: 100 } });
+  assert.equal(started.state, "active");
+  const rep = await agentCall(ctx, dev, "POST", "/agent/install-status", { packageId: rec.id, version: "3.0.0", status: "installed" });
+  assert.equal(rep.status, 202, JSON.stringify(rep.json));
+  const rows = await api.list("/admin/rollouts");
+  const row = rows.items.find((r) => r.id === `pkg:${rec.id}`);
+  must(row, ["id", "name", "applicationName", "version", "status", "startedAt", "total", "succeeded", "failed", "pending"], "package rollout row");
+  assert.equal(row.status, "running");
+  assert.equal(row.name, "Roll App (TEST DATA) 3.0.0");
+  assert.ok(row.succeeded >= 1 && row.total >= row.succeeded);
+  assert.equal((await api.post(`/admin/rollouts/pkg:${rec.id}/pause`)).status, "paused");
+  assert.ok((await api.list("/admin/rollouts", { status: "paused" })).items.some((r) => r.id === `pkg:${rec.id}`));
+  assert.equal((await api.post(`/admin/rollouts/pkg:${rec.id}/resume`)).status, "running");
+  assert.equal((await api.get(`/admin/rollouts/pkg:${rec.id}`)).version, "3.0.0");
+  assert.equal((await api.post(`/admin/rollouts/pkg:${rec.id}/rollback`)).status, "rolled_back");
+  // package list shows the install summary in the view's installStatus shape
+  const p = (await api.list("/admin/packages")).items.find((x) => x.id === rec.id);
+  assert.ok(p.installStatus.installed >= 1);
+});

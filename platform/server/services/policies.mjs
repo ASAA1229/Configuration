@@ -6,13 +6,14 @@ import { all, one, run, tx } from "../db.mjs";
 import { ApiError, conflict, notFound } from "../errors.mjs";
 import * as core from "../core-adapter.mjs";
 import { intsOnly } from "../crypto.mjs";
-import { matches, subjectFor } from "./targeting.mjs";
+import { PLATFORMS, matches, subjectFor } from "./targeting.mjs";
 import { object, oneOf, str } from "../validate.mjs";
 
 const NAME = /^[a-z0-9][a-z0-9._-]{1,63}$/;
-const TARGETS = ["all", "employee", "department", "role", "device"];
-const targetFor = (r, deviceId, employeeId) => (r.target_type === "all" ? { level: "organization", id: "*" } : { level: CORE_LEVEL[r.target_type], id: r.target_type === "device" ? deviceId : r.target_type === "employee" ? employeeId : "__matched__" });
-const CORE_LEVEL = { all: "organization", employee: "employee", department: "department", role: "role", device: "device" };
+const TARGETS = ["all", "employee", "department", "role", "device", "os"];
+const targetFor = (r, deviceId, employeeId) => (r.target_type === "all" || r.target_type === "os" ? { level: "organization", id: "*" } : { level: CORE_LEVEL[r.target_type], id: r.target_type === "device" ? deviceId : r.target_type === "employee" ? employeeId : "__matched__" });
+// An OS target is organization-wide for precedence purposes; the device match itself happens in targeting.mjs.
+const CORE_LEVEL = { os: "organization", all: "organization", employee: "employee", department: "department", role: "role", device: "device" };
 
 const toVersion = (r) => r && { name: r.name, version: r.version, description: r.description, document: JSON.parse(r.content), contentHash: r.content_hash, note: r.note, rolledBackFrom: r.rolled_back_from, createdBy: r.created_by, createdAt: r.created_at };
 
@@ -92,6 +93,7 @@ export function createPolicyService({ db, audit, signingKey, now = () => new Dat
       policies.get(policyName);
       const targetType = oneOf(body, "targetType", TARGETS);
       const targetId = targetType === "all" ? "*" : str(body, "targetId", { max: 200 });
+      if (targetType === "os" && !PLATFORMS.includes(targetId)) throw new ApiError(422, "INVALID_TARGET", `os target must be one of ${PLATFORMS.join(", ")}`);
       const exists = { employee: "employees", department: "departments", device: "devices" }[targetType];
       if (exists && !one(db, `SELECT 1 FROM ${exists} WHERE id = ?`, targetId)) throw notFound(`Target ${targetType}`);
       if (one(db, "SELECT 1 FROM policy_assignments WHERE policy_name = ? AND target_type = ? AND target_id = ?", policyName, targetType, targetId)) throw conflict("Assignment already exists");

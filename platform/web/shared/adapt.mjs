@@ -4,8 +4,8 @@
 //
 // Areas: employees (+department names, devices, direct assignments), devices, applications, packages, policies (the
 // backend addresses policies by name and versions by number), rollouts (= agent releases) and assignment routes.
-// Capabilities the backend does not have (application lifecycle and availability rules, per-package rollouts, the "os"
-// assignment target) answer a clear 501 NOT_YET_AVAILABLE instead of pretending.
+// Application lifecycle, availability rules, soft delete, the "os" assignment target and per-package rollouts are real backend
+// features (migration 003); rollouts in the view are agent releases plus package rollouts (ids "pkg:<packageId>").
 
 import { ApiError } from "./api.mjs";
 
@@ -13,13 +13,11 @@ const EMP = /^\/admin\/employees(\/[^/]+)?$/;
 const EMP_ASSIGN = /^\/admin\/employees\/([^/]+)\/assignments(?:\/([^/]+))?$/;
 const DEV = /^\/admin\/devices(\/[^/]+)?$/;
 const APP = /^\/admin\/applications(\/[^/]+)?$/;
-const APP_UNSUPPORTED = /^\/admin\/applications\/[^/]+\/(lifecycle|availability)$/;
 const PKG = /^\/admin\/packages(\/[^/]+)?(\/(?:content|revoke|assign))?$/;
 const POL = /^\/admin\/policies(\/[^/]+)?$/;
 const POL_SUB = /^\/admin\/policies\/([^/]+)\/(versions|rollback|diff|conflicts|assign)$/;
 const ROLL = /^\/admin\/rollouts(?:\/([^/]+)(?:\/(pause|resume|rollback))?)?$/;
 
-const notAvailable = (what) => new ApiError({ status: 501, code: "not_yet_available", message: `${what} is not supported by the backend yet (NOT_YET_AVAILABLE).` });
 const enc = encodeURIComponent;
 
 // ---------------------------------------------------------------- request mapping
@@ -36,8 +34,9 @@ export function adaptRequest(method, path, query, body) {
   if (DEV.test(p) && q?.compliance) { const { compliance, ...r } = q; void compliance; q = r; }
 
   if (APP.test(p) && isObj(b) && ["POST", "PUT", "PATCH"].includes(m)) {
-    const { vendor, lifecycle, ...rest } = b; void lifecycle;
-    b = { ...rest, ...(vendor !== undefined && rest.publisher === undefined ? { publisher: vendor } : {}) };
+    const { vendor, lifecycle, ...rest } = b;
+    // The console says "Create (as draft)": new applications start as drafts; lifecycle changes use the lifecycle route.
+    b = { ...rest, ...(vendor !== undefined && rest.publisher === undefined ? { publisher: vendor } : {}), ...(m === "POST" && !/^\/admin\/applications\/[^/]+/.test(p) ? { lifecycle: lifecycle ?? "draft" } : {}) };
     if (m === "PUT") m = "PATCH";
   }
   if (APP.test(p) && q?.lifecycle !== undefined) { const { lifecycle, ...r } = q; void lifecycle; q = r; }
@@ -52,7 +51,6 @@ export function adaptRequest(method, path, query, body) {
     b = { ...rest, file, size: sizeBytes ?? rest.size, installerType, ...(det ? { detection: det } : {}) };
   }
   if (pk && pk[2] === "/assign" && m === "POST" && isObj(b?.target)) {
-    if (b.target.type === "os") throw notAvailable("Assigning by operating system");
     b = { targetType: b.target.type, ...(b.target.id && b.target.id !== "*" ? { targetId: b.target.id } : {}), required: true };
   }
   if (pk && !pk[1] && q?.signatureStatus !== undefined) {
@@ -69,13 +67,6 @@ export function adaptRequest(method, path, query, body) {
     if (sub?.[2] === "rollback" && isObj(b) && b.versionId !== undefined) b = { toVersion: Number(b.versionId), reason: b.reason ?? "Rollback from admin console" };
   }
 
-  const ro = ROLL.exec(p);
-  if (ro) {
-    if (!ro[1]) p = "/admin/agent-releases";
-    else if (!ro[2]) p = `/admin/agent-releases/${ro[1]}`;
-    else { p = `/admin/agent-releases/${ro[1]}/rollout`; b = { action: ro[2], ...(ro[2] === "rollback" ? { reason: "Rolled back from admin console" } : {}) }; }
-    if (q) { const { status, q: _q, ...r } = q; void status; void _q; q = r; }
-  }
   return { method: m, path: p, query: q, body: b };
 }
 
@@ -97,7 +88,7 @@ function device(d) {
 function application(a) {
   if (!a || typeof a !== "object") return a;
   const versions = (a.versions ?? []).map((v) => ({ ...v, status: v.status ?? "published", releasedAt: v.releasedAt ?? v.createdAt, packageId: v.packageId ?? null }));
-  return { ...a, vendor: a.vendor ?? a.publisher ?? "", category: a.category ?? "General", description: a.description ?? "", versions, lifecycle: a.lifecycle ?? (versions.length ? "published" : "draft"), platforms: a.platforms ?? ["windows"], availability: a.availability ?? { all: false, departments: [], platforms: ["windows"] } };
+  return { ...a, vendor: a.vendor ?? a.publisher ?? "", category: a.category ?? "General", description: a.description ?? "", versions, lifecycle: a.lifecycle ?? (versions.length ? "published" : "draft"), platforms: a.platforms ?? ["windows", "macos", "linux"], availability: a.availability ?? { all: true, departments: [], platforms: ["windows", "macos", "linux"] } };
 }
 
 const PKG_STATUS = { verified: "verified", awaiting_upload: "pending", rejected: "invalid", revoked: "revoked" };
@@ -108,7 +99,7 @@ function pkg(p, depNames) {
     ...p,
     name: `${p.application ?? "Package"} ${p.version ?? ""}`.trim(), applicationName: p.application, fileName: p.file,
     sizeBytes: p.size ?? p.declaredSize ?? 0, sha256: p.sha256 ?? p.declaredSha256, signatureStatus: PKG_STATUS[p.status] ?? p.status, signer: p.expectedPublisher ?? null,
-    contentReceived: p.status === "verified", installStatus: p.installStatus ?? { installed: 0, pending: 0, failed: 0 },
+    contentReceived: p.status === "verified", installStatus: p.installStatus ?? (p.installSummary ? { installed: p.installSummary.installed, pending: p.installSummary.pending, failed: p.installSummary.failed } : { installed: 0, pending: 0, failed: 0 }),
     assignments: (p.assignments ?? []).map((a) => ({ id: a.id, type: a.targetType, targetId: a.targetId, required: a.required, label: targetText(a.targetType, a.targetId, depNames) })),
   };
 }
@@ -117,14 +108,22 @@ const targetText = (type, id, depNames) => (type === "all" ? "All devices" : typ
 const policyVersion = (v) => ({ ...v, id: String(v.version), number: v.version, content: v.document, createdBy: v.createdBy ?? "" });
 function policyAssign(a, depNames) { return { id: a.id, type: a.targetType, targetId: a.targetId, label: targetText(a.targetType, a.targetId, depNames), policyName: a.policyName }; }
 
-const ROLL_STATE = { active: "running", paused: "paused", completed: "completed", "rolled-back": "rolled_back", rolled_back: "rolled_back", halted: "paused" };
+const ROLL_STATE = { active: "running", paused: "paused", completed: "completed", "rolled-back": "rolled_back", rolled_back: "rolled_back", halted: "halted" };
 function release(r) {
-  const results = Object.values(r.rollout?.results ?? {});
-  const succeeded = results.filter((x) => x.status === "success").length, failed = results.filter((x) => x.status === "failure").length;
+  const results = Object.values(r.rollout?.results ?? {}); // device id -> "success" | "failure"
+  const succeeded = results.filter((x) => x === "success").length, failed = results.filter((x) => x === "failure").length;
   const state = r.rollout?.state ?? "active";
   return {
     id: r.version, name: `Agent ${r.version}`, applicationName: "Configuration agent", version: r.version, status: ROLL_STATE[state] ?? state, rawState: state, releaseStatus: r.status,
     startedAt: r.createdAt, total: Math.max(results.length, 1), succeeded, failed, pending: Math.max(results.length - succeeded - failed, 0), stage: r.rollout?.strategy?.stage ?? null,
+  };
+}
+// Per-package rollout (backend /admin/package-rollouts) as a rollout row; progress comes from the agents' install reports.
+function packageRollout(r, pkgInfo) {
+  const i = r.install ?? { targeted: 0, installed: 0, failed: 0, pending: 0 };
+  return {
+    id: `pkg:${r.packageId}`, name: `${pkgInfo?.application ?? "Package"} ${r.version}`, applicationName: pkgInfo?.application ?? "Package", version: r.version, status: ROLL_STATE[r.state] ?? r.state, rawState: r.state,
+    startedAt: r.createdAt, total: i.targeted, succeeded: i.installed, failed: i.failed, pending: i.pending, stage: r.strategy?.type === "percentage" ? `${r.strategy.percent}%` : r.strategy?.stage ?? null, packageId: r.packageId,
   };
 }
 
@@ -152,10 +151,38 @@ async function employeeAssignments(ctx, empId) {
   return out;
 }
 
+async function rolloutCall(method, ro, query, ctx) {
+  const [, id, verb] = ro;
+  const isPkg = id?.startsWith("pkg:");
+  if (method === "GET" && !id) {
+    const [rel, prs, pk] = await Promise.all([ctx.call("GET", "/admin/agent-releases", { query: { pageSize: 200 } }), ctx.call("GET", "/admin/package-rollouts", { query: { pageSize: 200 } }), ctx.call("GET", "/admin/packages", { query: { pageSize: 500 } })]);
+    const info = new Map((pk?.items ?? []).map((p) => [p.id, p]));
+    let rows = [...(rel?.items ?? []).map(release), ...(prs?.items ?? []).map((r) => packageRollout(r, info.get(r.packageId)))];
+    if (query?.status) rows = rows.filter((r) => r.status === query.status);
+    if (query?.q) rows = rows.filter((r) => `${r.name} ${r.applicationName}`.toLowerCase().includes(String(query.q).toLowerCase()));
+    rows.sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
+    const size = Number(query?.pageSize) || 20, page = Number(query?.page) || 1;
+    return { items: rows.slice((page - 1) * size, page * size), total: rows.length, page, pageSize: size };
+  }
+  if (method === "GET" && id) {
+    if (!isPkg) return release(await ctx.call("GET", `/admin/agent-releases/${enc(id)}`));
+    const pid = id.slice(4);
+    return packageRollout(await ctx.call("GET", `/admin/packages/${enc(pid)}/rollout`), await ctx.call("GET", `/admin/packages/${enc(pid)}`).then((p) => ({ application: p.application })));
+  }
+  if (method === "POST" && id && verb) {
+    const body = { action: verb, ...(verb === "rollback" ? { reason: "Rolled back from admin console" } : {}) };
+    if (!isPkg) return release(await ctx.call("POST", `/admin/agent-releases/${enc(id)}/rollout`, { body }));
+    const pid = id.slice(4);
+    const r = await ctx.call("POST", `/admin/packages/${enc(pid)}/rollout/control`, { body });
+    return packageRollout(r, await ctx.call("GET", `/admin/packages/${enc(pid)}`).then((p) => ({ application: p.application })));
+  }
+  throw new ApiError({ status: 405, code: "method_not_allowed", message: "Unsupported rollout request." });
+}
+
 // Requests that need more than one backend call. Returns { handled: true, value } or { handled: false }.
 export async function intercept(method, path, query, body, ctx) {
-  if (APP_UNSUPPORTED.test(path)) throw notAvailable("Application lifecycle and availability rules");
-  if (/^\/admin\/applications\/[^/]+$/.test(path) && method === "DELETE") throw notAvailable("Deleting applications");
+  const ro = ROLL.exec(path);
+  if (ro) return { handled: true, value: await rolloutCall(method, ro, query, ctx) };
   const ea = EMP_ASSIGN.exec(path);
   if (ea) {
     const [, empId, aid] = ea;
@@ -180,7 +207,6 @@ export async function intercept(method, path, query, body, ctx) {
   const ps = POL_SUB.exec(path);
   if (ps?.[2] === "assign" && method === "POST") {
     const t = body?.target;
-    if (t?.type === "os") throw notAvailable("Assigning by operating system");
     await ctx.call("POST", "/admin/policy-assignments", { body: { policyName: decodeURIComponent(ps[1]), targetType: t?.type, ...(t?.id && t.id !== "*" ? { targetId: t.id } : {}) } });
     return { handled: true, value: await ctx.get(`/admin/policies/${ps[1]}`) };
   }
@@ -245,12 +271,5 @@ export async function adaptResponse(path, data, ctx, query) {
     return data;
   }
 
-  // rollouts = agent releases (path here is the view's original path)
-  const ro = ROLL.exec(path);
-  if (ro) {
-    const rows = many ? many(release) : release(data);
-    if (many && query?.status) rows.items = rows.items.filter((r) => r.status === query.status);
-    return rows;
-  }
   return data;
 }
