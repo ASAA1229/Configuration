@@ -9,7 +9,8 @@ before(async () => { kc = await startFakeKeycloak(); ctx = await startApp({ keyc
 after(async () => { await ctx.cleanup(); await kc.close(); });
 
 const doc = (over = {}) => ({ type: "securityBaseline", name: "TEST baseline", mode: "enforce", settings: { diskEncryption: true, firewall: true, ...over } });
-const verifyBundle = (bundle, pem) => { const { signature, ...rest } = bundle; return verifyJson(rest, signature, pem); };
+// The agent verifies Ed25519 over canonical {version, issuedAt, policies}; other envelope fields are informational.
+const verifyBundle = (b, pem) => verifyJson({ version: b.version, issuedAt: b.issuedAt, policies: b.policies }, b.signature, pem);
 
 test("policy bundle is signed with the server Ed25519 key and verifies with the enrollment-time public key", async () => {
   const e = await createActiveEmployee(ctx, kc, { email: "pol1@test.invalid", kcId: "kc-pol1" });
@@ -23,19 +24,21 @@ test("policy bundle is signed with the server Ed25519 key and verifies with the 
   const b = res.json;
   assert.equal(typeof b.version, "number");
   assert.ok(b.issuedAt);
-  assert.equal(b.policies[0].name, "baseline");
-  assert.equal(b.effective.securityBaseline.settings.diskEncryption, true);
+  assert.equal(b.policies.compliance.requireDiskEncryption, true);
+  assert.equal(b.policies.compliance.requireFirewall, true);
+  assert.equal(b.policies.apps.mode, "audit");
+  assert.deepEqual(b.policies.packages, { uninstallUnassigned: false });
+  assert.equal(b.policies.meta.sources[0].name, "baseline");
   assert.equal(verifyBundle(b, d.enrollment.serverSigningPublicKeyPem), true);
   // Any modification breaks the signature.
   const tampered = structuredClone(b);
-  tampered.policies[0].document.settings.firewall = false;
+  tampered.policies.compliance.requireFirewall = false;
   assert.equal(verifyBundle(tampered, d.enrollment.serverSigningPublicKeyPem), false);
   const wrongVersion = { ...b, version: b.version + 1 };
   assert.equal(verifyBundle(wrongVersion, d.enrollment.serverSigningPublicKeyPem), false);
   // The signature is over canonical JSON (what the agent recomputes).
-  const { signature, ...rest } = b;
-  assert.equal(typeof canonicalize(rest), "string");
-  assert.ok(signature.length > 40);
+  assert.equal(typeof canonicalize({ version: b.version, issuedAt: b.issuedAt, policies: b.policies }), "string");
+  assert.ok(b.signature.length > 40);
 });
 
 test("assignment targeting: department, role, employee and device", async () => {
@@ -52,7 +55,7 @@ test("assignment targeting: department, role, employee and device", async () => 
   await ctx.api("POST", "/admin/policy-assignments", { token: admin, body: { policyName: "finance-only", targetType: "department", targetId: dep.id } });
   await ctx.api("POST", "/admin/policy-assignments", { token: admin, body: { policyName: "auditor-only", targetType: "role", targetId: "auditor" } });
   await ctx.api("POST", "/admin/policy-assignments", { token: admin, body: { policyName: "device-only", targetType: "device", targetId: db.id } });
-  const names = async (dev) => (await agentCall(ctx, dev, "GET", "/agent/policy")).json.policies.map((p) => p.name).filter((n) => n.endsWith("-only")).sort();
+  const names = async (dev) => (await agentCall(ctx, dev, "GET", "/agent/policy")).json.policies.meta.sources.map((p) => p.name).filter((n) => n.endsWith("-only")).sort();
   assert.deepEqual(await names(da), ["finance-only"]);
   assert.deepEqual(await names(db), ["auditor-only", "device-only"]);
   const dup = await ctx.api("POST", "/admin/policy-assignments", { token: admin, body: { policyName: "finance-only", targetType: "department", targetId: dep.id } });
@@ -70,7 +73,8 @@ test("versioning, diff and rollback keep history and re-sign the rollback", asyn
   assert.equal(v2.json.version, 2);
   const get = async () => (await agentCall(ctx, d, "GET", "/agent/policy")).json;
   let bundle = await get();
-  assert.equal(bundle.policies.find((p) => p.name === "rollme").version, 2);
+  assert.equal(bundle.policies.meta.sources.find((p) => p.name === "rollme").version, 2);
+  assert.equal(bundle.policies.compliance.maxScreenLockSeconds, 3600);
   const rev2 = bundle.version;
   const diff = await ctx.api("GET", "/admin/policies/rollme/diff?from=1&to=2", { token: admin });
   assert.equal(diff.status, 200);
@@ -83,9 +87,8 @@ test("versioning, diff and rollback keep history and re-sign the rollback", asyn
   assert.equal(rb.json.version, 3);
   assert.equal(rb.json.rolledBackFrom, 1);
   bundle = await get();
-  const p = bundle.policies.find((x) => x.name === "rollme");
-  assert.equal(p.version, 3);
-  assert.equal(p.document.settings.screenLockMinutes, 5);
+  assert.equal(bundle.policies.meta.sources.find((x) => x.name === "rollme").version, 3);
+  assert.equal(bundle.policies.compliance.maxScreenLockSeconds, 300);
   assert.ok(bundle.version > rev2, "bundle revision advances so devices see the change");
   assert.equal(verifyBundle(bundle, d.enrollment.serverSigningPublicKeyPem), true);
   const all = await ctx.api("GET", "/admin/policies/rollme", { token: admin });
@@ -98,7 +101,7 @@ test("versioning, diff and rollback keep history and re-sign the rollback", asyn
 test("invalid policy documents are refused with the core validation errors", async () => {
   const r = await ctx.api("POST", "/admin/policies", { token: admin, body: { name: "bad-policy", document: { type: "securityBaseline", name: "x", settings: { unknownKnob: 1 } } } });
   assert.equal(r.status, 422);
-  assert.equal(r.json.error.code, "INVALID_POLICY");
+  assert.equal(r.json.error.code, "invalid_policy");
   assert.ok(r.json.error.details.length >= 1);
   assert.equal((await ctx.api("POST", "/admin/policies", { token: admin, body: { name: "Bad Name!", document: doc() } })).status, 400);
 });

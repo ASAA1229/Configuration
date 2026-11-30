@@ -125,6 +125,19 @@ CREATE TABLE policy_assignments (
   UNIQUE (policy_name, target_type, target_id)
 );
 
+-- Signed emergency overrides (max 72h) that force policies to audit mode on the agent.
+CREATE TABLE emergency_overrides (
+  id TEXT PRIMARY KEY,
+  scope TEXT NOT NULL CHECK (scope IN ('all','device')),
+  device_id TEXT,
+  payload TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  revoked_at TEXT
+);
+
 CREATE TABLE applications (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,

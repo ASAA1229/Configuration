@@ -23,19 +23,19 @@ describe("JWT verification against a local test JWKS", () => {
     assert.deepEqual(r.json.roles, ["employee"]);
   });
   test("rejects missing, malformed, expired, wrong-issuer, wrong-client and bad-signature tokens", async () => {
-    expectError(await ctx.api("GET", "/me"), 401, "UNAUTHENTICATED");
-    expectError(await ctx.api("GET", "/me", { token: "not.a.jwt" }), 401, "UNAUTHENTICATED");
-    expectError(await ctx.api("GET", "/me", { token: kc.mint({ roles: ["employee"], expIn: -600 }) }), 401, "UNAUTHENTICATED");
-    expectError(await ctx.api("GET", "/me", { token: kc.mint({ roles: ["employee"], iss: "http://evil.invalid/realms/asaa" }) }), 401, "UNAUTHENTICATED");
-    expectError(await ctx.api("GET", "/me", { token: kc.mint({ roles: ["employee"], azp: "some-other-client" }) }), 401, "UNAUTHENTICATED");
+    expectError(await ctx.api("GET", "/me"), 401, "unauthenticated");
+    expectError(await ctx.api("GET", "/me", { token: "not.a.jwt" }), 401, "unauthenticated");
+    expectError(await ctx.api("GET", "/me", { token: kc.mint({ roles: ["employee"], expIn: -600 }) }), 401, "unauthenticated");
+    expectError(await ctx.api("GET", "/me", { token: kc.mint({ roles: ["employee"], iss: "http://evil.invalid/realms/asaa" }) }), 401, "unauthenticated");
+    expectError(await ctx.api("GET", "/me", { token: kc.mint({ roles: ["employee"], azp: "some-other-client" }) }), 401, "unauthenticated");
     const other = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
-    expectError(await ctx.api("GET", "/me", { token: kc.mint({ roles: ["employee"], signWith: other }) }), 401, "UNAUTHENTICATED");
+    expectError(await ctx.api("GET", "/me", { token: kc.mint({ roles: ["employee"], signWith: other }) }), 401, "unauthenticated");
   });
   test("rejects alg=none and HS256 downgrade tokens", async () => {
     const b = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
     const payload = b({ iss: kc.issuer, sub: "x", azp: "config-admin", exp: Math.floor(Date.now() / 1000) + 600, realm_access: { roles: ["config-admin"] } });
-    expectError(await ctx.api("GET", "/admin/employees", { token: `${b({ alg: "none", kid: kc.state.kid })}.${payload}.` }), 401, "UNAUTHENTICATED");
-    expectError(await ctx.api("GET", "/admin/employees", { token: `${b({ alg: "HS256", kid: kc.state.kid })}.${payload}.AAAA` }), 401, "UNAUTHENTICATED");
+    expectError(await ctx.api("GET", "/admin/employees", { token: `${b({ alg: "none", kid: kc.state.kid })}.${payload}.` }), 401, "unauthenticated");
+    expectError(await ctx.api("GET", "/admin/employees", { token: `${b({ alg: "HS256", kid: kc.state.kid })}.${payload}.AAAA` }), 401, "unauthenticated");
   });
   test("JWKS is cached and an unknown kid is rejected", async () => {
     const t = kc.mint({ roles: ["employee"] });
@@ -44,7 +44,7 @@ describe("JWT verification against a local test JWKS", () => {
     await ctx.api("GET", "/me", { token: t });
     assert.equal(kc.state.jwksHits, hits, "second call is served from cache");
     const unknown = kc.mint({ roles: ["employee"], kidOverride: "rotated-key" });
-    expectError(await ctx.api("GET", "/me", { token: unknown }), 401, "UNAUTHENTICATED");
+    expectError(await ctx.api("GET", "/me", { token: unknown }), 401, "unauthenticated");
   });
 });
 
@@ -52,15 +52,15 @@ describe("role checks", () => {
   test("employee cannot call admin APIs; helpdesk is read-only; admin can write", async () => {
     const employee = kc.mint({ roles: ["employee"] });
     const helpdesk = kc.mint({ roles: ["config-helpdesk"], azp: "config-admin" });
-    expectError(await ctx.api("GET", "/admin/employees", { token: employee }), 403, "ROLE_REQUIRED");
+    expectError(await ctx.api("GET", "/admin/employees", { token: employee }), 403, "role_required");
     assert.equal((await ctx.api("GET", "/admin/employees", { token: helpdesk })).status, 200);
-    expectError(await ctx.api("POST", "/admin/employees", { token: helpdesk, body: { email: "x@test.invalid", displayName: "x" } }), 403, "ROLE_REQUIRED");
-    expectError(await ctx.api("GET", "/admin/audit", { token: helpdesk }), 403, "ROLE_REQUIRED");
+    expectError(await ctx.api("POST", "/admin/employees", { token: helpdesk, body: { email: "x@test.invalid", displayName: "x" } }), 403, "role_required");
+    expectError(await ctx.api("GET", "/admin/audit", { token: helpdesk }), 403, "role_required");
     assert.equal((await ctx.api("GET", "/admin/audit", { token: adminToken(kc) })).status, 200);
   });
   test("portal API needs an active linked employee", async () => {
     const t = kc.mint({ sub: "kc-unlinked", roles: ["employee"], email: "ghost@test.invalid" });
-    expectError(await ctx.api("GET", "/portal/catalog", { token: t }), 403, "EMPLOYEE_NOT_ACTIVE");
+    expectError(await ctx.api("GET", "/portal/catalog", { token: t }), 403, "employee_not_active");
   });
   test("role denials are audited", async () => {
     const r = await ctx.api("GET", "/admin/audit?action=auth.denied", { token: adminToken(kc) });
@@ -70,11 +70,11 @@ describe("role checks", () => {
 
 describe("consistent error format", () => {
   test("404, 405, 400 and 413 all use { error: { code, message, requestId } }", async () => {
-    expectError(await ctx.api("GET", "/nope"), 404, "NOT_FOUND");
-    expectError(await ctx.api("DELETE", "/health"), 405, "METHOD_NOT_ALLOWED");
-    expectError(await ctx.api("POST", "/admin/employees", { token: adminToken(kc), raw: "{broken", headers: { "content-type": "application/json" } }), 400, "INVALID_JSON");
-    expectError(await ctx.api("POST", "/admin/employees", { token: adminToken(kc), body: { email: "bad", displayName: "x" } }), 400, "VALIDATION_ERROR");
-    expectError(await ctx.api("POST", "/agent/enroll", { raw: "x".repeat(2 * 1024 * 1024), headers: { "content-type": "application/json" } }), 413, "PAYLOAD_TOO_LARGE");
+    expectError(await ctx.api("GET", "/nope"), 404, "not_found");
+    expectError(await ctx.api("DELETE", "/health"), 405, "method_not_allowed");
+    expectError(await ctx.api("POST", "/admin/employees", { token: adminToken(kc), raw: "{broken", headers: { "content-type": "application/json" } }), 400, "invalid_json");
+    expectError(await ctx.api("POST", "/admin/employees", { token: adminToken(kc), body: { email: "bad", displayName: "x" } }), 400, "validation_error");
+    expectError(await ctx.api("POST", "/agent/enroll", { raw: "x".repeat(2 * 1024 * 1024), headers: { "content-type": "application/json" } }), 413, "payload_too_large");
   });
   test("security headers and CORS allow-list", async () => {
     const r = await ctx.api("GET", "/health");
@@ -94,7 +94,7 @@ describe("employee lifecycle without Keycloak admin credentials", () => {
     assert.equal(c.json.status, "created");
     assert.equal(c.json.email, "bob@test.invalid");
     const id = c.json.id;
-    expectError(await ctx.api("POST", `/admin/employees/${id}/suspend`, { token: admin }), 409, "INVALID_LIFECYCLE_TRANSITION");
+    expectError(await ctx.api("POST", `/admin/employees/${id}/suspend`, { token: admin }), 409, "invalid_lifecycle_transition");
     assert.equal((await ctx.api("POST", `/admin/employees/${id}/activate`, { token: admin })).json.employee.status, "active");
     const sus = await ctx.api("POST", `/admin/employees/${id}/suspend`, { token: admin });
     assert.equal(sus.json.employee.status, "suspended");
@@ -104,11 +104,11 @@ describe("employee lifecycle without Keycloak admin credentials", () => {
     assert.equal((await ctx.api("POST", `/admin/employees/${id}/activate`, { token: admin })).json.employee.status, "active");
     const deact = await ctx.api("POST", `/admin/employees/${id}/deactivate`, { token: admin });
     assert.equal(deact.json.employee.status, "deactivated");
-    expectError(await ctx.api("POST", `/admin/employees/${id}/activate`, { token: admin }), 409, "INVALID_LIFECYCLE_TRANSITION");
+    expectError(await ctx.api("POST", `/admin/employees/${id}/activate`, { token: admin }), 409, "invalid_lifecycle_transition");
     const queued = await ctx.api("GET", "/admin/identity/actions", { token: admin });
     assert.ok(queued.json.items.length >= 4);
     assert.ok(queued.json.items.every((a) => a.status === "queued"));
-    expectError(await ctx.api("POST", "/admin/identity/actions/flush", { token: admin }), 501, "NOT_YET_AVAILABLE");
+    expectError(await ctx.api("POST", "/admin/identity/actions/flush", { token: admin }), 501, "not_yet_available");
     assert.equal((await ctx.api("DELETE", `/admin/employees/${id}`, { token: admin })).status, 204);
   });
   test("a suspended employee loses portal access and a duplicate email is a conflict", async () => {
@@ -117,8 +117,8 @@ describe("employee lifecycle without Keycloak admin credentials", () => {
     const t = kc.mint({ sub: "kc-carol", roles: ["employee"], email: "carol@test.invalid" });
     assert.equal((await ctx.api("GET", "/portal/catalog", { token: t })).status, 200);
     await ctx.api("POST", `/admin/employees/${e.id}/suspend`, { token: admin });
-    expectError(await ctx.api("GET", "/portal/catalog", { token: t }), 403, "EMPLOYEE_NOT_ACTIVE");
-    expectError(await ctx.api("POST", "/admin/employees", { token: admin, body: { email: "carol@test.invalid", displayName: "dup" } }), 409, "CONFLICT");
+    expectError(await ctx.api("GET", "/portal/catalog", { token: t }), 403, "employee_not_active");
+    expectError(await ctx.api("POST", "/admin/employees", { token: admin, body: { email: "carol@test.invalid", displayName: "dup" } }), 409, "conflict");
   });
   test("first login links the Keycloak user to the employee by verified email only", async () => {
     const admin = adminToken(kc);
@@ -140,7 +140,7 @@ describe("employee lifecycle without Keycloak admin credentials", () => {
     const actions = log.json.items.map((i) => i.action);
     for (const want of ["employee.create", "employee.activate", "employee.update", "assignment.create"]) assert.ok(actions.includes(want), want);
     assert.ok(log.json.items.every((i) => i.actor_id === "admin-sub" && i.ts));
-    expectError(await ctx.api("DELETE", `/admin/departments/${dep.json.id}`, { token: admin }), 409, "CONFLICT");
+    expectError(await ctx.api("DELETE", `/admin/departments/${dep.json.id}`, { token: admin }), 409, "conflict");
     assert.equal((await ctx.api("GET", "/admin/audit/verify", { token: admin })).json.ok, true);
   });
 });
@@ -153,10 +153,10 @@ describe("user sessions", () => {
     const list = await ctx.api("GET", "/me/sessions", { token: t });
     assert.equal(list.json.source, "platform");
     assert.ok(list.json.items.some((s) => s.id === sid && s.current));
-    expectError(await ctx.api("DELETE", "/me/sessions/someone-elses", { token: t }), 403, "SESSION_NOT_OWNED");
+    expectError(await ctx.api("DELETE", "/me/sessions/someone-elses", { token: t }), 403, "session_not_owned");
     const rev = await ctx.api("DELETE", `/me/sessions/${sid}`, { token: t });
     assert.equal(rev.json.keycloak, "not_configured");
-    expectError(await ctx.api("GET", "/me", { token: t }), 401, "UNAUTHENTICATED");
+    expectError(await ctx.api("GET", "/me", { token: t }), 401, "unauthenticated");
   });
 });
 

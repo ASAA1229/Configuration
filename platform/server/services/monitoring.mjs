@@ -48,5 +48,50 @@ export function createMonitoringService({ db, audit, config, devices, keycloak, 
     };
   }
 
-  return { fleetSummary, nonCompliantDevices, operationalStatus };
+  function connectivity() {
+    const conn = { total: 0, online: 0, stale: 0, offline: 0 };
+    for (const r of all(db, "SELECT * FROM devices WHERE status = 'approved'")) {
+      const h = devices.health(r).connectivity;
+      conn.total++;
+      if (h === "online") conn.online++;
+      else if (h === "stale") conn.stale++;
+      else conn.offline++;
+    }
+    return conn;
+  }
+
+  function complianceSummary() {
+    const out = { total: 0, compliant: 0, nonCompliant: 0, unknown: 0, topIssues: [] };
+    const issues = new Map();
+    for (const r of all(db, "SELECT * FROM devices WHERE status = 'approved'")) {
+      const c = devices.health(r).compliance;
+      out.total++;
+      if (c === "compliant") out.compliant++;
+      else if (c === "non_compliant") out.nonCompliant++;
+      else out.unknown++;
+      const last = one(db, "SELECT checks FROM compliance WHERE device_id = ? ORDER BY id DESC LIMIT 1", r.id);
+      if (c === "non_compliant" && last) for (const k of JSON.parse(last.checks)) if (!["pass", "passed", "ok", "compliant"].includes(k.status)) issues.set(k.id, (issues.get(k.id) ?? 0) + 1);
+    }
+    out.topIssues = [...issues].map(([message, count]) => ({ message, count })).sort((a, b) => b.count - a.count);
+    return out;
+  }
+
+  function activity(auditLog, { limit, offset }) {
+    const r = auditLog.search({ limit, offset });
+    return { total: r.total, items: r.items.map((a) => ({ id: a.id, at: a.ts, kind: a.action, actor: a.actor_id, message: `${a.action}${a.target_type ? ` (${a.target_type} ${a.target_id ?? ""})` : ""}`.trim() })) };
+  }
+
+  function portalMe(employee) {
+    const dep = employee.department_id ? one(db, "SELECT name FROM departments WHERE id = ?", employee.department_id) : null;
+    return {
+      employee: { id: employee.id, name: employee.display_name, email: employee.email, department: dep?.name ?? null, status: employee.status },
+      devices: all(db, "SELECT * FROM devices WHERE employee_id = ? ORDER BY enrolled_at DESC", employee.id).map((d) => {
+        const h = devices.health(d);
+        const last = one(db, "SELECT checks FROM compliance WHERE device_id = ? ORDER BY id DESC LIMIT 1", d.id);
+        return { id: d.id, name: d.hostname, os: d.os_name, osVersion: d.os_version, status: d.status, compliance: h.compliance, lastCheckInAt: d.last_seen_at, complianceIssues: last ? JSON.parse(last.checks).filter((k) => !["pass", "passed", "ok", "compliant"].includes(k.status)).map((k) => ({ id: k.id, message: k.detail ?? k.id })) : [] };
+      }),
+    };
+  }
+
+  return { fleetSummary, nonCompliantDevices, operationalStatus, connectivity, complianceSummary, activity, portalMe };
 }

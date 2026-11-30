@@ -229,6 +229,8 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
         size: row.size, sha256: row.sha256, required, silentInstallArgs: JSON.parse(row.silent_install_args), silentUninstallArgs: JSON.parse(row.silent_uninstall_args),
         detection: JSON.parse(row.detection), expectedPublisher: row.expected_publisher, manifest, signature: row.signature,
         downloadUrl: `/api/v1/agent/packages/${row.id}/download`,
+        // Unsigned hints for the agent (it validates them strictly; they are not covered by the manifest signature).
+        silentArgs: JSON.parse(row.silent_install_args).join(" "), detectionName: row.app_name, installMode: required ? "required" : "optional",
       });
     }
     return items;
@@ -414,7 +416,9 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
       const hit = releases.offerFor(device);
       if (!hit) return null;
       const r = hit.release;
-      return { version: r.version, url: `/api/v1/agent/update/${r.version}/download`, sha256: r.sha256, size: r.size, signature: r.signature, manifest: JSON.parse(r.manifest), rollout: { strategy: hit.rollout.strategy, state: hit.rollout.state, reason: hit.offer.reason } };
+      const url = `/api/v1/agent/update/${r.version}/download`;
+      // The server already decided eligibility (ring or percentage), so the agent-side bucket check is told 100.
+      return { version: r.version, url, sha256: r.sha256, size: r.size, signature: core.signJson({ version: r.version, url, sha256: r.sha256 }, signingKey.privateKey), rollout: { percent: 100, strategy: hit.rollout.strategy, state: hit.rollout.state, reason: hit.offer.reason }, manifest: JSON.parse(r.manifest), manifestSignature: r.signature };
     },
     async downloadFor(device, version, actor) {
       const hit = releases.offerFor(device);

@@ -19,7 +19,23 @@ export const obj = (fields) => ({
   additionalProperties: true,
 });
 
-const q = (c) => ({ limit: parseLimit(c.query), offset: parseOffset(c.query) });
+// Paging: ?limit&offset, or ?page&pageSize (1-based page). Lists answer { items, total }.
+const q = (c) => {
+  const pageSize = Number.parseInt(c.query.pageSize ?? "", 10);
+  const page = Number.parseInt(c.query.page ?? "", 10);
+  if (pageSize > 0) {
+    const limit = Math.min(pageSize, 500);
+    return { limit, offset: page > 1 ? (page - 1) * limit : 0 };
+  }
+  return { limit: parseLimit(c.query), offset: parseOffset(c.query) };
+};
+// For small in-memory lists: ?q filters on any string field, then page.
+const listOf = (items, c) => {
+  const needle = (c.query.q ?? "").toLowerCase();
+  const filtered = needle ? items.filter((i) => Object.values(i).some((v) => typeof v === "string" && v.toLowerCase().includes(needle))) : items;
+  const { limit, offset } = q(c);
+  return { items: filtered.slice(offset, offset + limit), total: filtered.length };
+};
 const file = (f) => ({ file: f });
 
 export const routes = [];
@@ -44,7 +60,7 @@ route("POST", "/agent/enroll", { auth: "public", rateLimit: true, tag: "Agent", 
   req: obj({ enrollmentToken: "string!", publicKeyPem: "string!", hardware: obj({ serial: "string!", hostname: "string!", osName: "string", osVersion: "string", tpmPresent: "boolean", manufacturer: "string", model: "string" }), agentVersion: "string" }) },
 (c) => ({ status: 201, body: c.svc.devices.enroll(c.body, c.actor) }));
 route("GET", "/agent/status", { auth: "device-any", tag: "Agent", summary: "Trust status of the calling device (works while pending, revoked, etc.)" }, (c) => ({ body: { deviceId: c.device.id, status: c.device.status, policyRevision: c.svc.policies.revision() } }));
-route("GET", "/agent/policy", { auth: "device", tag: "Agent", summary: "Signed policy bundle for this device (Ed25519 over canonical JSON of the bundle without `signature`)" }, (c) => ({ body: c.svc.policies.bundleFor(c.device) }));
+route("GET", "/agent/policy", { auth: "device", tag: "Agent", summary: "Signed policy envelope {version, issuedAt, policies, signature}; Ed25519 over canonical JSON of {version, issuedAt, policies}. Pending devices get 409 device_pending_approval; revoked/suspended get 403" }, (c) => ({ body: c.svc.policies.bundleFor(c.device, c.config) }));
 route("POST", "/agent/report", { auth: "device", tag: "Agent", summary: "Inventory and compliance report", req: obj({ inventory: "object", compliance: "object", agentVersion: "string" }) }, (c) => ({ body: c.svc.devices.ingestReport(c.device, c.body) }));
 route("POST", "/agent/events", { auth: "device", tag: "Agent", summary: "Batch of agent events", req: obj({ events: "array!" }) }, (c) => ({ status: 202, body: c.svc.devices.ingestEvents(c.device, c.body) }));
 route("GET", "/agent/packages/assigned", { auth: "device", tag: "Agent", summary: "Verified packages assigned to this device, with signed manifests" }, (c) => ({ body: { items: c.svc.packages.assignedFor(c.device) } }));
@@ -65,7 +81,7 @@ route("DELETE", "/admin/employees/{id}", { auth: "user", roles: ADMIN, tag: "Emp
 for (const verb of ["activate", "suspend", "deactivate"]) {
   route("POST", `/admin/employees/{id}/${verb}`, { auth: "user", roles: ADMIN, tag: "Employees", summary: `Lifecycle: ${verb}. Returns the employee and the identity-provider outcome (applied, queued, failed or not_linked)` }, async (c) => ({ body: await c.svc.employees.employees.transition(c.params.id, verb, c.actor) }));
 }
-route("GET", "/admin/departments", { auth: "user", roles: STAFF, tag: "Departments", summary: "List departments" }, (c) => ({ body: { items: c.svc.employees.departments.list() } }));
+route("GET", "/admin/departments", { auth: "user", roles: STAFF, tag: "Departments", summary: "List departments" }, (c) => ({ body: listOf(c.svc.employees.departments.list(), c) }));
 route("POST", "/admin/departments", { auth: "user", roles: ADMIN, tag: "Departments", summary: "Create a department", req: obj({ name: "string!", asaaRef: "string" }) }, (c) => ({ status: 201, body: c.svc.employees.departments.create(c.body, c.actor) }));
 route("GET", "/admin/departments/{id}", { auth: "user", roles: STAFF, tag: "Departments", summary: "Department detail" }, (c) => ({ body: c.svc.employees.departments.get(c.params.id) }));
 route("PATCH", "/admin/departments/{id}", { auth: "user", roles: ADMIN, tag: "Departments", summary: "Update a department", req: obj({ name: "string", asaaRef: "string" }) }, (c) => ({ body: c.svc.employees.departments.update(c.params.id, c.body, c.actor) }));
@@ -84,38 +100,54 @@ for (const [verb, roles] of [["approve", ADMIN], ["reject", ADMIN], ["revoke", A
 }
 
 // ---- admin: applications and packages
-route("GET", "/admin/applications", { auth: "user", roles: STAFF, tag: "Catalog", summary: "Application catalog" }, (c) => ({ body: { items: c.svc.packages.applications.list() } }));
+route("GET", "/admin/applications", { auth: "user", roles: STAFF, tag: "Catalog", summary: "Application catalog" }, (c) => ({ body: listOf(c.svc.packages.applications.list(), c) }));
 route("POST", "/admin/applications", { auth: "user", roles: ADMIN, tag: "Catalog", summary: "Add an application", req: obj({ name: "string!", publisher: "string", description: "string", category: "string" }) }, (c) => ({ status: 201, body: c.svc.packages.applications.create(c.body, c.actor) }));
 route("GET", "/admin/applications/{id}", { auth: "user", roles: STAFF, tag: "Catalog", summary: "Application with versions" }, (c) => ({ body: c.svc.packages.applications.get(c.params.id) }));
 route("PATCH", "/admin/applications/{id}", { auth: "user", roles: ADMIN, tag: "Catalog", summary: "Update an application" }, (c) => ({ body: c.svc.packages.applications.update(c.params.id, c.body, c.actor) }));
 route("POST", "/admin/applications/{id}/versions", { auth: "user", roles: ADMIN, tag: "Catalog", summary: "Add an application version", req: obj({ version: "string!", releaseNotes: "string" }) }, (c) => ({ status: 201, body: c.svc.packages.applications.addVersion(c.params.id, c.body, c.actor) }));
-route("GET", "/admin/packages", { auth: "user", roles: STAFF, tag: "Packages", summary: "List packages" }, (c) => ({ body: { items: c.svc.packages.packages.list({ applicationId: c.query.applicationId, status: c.query.status }) } }));
+route("GET", "/admin/packages", { auth: "user", roles: STAFF, tag: "Packages", summary: "List packages" }, (c) => ({ body: listOf(c.svc.packages.packages.list({ applicationId: c.query.applicationId, status: c.query.status }), c) }));
 route("POST", "/admin/packages", { auth: "user", roles: ADMIN, tag: "Packages", summary: "Register package metadata with the expected sha256 and size (validated by platform/core)", req: obj({ applicationId: "string!", version: "string!", file: "string!", installerType: "string!", sha256: "string!", size: "integer!", detection: "object!", silentInstallArgs: "array", silentUninstallArgs: "array", expectedPublisher: "string" }) }, (c) => ({ status: 201, body: c.svc.packages.packages.create(c.body, c.actor) }));
 route("GET", "/admin/packages/{id}", { auth: "user", roles: STAFF, tag: "Packages", summary: "Package detail with assignments" }, (c) => ({ body: c.svc.packages.packages.get(c.params.id) }));
 route("PUT", "/admin/packages/{id}/artifact", { auth: "user", roles: ADMIN, body: "stream", tag: "Packages", summary: "Upload artifact bytes (application/octet-stream). Refused with HASH_MISMATCH unless sha256 and size match; on success the manifest is signed", binaryRequest: true }, async (c) => ({ body: await c.svc.packages.packages.upload(c.params.id, c.req, c.actor) }));
+route("PUT", "/admin/packages/{id}/content", { auth: "user", roles: ADMIN, body: "stream", tag: "Packages", summary: "Alias of PUT /admin/packages/{id}/artifact (raw bytes)", binaryRequest: true }, async (c) => ({ body: await c.svc.packages.packages.upload(c.params.id, c.req, c.actor) }));
+route("POST", "/admin/packages/{id}/assign", { auth: "user", roles: ADMIN, tag: "Packages", summary: "Alias of POST /admin/packages/{id}/assignments; answers the assignment together with the package rollout summary", req: obj({ targetType: "string!", targetId: "string", required: "boolean" }) }, (c) => {
+  const a = c.svc.packages.packages.assignments.create(c.params.id, c.body, c.actor);
+  return { status: 201, body: { ...a, rollout: { packageId: a.packageId, status: "assigned", targetType: a.targetType, targetId: a.targetId, required: a.required } } };
+});
 route("POST", "/admin/packages/{id}/assignments", { auth: "user", roles: ADMIN, tag: "Packages", summary: "Assign a package to all/employee/department/role/device", req: obj({ targetType: "string!", targetId: "string", required: "boolean" }) }, (c) => ({ status: 201, body: c.svc.packages.packages.assignments.create(c.params.id, c.body, c.actor) }));
 route("DELETE", "/admin/package-assignments/{id}", { auth: "user", roles: ADMIN, tag: "Packages", summary: "Remove a package assignment" }, (c) => { c.svc.packages.packages.assignments.remove(c.params.id, c.actor); return { status: 204 }; });
 
 // ---- admin: agent releases
-route("GET", "/admin/agent-releases", { auth: "user", roles: STAFF, tag: "Agent updates", summary: "List agent releases and rollout state" }, (c) => ({ body: { items: c.svc.packages.releases.list() } }));
+route("GET", "/admin/agent-releases", { auth: "user", roles: STAFF, tag: "Agent updates", summary: "List agent releases and rollout state" }, (c) => ({ body: listOf(c.svc.packages.releases.list(), c) }));
 route("POST", "/admin/agent-releases", { auth: "user", roles: ADMIN, tag: "Agent updates", summary: "Register an agent release with a staged rollout strategy (rings or percentage)", req: obj({ version: "string!", file: "string!", installerType: "string!", sha256: "string!", size: "integer!", strategy: "object", previousVersion: "string" }) }, (c) => ({ status: 201, body: c.svc.packages.releases.create(c.body, c.actor) }));
 route("GET", "/admin/agent-releases/{version}", { auth: "user", roles: STAFF, tag: "Agent updates", summary: "Agent release detail" }, (c) => ({ body: c.svc.packages.releases.get(c.params.version) }));
 route("PUT", "/admin/agent-releases/{version}/artifact", { auth: "user", roles: ADMIN, body: "stream", tag: "Agent updates", summary: "Upload the agent artifact; verified against the declared hash, then signed", binaryRequest: true }, async (c) => ({ body: await c.svc.packages.releases.upload(c.params.version, c.req, c.actor) }));
 route("POST", "/admin/agent-releases/{version}/rollout", { auth: "user", roles: ADMIN, tag: "Agent updates", summary: "Rollout control: advance, pause, resume or rollback", req: obj({ action: "string!", percent: "integer", reason: "string" }) }, (c) => ({ body: c.svc.packages.releases.control(c.params.version, c.body, c.actor) }));
 
 // ---- admin: policies
-route("GET", "/admin/policies", { auth: "user", roles: STAFF, tag: "Policies", summary: "List policies with their active version" }, (c) => ({ body: { items: c.svc.policies.policies.list(), revision: c.svc.policies.revision() } }));
+route("GET", "/admin/policies", { auth: "user", roles: STAFF, tag: "Policies", summary: "List policies with their active version" }, (c) => ({ body: { ...listOf(c.svc.policies.policies.list(), c), revision: c.svc.policies.revision() } }));
 route("POST", "/admin/policies", { auth: "user", roles: ADMIN, tag: "Policies", summary: "Create a policy (version 1); the document is validated by platform/core", req: obj({ name: "string!", document: "object!", note: "string" }) }, (c) => ({ status: 201, body: c.svc.policies.policies.create(c.body, c.actor) }));
+route("POST", "/admin/policies/validate", { auth: "user", roles: STAFF, tag: "Policies", summary: "Validate a policy document without saving it ({document} or {content})", req: obj({ document: "object" }) }, (c) => ({ body: c.svc.policies.validateDocument(c.body) }));
+route("POST", "/admin/policies/{name}/conflicts", { auth: "user", roles: STAFF, tag: "Policies", summary: "Conflicts a proposed {content} would create with the other assigned policies", req: obj({ content: "object!" }) }, (c) => ({ body: c.svc.policies.conflictsFor(c.params.name, c.body) }));
 route("GET", "/admin/policies/{name}", { auth: "user", roles: STAFF, tag: "Policies", summary: "Policy with all versions" }, (c) => ({ body: c.svc.policies.policies.get(c.params.name) }));
 route("POST", "/admin/policies/{name}/versions", { auth: "user", roles: ADMIN, tag: "Policies", summary: "Publish a new active version", req: obj({ document: "object!", note: "string" }) }, (c) => ({ status: 201, body: c.svc.policies.policies.publish(c.params.name, c.body, c.actor) }));
 route("GET", "/admin/policies/{name}/versions/{version}", { auth: "user", roles: STAFF, tag: "Policies", summary: "One policy version" }, (c) => ({ body: c.svc.policies.policies.version(c.params.name, c.params.version) }));
 route("GET", "/admin/policies/{name}/diff", { auth: "user", roles: STAFF, tag: "Policies", summary: "Diff two versions (?from=&to=)" }, (c) => ({ body: c.svc.policies.policies.diff(c.params.name, c.query.from, c.query.to) }));
 route("POST", "/admin/policies/{name}/rollback", { auth: "user", roles: ADMIN, tag: "Policies", summary: "Roll back by publishing a previous version's content as a new active version", req: obj({ toVersion: "integer!", reason: "string!" }) }, (c) => ({ status: 201, body: c.svc.policies.policies.rollback(c.params.name, c.body, c.actor) }));
-route("GET", "/admin/policy-assignments", { auth: "user", roles: STAFF, tag: "Policies", summary: "List policy assignments" }, (c) => ({ body: { items: c.svc.policies.assignments.list(c.query.policyName) } }));
+route("GET", "/admin/policy-assignments", { auth: "user", roles: STAFF, tag: "Policies", summary: "List policy assignments" }, (c) => ({ body: listOf(c.svc.policies.assignments.list(c.query.policyName), c) }));
 route("POST", "/admin/policy-assignments", { auth: "user", roles: ADMIN, tag: "Policies", summary: "Target a policy at all/employee/department/role/device", req: obj({ policyName: "string!", targetType: "string!", targetId: "string" }) }, (c) => ({ status: 201, body: c.svc.policies.assignments.create(c.body, c.actor) }));
 route("DELETE", "/admin/policy-assignments/{id}", { auth: "user", roles: ADMIN, tag: "Policies", summary: "Remove a policy assignment" }, (c) => { c.svc.policies.assignments.remove(c.params.id, c.actor); return { status: 204 }; });
 
+route("GET", "/admin/overrides", { auth: "user", roles: STAFF, tag: "Policies", summary: "Emergency overrides" }, (c) => ({ body: listOf(c.svc.policies.overrides.list(), c) }));
+route("POST", "/admin/overrides", { auth: "user", roles: ADMIN, tag: "Policies", summary: "Issue a signed emergency override (max 72 hours) that forces agents to audit mode", req: obj({ scope: "string!", deviceId: "string", reason: "string!", ttlMinutes: "integer" }) }, (c) => ({ status: 201, body: c.svc.policies.overrides.create(c.body, c.actor) }));
+route("POST", "/admin/overrides/{id}/revoke", { auth: "user", roles: ADMIN, tag: "Policies", summary: "Stop including an override in new bundles (agents drop a cached one at its expiry)" }, (c) => { c.svc.policies.overrides.revoke(c.params.id, c.actor); return { status: 204 }; });
+
 // ---- admin: monitoring, audit, identity, ASAA
+route("GET", "/admin/monitoring/health", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Operational health (same as /admin/status)" }, (c) => ({ body: c.svc.monitoring.operationalStatus() }));
+route("GET", "/admin/monitoring/connectivity", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Approved device connectivity: total, online, stale, offline" }, (c) => ({ body: c.svc.monitoring.connectivity() }));
+route("GET", "/admin/monitoring/compliance", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Compliance counts and top failing checks" }, (c) => ({ body: c.svc.monitoring.complianceSummary() }));
+route("GET", "/admin/monitoring/security-events", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Warning-or-worse device events (?severity&q&page&pageSize)" }, (c) => ({ body: c.svc.devices.listEvents({ deviceId: c.query.deviceId, severity: c.query.severity, minSeverity: "warning", type: c.query.type, q: c.query.q, ...q(c) }) }));
+route("GET", "/admin/monitoring/activity", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Recent platform activity feed from the audit log" }, (c) => ({ body: c.svc.monitoring.activity(c.svc.audit, q(c)) }));
 route("GET", "/admin/reports/summary", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Fleet summary: devices, connectivity, sync, compliance, events" }, (c) => ({ body: c.svc.monitoring.fleetSummary() }));
 route("GET", "/admin/reports/non-compliant", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Approved devices whose latest report is non-compliant" }, (c) => ({ body: { items: c.svc.monitoring.nonCompliantDevices() } }));
 route("GET", "/admin/events", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Search device events" }, (c) => ({ body: c.svc.devices.listEvents({ deviceId: c.query.deviceId, severity: c.query.severity, type: c.query.type, ...q(c) }) }));
@@ -130,6 +162,7 @@ route("GET", "/admin/asaa/departments", { auth: "user", roles: ADMIN, tag: "ASAA
 route("POST", "/admin/asaa/sync", { auth: "user", roles: ADMIN, tag: "ASAA", summary: "Upsert departments and employees from ASAA into this platform (never writes to ASAA)" }, async (c) => ({ body: await c.svc.asaaSync(c.actor) }));
 
 // ---- portal (employee)
+route("GET", "/portal/me", { auth: "user", roles: EMPLOYEE, portal: true, tag: "Portal", summary: "My employee record and devices" }, (c) => ({ body: c.svc.monitoring.portalMe(c.principal.employee) }));
 route("GET", "/portal/catalog", { auth: "user", roles: EMPLOYEE, portal: true, tag: "Portal", summary: "Apps available to me and my device (?deviceId=). Installs need an enrolled, approved device" }, (c) => ({ body: c.svc.packages.portalCatalog(c.principal.employee, c.query.deviceId) }));
 route("POST", "/portal/install-requests", { auth: "user", roles: EMPLOYEE, portal: true, tag: "Portal", summary: "Request an install; refused with DEVICE_NOT_TRUSTED unless the device is approved", req: obj({ packageId: "string!", deviceId: "string!" }) }, (c) => ({ status: 201, body: c.svc.packages.requestInstall(c.principal.employee, c.body, c.actor) }));
 route("GET", "/portal/history", { auth: "user", roles: EMPLOYEE, portal: true, tag: "Portal", summary: "My install requests and install results" }, (c) => ({ body: c.svc.packages.history(c.principal.employee) }));

@@ -20,7 +20,14 @@ const DEVICE_ACTIONS = {
   suspend: { from: ["approved"], to: "suspended" },
   revoke: { from: ["pending_approval", "approved", "suspended"], to: "revoked" },
 };
-const NOT_TRUSTED_CODE = { pending_approval: "DEVICE_NOT_APPROVED", rejected: "DEVICE_REJECTED", revoked: "DEVICE_REVOKED", suspended: "DEVICE_SUSPENDED" };
+// Pending devices get 409 device_pending_approval; revoked, suspended and rejected devices get 403. The messages for
+// revoked/suspended devices contain "revoked" or "disabled", which the Windows agent uses to tell the two apart.
+const NOT_TRUSTED = {
+  pending_approval: { status: 409, code: "DEVICE_PENDING_APPROVAL", message: "Device enrollment is pending approval" },
+  rejected: { status: 403, code: "DEVICE_REJECTED", message: "Device enrollment was rejected (device access disabled)" },
+  revoked: { status: 403, code: "DEVICE_REVOKED", message: "Device has been revoked" },
+  suspended: { status: 403, code: "DEVICE_SUSPENDED", message: "Device is suspended (device access disabled)" },
+};
 const FAIL_STATUSES = new Set(["fail", "failed", "noncompliant", "non_compliant", "error"]);
 
 export function createDeviceService({ db, audit, config, signingKey, policyRevision, now = () => new Date() }) {
@@ -173,7 +180,7 @@ export function createDeviceService({ db, audit, config, signingKey, policyRevis
     }
     if (Math.random() < 0.02) run(db, "DELETE FROM device_nonces WHERE seen_at < ?", new Date(now().getTime() - 2 * windowMs).toISOString());
     if (!allowAnyStatus) {
-      if (device.status !== "approved") throw forbidden(`Device is not trusted (status: ${device.status})`, NOT_TRUSTED_CODE[device.status] ?? "DEVICE_NOT_TRUSTED");
+      if (device.status !== "approved") { const n = NOT_TRUSTED[device.status]; throw new ApiError(n.status, n.code, n.message); }
       if (device.employee_id) {
         const emp = one(db, "SELECT status FROM employees WHERE id = ?", device.employee_id);
         if (!emp || emp.status !== "active") throw forbidden("The device's employee is not active", "EMPLOYEE_NOT_ACTIVE");
@@ -225,12 +232,14 @@ export function createDeviceService({ db, audit, config, signingKey, policyRevis
     return { accepted: rows.length };
   }
 
-  function listEvents({ deviceId, severity, type, limit = 100, offset = 0 } = {}) {
+  function listEvents({ deviceId, severity, minSeverity, type, q, limit = 100, offset = 0 } = {}) {
     const where = [];
     const params = [];
     if (deviceId) { where.push("device_id = ?"); params.push(deviceId); }
     if (severity) { where.push("severity = ?"); params.push(severity); }
     if (type) { where.push("type = ?"); params.push(type); }
+    if (minSeverity === "warning") where.push("severity IN ('warning','error','critical')");
+    if (q) { where.push("(type LIKE ? OR data LIKE ?)"); params.push(`%${q}%`, `%${q}%`); }
     const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
     return { total: one(db, `SELECT COUNT(*) AS n FROM events ${clause}`, ...params).n, items: all(db, `SELECT id, device_id AS deviceId, type, severity, occurred_at AS occurredAt, received_at AS receivedAt, data FROM events ${clause} ORDER BY id DESC LIMIT ? OFFSET ?`, ...params, limit, offset).map((e) => ({ ...e, data: JSON.parse(e.data) })) };
   }

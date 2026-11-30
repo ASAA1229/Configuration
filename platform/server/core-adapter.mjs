@@ -31,6 +31,8 @@ export {
   recordResult,
   rollback,
   RINGS,
+  createOverrideToken,
+  verifyOverrideToken,
 } from "../core/index.mjs";
 
 export const coreStatus = () => ({ source: "platform/core" });

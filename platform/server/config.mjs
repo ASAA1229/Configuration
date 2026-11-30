@@ -38,6 +38,9 @@ export function loadConfig(env = process.env, overrides = {}) {
       adminClientId: env.KEYCLOAK_ADMIN_CLIENT_ID || "",
       adminClientSecret: env.KEYCLOAK_ADMIN_CLIENT_SECRET || "",
     },
+    portalUrl: env.PORTAL_URL || "",
+    uninstallUnassigned: env.UNINSTALL_UNASSIGNED === "true",
+    webRoot: p(env.WEB_ROOT, resolve(SERVER_DIR, "..", "web")),
     asaa: { baseUrl: env.ASAA_API_BASE_URL || "", serviceToken: env.ASAA_SERVICE_TOKEN || "" },
   };
   return deepMerge(cfg, overrides);

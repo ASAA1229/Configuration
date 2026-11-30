@@ -3,7 +3,8 @@
 
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, existsSync, statSync } from "node:fs";
+import { extname, join, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { loadConfig } from "./config.mjs";
 import { migrate, openDb } from "./db.mjs";
@@ -68,6 +69,25 @@ const SECURITY_HEADERS = {
   "strict-transport-security": "max-age=31536000; includeSubDomains",
   "cross-origin-resource-policy": "same-origin",
 };
+
+// ---- static web apps: platform/web/admin at /admin/, platform/web/portal at /portal/, platform/web/shared at /shared/
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".map": "application/json" };
+const STATIC_MOUNTS = ["admin", "portal", "shared"];
+
+export function staticTarget(webRoot, path) {
+  const m = /^\/(admin|portal|shared)(\/.*)?$/.exec(path);
+  if (!m || !webRoot) return null;
+  const base = resolve(webRoot, m[1]);
+  if (!existsSync(base)) return null;
+  let rel;
+  try { rel = decodeURIComponent(m[2] ?? "/"); } catch { return { status: 400 }; }
+  if (rel.includes("\0") || rel.split("/").some((seg) => seg.startsWith(".") && seg !== "")) return { status: 404 };
+  let file = resolve(base, "." + rel);
+  if (file !== base && !file.startsWith(base + sep)) return { status: 404 };
+  if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
+  if (!existsSync(file) || !statSync(file).isFile()) return { status: 404 };
+  return { file, type: MIME[extname(file).toLowerCase()] ?? "application/octet-stream" };
+}
 
 export function createApp(configOverrides = {}, deps = {}) {
   const config = deps.config ?? loadConfig(process.env, configOverrides);
@@ -156,6 +176,21 @@ export function createApp(configOverrides = {}, deps = {}) {
         status = 204;
         return send(res, 204);
       }
+      if ((req.method === "GET" || req.method === "HEAD") && STATIC_MOUNTS.some((s) => path === "/" + s || path.startsWith("/" + s + "/"))) {
+        const t = staticTarget(config.webRoot, path);
+        if (t) {
+          if (!t.file) throw new ApiError(t.status, t.status === 400 ? "bad_request" : "not_found", "No such file");
+          if (!url.pathname.endsWith("/") && path === "/" + path.split("/")[1]) { status = 301; res.writeHead(301, { location: path + "/" }); return res.end(); }
+          const issuer = config.keycloak.issuer ? new URL(config.keycloak.issuer).origin : "";
+          res.setHeader("content-security-policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' " + issuer + "; frame-ancestors 'none'; base-uri 'none'");
+          res.setHeader("cache-control", "no-cache");
+          status = 200;
+          res.writeHead(200, { "content-type": t.type, "content-length": statSync(t.file).size });
+          if (req.method === "HEAD") return res.end();
+          await pipeline(createReadStream(t.file), res);
+          return;
+        }
+      }
       const { route, params, pathMatched } = match(req.method, path);
       if (!route) throw pathMatched ? new ApiError(405, "METHOD_NOT_ALLOWED", "Method not allowed for this path") : new ApiError(404, "NOT_FOUND", "No such endpoint");
 
@@ -177,7 +212,7 @@ export function createApp(configOverrides = {}, deps = {}) {
         who = c.principal.sub;
         c.actor = { actorType: "user", actorId: c.principal.sub, ip, requestId };
       } else if (route.auth === "device" || route.auth === "device-any") {
-        c.device = devices.authenticate({ method: req.method, path, headers: req.headers, rawBody, ip, requestId }, { allowAnyStatus: route.auth === "device-any" });
+        c.device = devices.authenticate({ method: req.method, path: req.url, headers: req.headers, rawBody, ip, requestId }, { allowAnyStatus: route.auth === "device-any" });
         who = c.device.id;
         c.actor = { actorType: "device", actorId: c.device.id, ip, requestId };
       } else {
@@ -197,12 +232,12 @@ export function createApp(configOverrides = {}, deps = {}) {
         status = err.status;
         if (err.status === 401 && path.includes("/agent/") === false) res.setHeader("www-authenticate", "Bearer");
         if (res.headersSent) { res.destroy(); return; }
-        return send(res, status, { error: { code: err.code, message: err.message, requestId, ...(err.details ? { details: err.details } : {}) } });
+        return send(res, status, { error: { code: err.code.toLowerCase(), message: err.message, requestId, ...(err.details ? { details: err.details } : {}) } });
       }
       logger.error("unhandled error", { requestId, path, error: err?.message, stack: err?.stack });
       status = 500;
       if (res.headersSent) { res.destroy(); return; }
-      return send(res, 500, { error: { code: "INTERNAL_ERROR", message: "Internal server error", requestId } });
+      return send(res, 500, { error: { code: "internal_error", message: "Internal server error", requestId } });
     } finally {
       logger.info("request", { requestId, method: req.method, path, status, ms: Number(process.hrtime.bigint() - started) / 1e6, actor: who, ip });
     }

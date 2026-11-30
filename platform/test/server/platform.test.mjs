@@ -3,7 +3,7 @@ import test, { after, before, describe } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,9 +24,9 @@ describe("ASAA integration (CFG-22)", () => {
     for (const p of ["/admin/asaa/employees", "/admin/asaa/departments"]) {
       const r = await ctx.api("GET", p, { token: admin });
       assert.equal(r.status, 501);
-      assert.equal(r.json.error.code, "NOT_YET_AVAILABLE");
+      assert.equal(r.json.error.code, "not_yet_available");
     }
-    assert.equal((await ctx.api("POST", "/admin/asaa/sync", { token: admin })).json.error.code, "NOT_YET_AVAILABLE");
+    assert.equal((await ctx.api("POST", "/admin/asaa/sync", { token: admin })).json.error.code, "not_yet_available");
   });
 
   test("when configured it reads over HTTP GET only, with the service token, and syncs locally", async () => {
@@ -123,5 +123,79 @@ describe("database commands (db:migrate, db:backup, db:restore)", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("web app support (static apps, paging, monitoring aliases)", () => {
+  test("serves platform/web apps at /admin/, /portal/ and /shared/ and blocks traversal", async () => {
+    const root = mkdtempSync(join(tmpdir(), "cfg-web-test-"));
+    for (const d of ["admin", "portal", "shared"]) mkdirSync(join(root, d));
+    writeFileSync(join(root, "admin", "index.html"), "<h1>TEST admin</h1>");
+    writeFileSync(join(root, "shared", "api.js"), "export const x = 1;");
+    writeFileSync(join(root, "secret.txt"), "outside");
+    const c = await startApp({ keycloak: kc, configOverrides: { webRoot: root } });
+    try {
+      const a = await fetch(`${c.base}/admin/`);
+      assert.equal(a.status, 200);
+      assert.match(a.headers.get("content-type"), /text\/html/);
+      assert.match(await a.text(), /TEST admin/);
+      assert.match(a.headers.get("content-security-policy"), /script-src 'self'/);
+      assert.equal((await fetch(`${c.base}/shared/api.js`)).headers.get("content-type").startsWith("text/javascript"), true);
+      assert.equal((await fetch(`${c.base}/portal/`)).status, 404, "no index.html in portal");
+      assert.equal((await fetch(`${c.base}/admin/..%2fsecret.txt`)).status, 404);
+      assert.equal((await fetch(`${c.base}/admin/%2e%2e/secret.txt`)).status, 404);
+      assert.equal((await fetch(`${c.base}/admin`, { redirect: "manual" })).status, 301);
+      // API routes are unaffected by the static mounts.
+      assert.equal((await c.api("GET", "/admin/employees", { token: admin })).status, 200);
+    } finally {
+      await c.cleanup();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("lists accept q, page and pageSize and answer { items, total }", async () => {
+    for (let i = 0; i < 5; i++) await ctx.api("POST", "/admin/departments", { token: admin, body: { name: `TEST DEPT page ${i}` } });
+    const p1 = await ctx.api("GET", "/admin/departments?q=page&page=1&pageSize=2", { token: admin });
+    assert.equal(p1.json.items.length, 2);
+    assert.equal(p1.json.total, 5);
+    const p3 = await ctx.api("GET", "/admin/departments?q=page&page=3&pageSize=2", { token: admin });
+    assert.equal(p3.json.items.length, 1);
+    const emp = await ctx.api("GET", "/admin/employees?page=1&pageSize=1", { token: admin });
+    assert.equal(emp.json.items.length, 1);
+    assert.ok(emp.json.total >= 1);
+  });
+
+  test("monitoring sub-paths, policy validate/conflicts, overrides and the suspend result shape", async () => {
+    for (const p of ["health", "connectivity", "compliance", "security-events", "activity"]) assert.equal((await ctx.api("GET", `/admin/monitoring/${p}`, { token: admin })).status, 200, p);
+    const conn = (await ctx.api("GET", "/admin/monitoring/connectivity", { token: admin })).json;
+    assert.deepEqual(Object.keys(conn).sort(), ["offline", "online", "stale", "total"]);
+    assert.deepEqual(Object.keys((await ctx.api("GET", "/admin/monitoring/compliance", { token: admin })).json).sort(), ["compliant", "nonCompliant", "topIssues", "total", "unknown"]);
+    const doc = { type: "securityBaseline", name: "TEST", mode: "audit", settings: { firewall: true } };
+    assert.equal((await ctx.api("POST", "/admin/policies/validate", { token: admin, body: { content: doc } })).json.valid, true);
+    assert.equal((await ctx.api("POST", "/admin/policies/validate", { token: admin, body: { content: { type: "nope" } } })).json.valid, false);
+    await ctx.api("POST", "/admin/policies", { token: admin, body: { name: "web-pol", content: doc } });
+    await ctx.api("POST", "/admin/policy-assignments", { token: admin, body: { policyName: "web-pol", targetType: "all" } });
+    const conflicts = await ctx.api("POST", "/admin/policies/web-pol/conflicts", { token: admin, body: { content: { ...doc, mode: "enforce", settings: { firewall: false } } } });
+    assert.equal(conflicts.status, 200);
+    assert.ok(Array.isArray(conflicts.json.conflicts));
+    const v = await ctx.api("POST", "/admin/policies/web-pol/versions", { token: admin, body: { content: doc, note: "TEST" } });
+    assert.equal(v.json.version, 2);
+    const e = await createActiveEmployee(ctx, kc, { email: "suspend-shape@test.invalid", kcId: "kc-suspend-shape" });
+    await approvedDevice(ctx, kc, e.id, { serial: "SHAPE-1" });
+    const sus = await ctx.api("POST", `/admin/employees/${e.id}/suspend`, { token: admin });
+    assert.equal(sus.json.accessRevoked, true);
+    assert.equal(sus.json.devicesFlagged, 1);
+    assert.equal(sus.json.employee.status, "suspended");
+    const ov = await ctx.api("POST", "/admin/overrides", { token: admin, body: { scope: "all", reason: "TEST", ttlMinutes: 100000 } });
+    assert.equal(ov.status, 422, "overrides are capped at 72 hours");
+  });
+
+  test("portal /me returns the employee and devices", async () => {
+    const e = await createActiveEmployee(ctx, kc, { email: "me-shape@test.invalid", kcId: "kc-me-shape" });
+    await approvedDevice(ctx, kc, e.id, { serial: "ME-1" });
+    const me = await ctx.api("GET", "/portal/me", { token: kc.mint({ sub: "kc-me-shape", roles: ["employee"] }) });
+    assert.equal(me.status, 200);
+    assert.equal(me.json.employee.email, "me-shape@test.invalid");
+    assert.equal(me.json.devices[0].status, "approved");
   });
 });

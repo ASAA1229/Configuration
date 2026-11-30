@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-import { verifyManifest } from "../../core/index.mjs";
+import { verifyJson, verifyManifest } from "../../core/index.mjs";
 import { adminToken, agentCall, approvedDevice, createActiveEmployee, startApp, startFakeKeycloak } from "./helpers.mjs";
 
 let kc, ctx, admin, emp, device;
@@ -35,7 +35,7 @@ describe("package verification", () => {
     const { pkg } = await newPackage("TEST Hash Mismatch", { bytes: Buffer.from("different bytes of the same size!!!!!!!!"), declared: BYTES });
     const r = await upload(pkg.id, Buffer.from("X".repeat(BYTES.length)));
     assert.equal(r.status, 422);
-    assert.equal(r.json.error.code, "HASH_MISMATCH");
+    assert.equal(r.json.error.code, "hash_mismatch");
     const after = await ctx.api("GET", `/admin/packages/${pkg.id}`, { token: admin });
     assert.equal(after.json.status, "rejected");
     assert.equal(after.json.sha256, null);
@@ -57,7 +57,7 @@ describe("package verification", () => {
     const app = (await ctx.api("POST", "/admin/applications", { token: admin, body: { name: "TEST Bad Meta" } })).json;
     const r = await ctx.api("POST", "/admin/packages", { token: admin, body: { applicationId: app.id, version: "1.0", file: "x.msi", installerType: "msi", sha256: "a".repeat(64), size: 5, detection: { type: "nonsense" } } });
     assert.equal(r.status, 422);
-    assert.equal(r.json.error.code, "INVALID_PACKAGE");
+    assert.equal(r.json.error.code, "invalid_package");
   });
   test("only admins upload; helpdesk is refused", async () => {
     const { pkg } = await newPackage("TEST Role Upload");
@@ -88,6 +88,9 @@ describe("verified package delivery", () => {
     assert.equal(item.required, true);
     assert.equal(item.sha256, sha(BYTES));
     assert.deepEqual(item.silentInstallArgs, ["/qn"]);
+    assert.equal(item.silentArgs, "/qn");
+    assert.equal(item.detectionName, "TEST Delivered App");
+    assert.equal(item.installMode, "required");
     assert.equal(verifyManifest({ manifest: item.manifest, signature: item.signature }, device.enrollment.serverSigningPublicKeyPem).valid, true);
   });
 
@@ -104,7 +107,7 @@ describe("verified package delivery", () => {
   test("a different device that is not assigned cannot download", async () => {
     const e2 = await createActiveEmployee(ctx, kc, { email: "pkg-other@test.invalid", kcId: "kc-pkg-other" });
     const d2 = await approvedDevice(ctx, kc, e2.id, { serial: "PKG-2" });
-    assert.equal((await agentCall(ctx, d2, "GET", `/agent/packages/${pkg.id}/download`)).json.error.code, "PACKAGE_NOT_ASSIGNED");
+    assert.equal((await agentCall(ctx, d2, "GET", `/agent/packages/${pkg.id}/download`)).json.error.code, "package_not_assigned");
   });
 
   test("install status is recorded and shown on the device", async () => {
@@ -120,7 +123,7 @@ describe("verified package delivery", () => {
     writeFileSync(join(ctx.app.config.packageStoreDir, file), Buffer.from("TAMPERED".padEnd(BYTES.length, "!")));
     const r = await agentCall(ctx, device, "GET", `/agent/packages/${pkg.id}/download`);
     assert.equal(r.status, 409);
-    assert.equal(r.json.error.code, "PACKAGE_INTEGRITY_FAILED");
+    assert.equal(r.json.error.code, "package_integrity_failed");
     assert.match(r.json.error.message, /sha256 mismatch/);
   });
 
@@ -155,7 +158,7 @@ describe("employee portal", () => {
     const notOffered = await ctx.api("GET", `/portal/catalog?deviceId=${trusted.id}`, { token: jwt });
     assert.ok(!notOffered.json.items.some((i) => i.packageId === pkg.id));
     const denied = await ctx.api("POST", "/portal/install-requests", { token: jwt, body: { packageId: pkg.id, deviceId: trusted.id } });
-    assert.equal(denied.json.error.code, "NOT_AVAILABLE");
+    assert.equal(denied.json.error.code, "not_available");
     await ctx.api("POST", `/admin/packages/${pkg.id}/assignments`, { token: admin, body: { targetType: "employee", targetId: e.id, required: false } });
     const cat = await ctx.api("GET", `/portal/catalog?deviceId=${trusted.id}`, { token: jwt });
     const item = cat.json.items.find((i) => i.packageId === pkg.id);
@@ -204,7 +207,11 @@ describe("agent updates with staged rollout", () => {
     assert.equal(offer.json.sha256, sha(AGENT));
     assert.match(offer.json.url, /\/agent\/update\/2\.0\.0\/download$/);
     assert.equal(offer.json.rollout.strategy.stage, "pilot");
-    assert.equal(verifyManifest({ manifest: offer.json.manifest, signature: offer.json.signature }, pilot.enrollment.serverSigningPublicKeyPem).valid, true);
+    assert.equal(offer.json.rollout.percent, 100);
+    // The update signature is Ed25519 over canonical {version, url, sha256} (what the Windows agent verifies).
+    assert.equal(verifyJson({ version: offer.json.version, url: offer.json.url, sha256: offer.json.sha256 }, offer.json.signature, pilot.enrollment.serverSigningPublicKeyPem), true);
+    assert.equal(verifyJson({ version: offer.json.version, url: offer.json.url + "x", sha256: offer.json.sha256 }, offer.json.signature, pilot.enrollment.serverSigningPublicKeyPem), false);
+    assert.equal(verifyManifest({ manifest: offer.json.manifest, signature: offer.json.manifestSignature }, pilot.enrollment.serverSigningPublicKeyPem).valid, true);
     assert.equal((await agentCall(ctx, bystander, "GET", "/agent/update")).status, 204);
     assert.equal((await agentCall(ctx, bystander, "GET", "/agent/update/2.0.0/download")).status, 403);
     const dl = await agentCall(ctx, pilot, "GET", "/agent/update/2.0.0/download");
@@ -227,7 +234,7 @@ describe("agent updates with staged rollout", () => {
   test("a wrong-hash agent artifact is refused and failures auto-halt the rollout", async () => {
     await ctx.api("POST", "/admin/agent-releases", { token: admin, body: { version: "2.1.0", file: "agent-2.1.0.msi", installerType: "msi", sha256: sha(AGENT), size: AGENT.length, strategy: { type: "percentage", percent: 100 }, previousVersion: "2.0.0", failureThreshold: { maxFailures: 1 } } });
     const bad = await ctx.api("PUT", "/admin/agent-releases/2.1.0/artifact", { token: admin, raw: Buffer.from("Z".repeat(AGENT.length)), headers: { "content-type": "application/octet-stream" } });
-    assert.equal(bad.json.error.code, "HASH_MISMATCH");
+    assert.equal(bad.json.error.code, "hash_mismatch");
     await ctx.api("PUT", "/admin/agent-releases/2.1.0/artifact", { token: admin, raw: AGENT, headers: { "content-type": "application/octet-stream" } });
     assert.equal((await agentCall(ctx, pilot, "GET", "/agent/update")).json.version, "2.1.0");
     await agentCall(ctx, pilot, "POST", "/agent/install-status", { packageId: "agent@2.1.0", version: "2.1.0", status: "failed", detail: "TEST failure" });
@@ -248,6 +255,6 @@ describe("agent updates with staged rollout", () => {
     const offer = await agentCall(ctx, pilot, "GET", "/agent/update");
     assert.equal(offer.json.version, "2.0.0");
     assert.equal(offer.json.rollout.reason, "rollback");
-    assert.equal(verifyManifest({ manifest: offer.json.manifest, signature: offer.json.signature }, pilot.enrollment.serverSigningPublicKeyPem).valid, true);
+    assert.equal(verifyManifest({ manifest: offer.json.manifest, signature: offer.json.manifestSignature }, pilot.enrollment.serverSigningPublicKeyPem).valid, true);
   });
 });

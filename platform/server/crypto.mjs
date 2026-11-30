@@ -91,3 +91,12 @@ export function verifyRs256(signingInput, signature, publicKey) {
 
 // Message signed by the agent for every request.
 export const deviceSigningString = ({ method, path, timestamp, nonce, body }) => `${method}\n${path}\n${timestamp}\n${nonce}\n${sha256Hex(body)}`;
+
+// Signed payloads carry integers only: the Node and .NET canonicalizers can format floats differently.
+// Any non-integer number is encoded as a string.
+export function intsOnly(value) {
+  if (typeof value === "number") return Number.isInteger(value) ? value : String(value);
+  if (Array.isArray(value)) return value.map(intsOnly);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined).map(([k, v]) => [k, intsOnly(v)]));
+  return value;
+}

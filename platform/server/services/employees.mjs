@@ -170,7 +170,9 @@ export function createEmployeeService({ db, audit, keycloak, now = () => new Dat
       audit.append({ ...actor, action: `employee.${verb}`, targetType: "employee", targetId: id, detail: { from: cur.status, to: rule.to } });
       const actions = verb === "activate" ? (cur.status === "suspended" ? ["enable_user"] : []) : ["disable_user", "logout_user"];
       const identityProvider = await applyIdp(cur, actions, actor);
-      return { employee: employees.get(id), identityProvider };
+      // accessRevoked: the platform refuses this employee and their devices immediately; the identity provider change may still be queued.
+      const flagged = verb === "activate" ? 0 : one(db, "SELECT COUNT(*) AS n FROM devices WHERE employee_id = ? AND status IN ('approved','pending_approval','suspended')", id).n;
+      return { employee: employees.get(id), accessRevoked: verb !== "activate", devicesFlagged: flagged, identityProvider };
     },
     // Links the signed-in Keycloak user to an employee row (portal/admin first login).
     resolveForUser(principal, actor) {

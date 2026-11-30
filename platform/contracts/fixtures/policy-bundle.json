@@ -1,0 +1,62 @@
+{
+  "note": "TEMPORARY / TEST DATA. Verify Ed25519 over the canonical JSON in signedCanonical, which is canonical {version, issuedAt, policies}.",
+  "serverSigningPublicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA+X7awCQ2We1KKK+DMdMc72T4n2lFPEJDCLOVM5jNryo=\n-----END PUBLIC KEY-----\n",
+  "signedCanonical": "{\"issuedAt\":\"2026-11-30T07:31:21.588Z\",\"policies\":{\"apps\":{\"blocklist\":[\"badtool.exe\",\"torrent*\"],\"flagUnmanagedInstalls\":true,\"mode\":\"enforce\"},\"compliance\":{\"allowedLocalAdmins\":[],\"maxScreenLockSeconds\":600,\"minOsBuild\":22621,\"requireDefender\":true,\"requireDiskEncryption\":true,\"requireFirewall\":true},\"meta\":{\"conflicts\":[],\"deviceId\":\"1a5ff569-5188-412a-bd45-462b7fdf3ba0\",\"sources\":[{\"name\":\"fixture-baseline\",\"version\":1},{\"name\":\"fixture-apps\",\"version\":1}]},\"override\":{\"signature\":\"asfE8DC11xlwfDpgT8cX2gk62BUMdIq6fIfTgSxkJM4NFfWwLhUIyL5R5vYU7wpPaGjf+8ylsOXhEjSjy1gVCA==\",\"token\":{\"deviceId\":\"1a5ff569-5188-412a-bd45-462b7fdf3ba0\",\"expiresAt\":\"2026-11-30T08:31:21.572Z\",\"id\":\"081b8572-3145-43ae-8cb6-9c6fd6be04c9\",\"issuedAt\":\"2026-11-30T07:31:21.572Z\",\"issuedBy\":\"admin-sub\",\"reason\":\"TEST fixture override\",\"scope\":\"device\"}},\"packages\":{\"uninstallUnassigned\":false},\"session\":{\"portalUrl\":\"https://portal.example.test\"}},\"version\":6}",
+  "response": {
+    "version": 6,
+    "issuedAt": "2026-11-30T07:31:21.588Z",
+    "policies": {
+      "apps": {
+        "mode": "enforce",
+        "blocklist": [
+          "badtool.exe",
+          "torrent*"
+        ],
+        "flagUnmanagedInstalls": true
+      },
+      "compliance": {
+        "requireDiskEncryption": true,
+        "requireDefender": true,
+        "requireFirewall": true,
+        "maxScreenLockSeconds": 600,
+        "minOsBuild": 22621,
+        "allowedLocalAdmins": []
+      },
+      "packages": {
+        "uninstallUnassigned": false
+      },
+      "session": {
+        "portalUrl": "https://portal.example.test"
+      },
+      "override": {
+        "token": {
+          "id": "081b8572-3145-43ae-8cb6-9c6fd6be04c9",
+          "scope": "device",
+          "deviceId": "1a5ff569-5188-412a-bd45-462b7fdf3ba0",
+          "reason": "TEST fixture override",
+          "issuedBy": "admin-sub",
+          "issuedAt": "2026-11-30T07:31:21.572Z",
+          "expiresAt": "2026-11-30T08:31:21.572Z"
+        },
+        "signature": "asfE8DC11xlwfDpgT8cX2gk62BUMdIq6fIfTgSxkJM4NFfWwLhUIyL5R5vYU7wpPaGjf+8ylsOXhEjSjy1gVCA=="
+      },
+      "meta": {
+        "deviceId": "1a5ff569-5188-412a-bd45-462b7fdf3ba0",
+        "sources": [
+          {
+            "name": "fixture-baseline",
+            "version": 1
+          },
+          {
+            "name": "fixture-apps",
+            "version": 1
+          }
+        ],
+        "conflicts": []
+      }
+    },
+    "signature": "xXdMd3ha/iwFbdgDtUCBp8pDK3ED6nhWUHks8Q6oUBcKKixsRpvnnXZo8OLaB3Kj5GfJMpQGWr3GmsapVRhtCw==",
+    "signatureAlg": "Ed25519",
+    "keyId": "84bdc6e0e70bfd39"
+  }
+}
