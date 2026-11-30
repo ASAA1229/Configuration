@@ -199,6 +199,18 @@
       },
       "prevEntryHash": "ff1171fd61aeb69b5cb295cc97ed57fa1d4b5b9d731619e6119bb4567eb10fef",
       "entryHash": "8d7225897196be9e8679a57d57f46ed384eda39620fbce2a1fa48fb63ca28b14"
+    },
+    {
+      "seq": 17,
+      "file": "policy/approval-requests.json",
+      "sha256": "0e448a68f442edcd54fc105a336184912f4ecb9a2a54aaf884196d0511fcd5a2",
+      "action": "request",
+      "reason": "approval request REQ-20261130-AB1AB09C created",
+      "approvalId": null,
+      "actor": "JARVIS engineering agent",
+      "recordedAt": "2026-11-30T13:41:38.244Z",
+      "prevEntryHash": "8d7225897196be9e8679a57d57f46ed384eda39620fbce2a1fa48fb63ca28b14",
+      "entryHash": "35b6e465b11e59b6d26d90dbc51bd8a96d326c421d5ed5a503010387f94e754c"
     }
   ]
 }

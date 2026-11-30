@@ -127,6 +127,39 @@
           "ownerAction": "approve-or-remove"
         }
       ]
+    },
+    {
+      "id": "REQ-20261130-AB1AB09C",
+      "status": "pending-owner",
+      "createdAt": "2026-11-30T13:41:38.240Z",
+      "requestedBy": "JARVIS engineering agent",
+      "reason": "JARVIS PR #109 (Studio owner login and MySQL/MongoDB persistence) adds mysql2 3.26.0 and mongodb 6.12.0 as runtime dependencies; both stay inactive unless configured. Owner decision needed; this is not an approval.",
+      "items": [
+        {
+          "findingId": "DEP-NEW:46fc3de846",
+          "code": "DEP-NEW",
+          "inventoryId": "dep-1fe471a5a15e",
+          "repo": "JARVIS",
+          "subject": "JARVIS package.json [dependencies]: mongodb",
+          "ownerAction": "approve-or-remove"
+        },
+        {
+          "findingId": "DEP-NEW:1fea472b8a",
+          "code": "DEP-NEW",
+          "inventoryId": "dep-695d67f8d166",
+          "repo": "JARVIS",
+          "subject": "JARVIS package.json [dependencies]: mysql2",
+          "ownerAction": "approve-or-remove"
+        }
+      ],
+      "suggestedCovers": [
+        {
+          "inventoryId": "dep-1fe471a5a15e"
+        },
+        {
+          "inventoryId": "dep-695d67f8d166"
+        }
+      ]
     }
   ]
 }
