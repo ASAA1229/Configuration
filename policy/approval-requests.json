@@ -109,6 +109,24 @@
           "inventoryId": "dep-5f7b4b323344"
         }
       ]
+    },
+    {
+      "id": "REQ-20261129-544FECF1",
+      "kind": "dependency",
+      "status": "pending-owner",
+      "createdAt": "2026-11-29T17:24:11.560Z",
+      "requestedBy": "development-agent (cfg-agent: Windows endpoint agent)",
+      "reason": "NuGet dependency for the Windows endpoint agent (agent/windows). checks/check-dependency-approval.mjs scans npm/python/docker only, so this request was recorded manually in the same schema. A request is not an approval.",
+      "items": [
+        {
+          "findingId": "DEP-NEW:nuget-hosting-winsvc",
+          "code": "DEP-NEW",
+          "repo": "Configuration",
+          "ecosystem": "nuget",
+          "subject": "Configuration agent/windows/src/CfgAgent/CfgAgent.csproj [PackageReference]: Microsoft.Extensions.Hosting.WindowsServices 11.0.0 (exact pin; first-party Microsoft package, MIT; transitive Microsoft.Extensions.* and System.ServiceProcess.ServiceController accepted as-is)",
+          "ownerAction": "approve-or-remove"
+        }
+      ]
     }
   ]
 }
