@@ -135,7 +135,8 @@ test("browser flow: bound, admins always get a second factor, recovery code is a
   const users = flow("asaa mfa users").authenticationExecutions;
   const neg = realm.authenticatorConfig.find((c) => c.alias === users[0].authenticatorConfig);
   assert.equal(neg.config.negate, "true", "the user flow skips admins so they are not asked twice");
-  assert.ok(users.some((e) => e.authenticator === "conditional-user-configured"));
+  assert.ok(!users.some((e) => e.authenticator === "conditional-user-configured"), "live finding: with it an unenrolled user gets a login error instead of the enrolment page");
+  assert.deepEqual(flow("asaa factors users").authenticationExecutions.map((e) => [e.authenticator ?? e.flowAlias, e.requirement]), [["auth-otp-form", "ALTERNATIVE"], ["auth-recovery-authn-code-form", "ALTERNATIVE"], ["asaa user enrol", "ALTERNATIVE"]]);
   const usersFactors = flow("asaa factors users").authenticationExecutions;
   assert.ok(usersFactors.some((e) => e.authenticator === "auth-recovery-authn-code-form" && e.requirement === "ALTERNATIVE"));
 });
