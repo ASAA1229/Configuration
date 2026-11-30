@@ -41,6 +41,7 @@ export function loadConfig(env = process.env, overrides = {}) {
     sessionIdleMinutes: int(env.SESSION_IDLE_MINUTES, 480),
     requireMfa: env.REQUIRE_PLATFORM_MFA === "true",
     portalUrl: env.PORTAL_URL || "",
+    autoSuspendOnTamper: env.AUTO_SUSPEND_ON_TAMPER === "true",
     uninstallUnassigned: env.UNINSTALL_UNASSIGNED === "true",
     webRoot: p(env.WEB_ROOT, resolve(SERVER_DIR, "..", "web")),
     asaa: { baseUrl: env.ASAA_API_BASE_URL || "", serviceToken: env.ASAA_SERVICE_TOKEN || "" },

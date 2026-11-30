@@ -174,7 +174,8 @@ export function createPolicyService({ db, audit, signingKey, now = () => new Dat
 
   // The signed policy envelope for one device. The signature is Ed25519 over canonical JSON of exactly
   // { version, issuedAt, policies } (what the Windows agent recomputes). Integers only; see intsOnly.
-  function bundleFor(device, config = {}) {
+  // Effective (merged) policy for one device and its employee, without signing or recording a sync.
+  function effectiveFor(device) {
     const s = subjectFor(db, { deviceId: device.id, employeeId: device.employee_id });
     const rows = all(db, "SELECT a.*, p.version, p.content FROM policy_assignments a JOIN policy_heads h ON h.name = a.policy_name JOIN policies p ON p.name = h.name AND p.version = h.active_version ORDER BY a.id").filter((a) => matches(a, s));
     const coreAssignments = rows.map((r) => ({
@@ -182,6 +183,11 @@ export function createPolicyService({ db, audit, signingKey, now = () => new Dat
       target: targetFor(r, device.id, s.employeeId),
     }));
     const eff = core.effectivePolicy({ id: device.id }, { id: s.employeeId ?? undefined, department: "__matched__", role: "__matched__" }, coreAssignments);
+    return { eff, rows, subject: s };
+  }
+
+  function bundleFor(device, config = {}) {
+    const { eff, rows } = effectiveFor(device);
     const payload = { version: revision(), issuedAt: ts(), policies: toAgentPolicies(eff, device, config, rows) };
     const signed = core.signBundle(payload, signingKey.privateKey);
     run(db, "UPDATE devices SET last_sync_at = ?, last_policy_version = ? WHERE id = ?", ts(), payload.version, device.id);
@@ -210,5 +216,5 @@ export function createPolicyService({ db, audit, signingKey, now = () => new Dat
     return { conflicts: core.effectivePolicy({ id: "preview" }, { id: "preview", department: "__matched__", role: "__matched__" }, list).conflicts };
   }
 
-  return { policies, assignments, overrides, bundleFor, validateDocument, conflictsFor, revision };
+  return { policies, assignments, overrides, bundleFor, effectiveFor, validateDocument, conflictsFor, revision };
 }

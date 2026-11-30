@@ -24,6 +24,8 @@ import { createMonitoringService } from "./services/monitoring.mjs";
 import { createAsaaSync } from "./services/asaa-sync.mjs";
 import { createMfaService } from "./services/mfa.mjs";
 import { createLifecycleService } from "./services/lifecycle.mjs";
+import { createAccessService } from "./services/access.mjs";
+import { createBackupService } from "./services/backups.mjs";
 
 // ---- router
 const compile = (path) => {
@@ -112,7 +114,9 @@ export function createApp(configOverrides = {}, deps = {}) {
   const monitoring = createMonitoringService({ db, audit, config, devices, keycloak, asaa, startedAt });
   const mfa = createMfaService({ db, audit, signingKey, now });
   const lifecycle = createLifecycleService({ db, audit, employees, devices, mfa });
-  const svc = { mfa, lifecycle, employees, devices, policies, packages, monitoring, audit, asaa, asaaSync: createAsaaSync({ db, audit, asaa, now }) };
+  const access = createAccessService({ db, audit, policies });
+  const backups = createBackupService({ db, audit, config, now });
+  const svc = { mfa, lifecycle, employees, devices, policies, packages, monitoring, access, backups, audit, asaa, asaaSync: createAsaaSync({ db, audit, asaa, now }) };
 
   const rate = new Map();
   const limited = (ip, max = 30, windowMs = 60_000) => {
