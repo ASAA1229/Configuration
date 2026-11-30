@@ -59,7 +59,7 @@ test("workflow: onboard employee, issue token (shown once), device registers, he
   let t = 1_700_000_000_000;
   const { ok, call, api } = setup({ now: () => t, autoEnrollMs: 5000 });
   const emp = ok(ADMIN, "POST", "/admin/employees", { name: "Nia Test", email: "nia@example.test", departmentId: "d-eng" }, undefined, 201);
-  assert.equal(emp.status, "invited");
+  assert.equal(emp.status, "created");
   const tok = ok(ADMIN, "POST", "/admin/enrollment-tokens", { employeeId: emp.id, expiresInMinutes: 60 }, undefined, 201);
   assert.match(tok.token, /^TEST-ENR-/);
   assert.equal(tok.employeeId, emp.id);
@@ -69,7 +69,7 @@ test("workflow: onboard employee, issue token (shown once), device registers, he
   t += 6000;
   const pending = ok(HELP, "GET", "/admin/devices", {}, { status: "pending", q: "NIA" });
   assert.equal(pending.total, 1);
-  // A suspended owner blocks approval; an invited owner becomes active with their first approved device.
+  // A suspended owner blocks approval; an created owner becomes active with their first approved device.
   isErr(call(HELP, "POST", "/admin/devices/dv-2006/approve"), 409, "owner_not_active");
   assert.equal(ok(HELP, "POST", `/admin/devices/${pending.items[0].id}/approve`).status, "approved");
   assert.equal(ok(ADMIN, "GET", `/admin/employees/${emp.id}`).status, "active");
