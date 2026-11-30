@@ -211,6 +211,18 @@
       "recordedAt": "2026-11-30T13:42:26.939Z",
       "prevEntryHash": "8d7225897196be9e8679a57d57f46ed384eda39620fbce2a1fa48fb63ca28b14",
       "entryHash": "8505d08b7510dd2c3f9981b81259054a795e18498344c13a79f825e50ed9b588"
+    },
+    {
+      "seq": 18,
+      "file": "policy/approval-requests.json",
+      "sha256": "ee0f9f4b32baeed37c4c7b241aec046d647cf3c45743618eddcffbe287d9e777",
+      "action": "record",
+      "reason": "pending owner request for the platform/server Dockerfile base image (CFG-O02, CFG-24); not an approval",
+      "approvalId": null,
+      "actor": "Configuration engineering agent",
+      "recordedAt": "2026-11-30T18:45:49.961Z",
+      "prevEntryHash": "8505d08b7510dd2c3f9981b81259054a795e18498344c13a79f825e50ed9b588",
+      "entryHash": "2e98f9a0b033e66d7523de947bab525373499cf00a4d4b538b026cdd61b04252"
     }
   ]
 }
