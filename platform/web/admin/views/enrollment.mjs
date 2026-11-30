@@ -8,8 +8,8 @@ const EXPIRIES = [{ value: "30", label: "30 minutes" }, { value: "240", label: "
 
 export async function render(ctx) {
   const { api, params } = ctx;
-  const [active, invited] = await Promise.all([api.list("/admin/employees", { status: "active", pageSize: 100 }), api.list("/admin/employees", { status: "invited", pageSize: 100 })]);
-  const people = [...invited.items, ...active.items];
+  const [active, created] = await Promise.all([api.list("/admin/employees", { status: "active", pageSize: 100 }), api.list("/admin/employees", { status: "created", pageSize: 100 })]);
+  const people = [...created.items, ...active.items];
   const issuable = ctx.can("enrollment.issue");
 
   const pending = dataTable({

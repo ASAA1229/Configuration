@@ -129,7 +129,7 @@ test("mock admin: onboard, offboard, sessions revoke, role checks", () => {
   const { call, m } = mock();
   const helpdesk = claims("e-1002", [ROLE_HELPDESK]);
   const created = call(ADMIN, "POST", "/admin/employees", { name: "New Hire", email: "new.hire@test.invalid" }).body;
-  assert.equal(created.status, "invited");
+  assert.equal(created.status, "created");
   assert.equal(call(helpdesk, "POST", `/admin/employees/${created.id}/onboard`).status, 403);
   const on = call(ADMIN, "POST", `/admin/employees/${created.id}/onboard`);
   assert.equal(on.status, 200);
@@ -139,7 +139,7 @@ test("mock admin: onboard, offboard, sessions revoke, role checks", () => {
   assert.equal(call(ADMIN, "POST", `/admin/employees/${created.id}/sessions/revoke`).body.revoked, 1);
   const off = call(ADMIN, "POST", "/admin/employees/e-1004/offboard", { reason: "TEST" });
   assert.equal(off.status, 200);
-  assert.equal(off.body.employee.status, "inactive");
+  assert.equal(off.body.employee.status, "deactivated");
   assert.ok(m.state.devices.filter((d) => d.ownerId === "e-1004").every((d) => ["revoked", "rejected"].includes(d.status)));
   assert.ok(m.state.audit.some((a) => a.action === "employee.offboard"));
 });

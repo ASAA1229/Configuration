@@ -76,10 +76,14 @@ export function normalizeList(data) {
   return { items, total: Number.isFinite(data?.total) ? data.total : items.length };
 }
 
+import { adaptRequest, adaptResponse } from "./adapt.mjs";
+
 export function createApi({ baseUrl = "/api/v1", getToken, onUnauthorized, fetchImpl, crypto: c } = {}) {
   const doFetch = fetchImpl ?? ((...a) => globalThis.fetch(...a));
 
-  async function request(method, path, { query, body, headers: extra, raw } = {}) {
+  async function request(method, path, opts = {}) {
+    let { query, body, headers: extra, raw } = opts;
+    if (!raw) ({ method, query, body } = adaptRequest(method, path, query, body));
     const requestId = newRequestId(c);
     const headers = { Accept: "application/json", "X-Request-Id": requestId, ...(extra ?? {}) };
     const token = getToken ? await getToken() : null;
@@ -101,7 +105,7 @@ export function createApi({ baseUrl = "/api/v1", getToken, onUnauthorized, fetch
       throw err;
     }
     if (res.status === 204) return null;
-    try { return await res.json(); } catch {
+    try { return adaptResponse(path, await res.json()); } catch {
       throw new ApiError({ status: res.status, code: "bad_response", message: "The server sent an unreadable response.", requestId });
     }
   }

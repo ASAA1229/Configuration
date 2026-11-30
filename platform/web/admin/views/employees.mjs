@@ -95,7 +95,7 @@ export async function render(ctx) {
       }, { kind: "primary" })));
     }
     const actions = [];
-    if (can("enrollment.issue") && ["active", "invited"].includes(e.status)) actions.push(btn("Issue enrollment token", () => { dlg.close(); ctx.go(`#/enrollment?employee=${encodeURIComponent(e.id)}`); }, { kind: "primary", sm: false }));
+    if (can("enrollment.issue") && ["active", "created"].includes(e.status)) actions.push(btn("Issue enrollment token", () => { dlg.close(); ctx.go(`#/enrollment?employee=${encodeURIComponent(e.id)}`); }, { kind: "primary", sm: false }));
     const { close, dialog } = openDialog({ title: e.name, body, wide: true, actions });
     const dlg = { close };
     return dialog;
@@ -103,7 +103,7 @@ export async function render(ctx) {
 
   const table = dataTable({
     caption: "Employees", searchLabel: "Search employees",
-    filters: [{ name: "status", label: "Status", options: ["active", "invited", "suspended", "inactive"] }, { name: "departmentId", label: "Department", options: departments.map((d) => d.value) }],
+    filters: [{ name: "status", label: "Status", options: ["active", "created", "suspended", "deactivated"] }, { name: "departmentId", label: "Department", options: departments.map((d) => d.value) }],
     columns: [
       { label: "Name", render: (r) => h("div", {}, h("strong", {}, r.name), h("div", { class: "small muted" }, r.title ?? "")) },
       { label: "Email", key: "email" }, { label: "Department", key: "department" },
@@ -113,15 +113,15 @@ export async function render(ctx) {
     rowActions: (row) => [
       btn("View", () => detail(row)),
       can("employee.update") ? btn("Edit", () => editEmployee(row)) : null,
-      can("enrollment.issue") && ["active", "invited"].includes(row.status) ? btn("Issue token", () => ctx.go(`#/enrollment?employee=${encodeURIComponent(row.id)}`)) : null,
-      can("employee.onboard") && row.status === "invited" ? btn("Onboard", () => onboard(row), { kind: "primary" }) : null,
+      can("enrollment.issue") && ["active", "created"].includes(row.status) ? btn("Issue token", () => ctx.go(`#/enrollment?employee=${encodeURIComponent(row.id)}`)) : null,
+      can("employee.onboard") && row.status === "created" ? btn("Onboard", () => onboard(row), { kind: "primary" }) : null,
       can("employee.mfa_reset") ? btn("Reset MFA", () => resetMfa(row)) : null,
       can("employee.sessions_revoke") ? btn("Revoke sessions", () => revokeSessions(row), { kind: "danger" }) : null,
-      can("employee.offboard") && row.status !== "inactive" ? btn("Offboard", () => offboard(row), { kind: "danger" }) : null,
+      can("employee.offboard") && row.status !== "deactivated" ? btn("Offboard", () => offboard(row), { kind: "danger" }) : null,
       can("employee.suspend") && row.status === "active" ? btn("Suspend", () => suspend(row), { kind: "danger" }) : null,
-      can("employee.activate") && ["suspended", "inactive", "invited"].includes(row.status) ? btn("Activate", () => activate(row)) : null,
-      can("employee.deactivate") && row.status !== "inactive" ? btn("Deactivate", () => deactivate(row), { kind: "danger" }) : null,
-      can("employee.delete") && row.status === "inactive" ? btn("Delete", () => remove(row), { kind: "danger" }) : null,
+      can("employee.activate") && ["suspended", "deactivated", "created"].includes(row.status) ? btn("Activate", () => activate(row)) : null,
+      can("employee.deactivate") && row.status !== "deactivated" ? btn("Deactivate", () => deactivate(row), { kind: "danger" }) : null,
+      can("employee.delete") && row.status === "deactivated" ? btn("Delete", () => remove(row), { kind: "danger" }) : null,
     ],
     emptyText: "No employees match.",
   });

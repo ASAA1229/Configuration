@@ -35,10 +35,10 @@ export function createMockApi({ now = () => Date.now(), autoEnrollMs = 0 } = {})
     ["e-1004", "Ravi Menon", "ravi.employee@example.test", "d-fin", "Financial analyst", "active"],
     ["e-1005", "Sofia Duarte", "sofia.duarte@example.test", "d-eng", "Site reliability engineer", "active"],
     ["e-1006", "Tom Okafor", "tom.okafor@example.test", "d-ppl", "People partner", "suspended"],
-    ["e-1007", "Lena Fischer", "lena.fischer@example.test", "d-fin", "Accountant", "invited"],
-    ["e-1008", "Omar Haddad", "omar.haddad@example.test", "d-ops", "Field technician", "inactive"],
+    ["e-1007", "Lena Fischer", "lena.fischer@example.test", "d-fin", "Accountant", "created"],
+    ["e-1008", "Omar Haddad", "omar.haddad@example.test", "d-ops", "Field technician", "deactivated"],
   ].map(([id, name, email, departmentId, title, status]) => ({ id, name, email, departmentId, title, status, createdAt: iso(-90 * DAY) }));
-  const empView = (e) => ({ ...e, department: deptName(e.departmentId), deviceCount: devices.filter((d) => d.ownerId === e.id).length });
+  const empView = (e) => ({ ...e, displayName: e.name, department: deptName(e.departmentId), deviceCount: devices.filter((d) => d.ownerId === e.id).length });
 
   const devices = [
     ["dv-2001", "AD-LAPTOP-01", "e-1001", "windows", "11 23H2", "approved", "compliant", []],
@@ -240,21 +240,22 @@ export function createMockApi({ now = () => Date.now(), autoEnrollMs = 0 } = {})
   route("GET", "/admin/employees", ({ query, roles }) => { requireRole(roles, ADMIN, HELP); return page(employees.map(empView), query, ["name", "email", "title", "department"], ["status", "departmentId"]); });
   route("POST", "/admin/employees", ({ body, roles, actor }) => {
     requireRole(roles, ADMIN);
+    body = { ...body, name: body.name ?? body.displayName }; // backend contract field is displayName
     if (!body.name?.trim() || !/^[^@\s]+@[^@\s]+$/.test(body.email ?? "")) throw bad("Name and a valid email are required.");
     if (employees.some((e) => e.email.toLowerCase() === body.email.toLowerCase())) throw conflict("duplicate_email", "An employee with that email already exists.");
-    const e = { id: nid("e"), name: body.name.trim(), email: body.email.trim(), departmentId: body.departmentId || departments[0].id, title: body.title ?? "", status: "invited", createdAt: iso() };
+    const e = { id: nid("e"), name: body.name.trim(), email: body.email.trim(), departmentId: body.departmentId || departments[0].id, title: body.title ?? "", status: "created", createdAt: iso() };
     employees.push(e); log(actor, "employee.create", e.id); return { status: 201, body: empView(e) };
   });
   route("GET", "/admin/employees/:id", ({ params, roles }) => { requireRole(roles, ADMIN, HELP); const e = employees.find((x) => x.id === params.id); if (!e) throw notFound("Employee"); return { ...empView(e), devices: devices.filter((d) => d.ownerId === e.id).map(devView), assignments: assignmentsOf(e.id) }; });
   route("POST", "/admin/employees/:id/onboard", ({ params, roles, actor }) => {
     requireRole(roles, ADMIN); const e = employees.find((x) => x.id === params.id); if (!e) throw notFound("Employee");
-    if (e.status !== "invited") throw conflict("invalid_lifecycle_transition", `Only invited employees can be onboarded (status: ${e.status}).`);
+    if (e.status !== "created") throw conflict("invalid_lifecycle_transition", `Only created employees can be onboarded (status: ${e.status}).`);
     e.status = "active"; log(actor, "employee.onboard", e.id);
     return { employee: empView(e), enrollmentToken: { token: `TEST-${randomBytes(8).toString("hex")}`, expiresAt: new Date(Date.now() + 3600_000).toISOString() }, mfaEnrollmentRequired: true };
   });
   route("POST", "/admin/employees/:id/offboard", ({ params, body, roles, actor }) => {
     requireRole(roles, ADMIN); const e = employees.find((x) => x.id === params.id); if (!e) throw notFound("Employee");
-    e.status = "inactive"; const n = setOwnerDevices(e.id, "revoked", "Owner offboarded"); mfa.delete(e.id); sessionsRevoked.set(e.id, (sessionsRevoked.get(e.id) ?? 0) + 1);
+    e.status = "deactivated"; const n = setOwnerDevices(e.id, "revoked", "Owner offboarded"); mfa.delete(e.id); sessionsRevoked.set(e.id, (sessionsRevoked.get(e.id) ?? 0) + 1);
     log(actor, "employee.offboard", e.id, "success", body.reason ?? ""); return { employee: empView(e), devicesRevoked: n, sessions: { revoked: 1 } };
   });
   route("POST", "/admin/employees/:id/mfa/reset", ({ params, roles, actor }) => {
@@ -266,8 +267,8 @@ export function createMockApi({ now = () => Date.now(), autoEnrollMs = 0 } = {})
     requireRole(roles, ADMIN); if (!employees.some((x) => x.id === params.id)) throw notFound("Employee");
     sessionsRevoked.set(params.id, (sessionsRevoked.get(params.id) ?? 0) + 1); log(actor, "session.revoke_all", params.id); return { revoked: 1, keycloak: "not_linked" };
   });
-  route("PUT", "/admin/employees/:id", ({ params, body, roles, actor }) => {
-    requireRole(roles, ADMIN); const e = employees.find((x) => x.id === params.id); if (!e) throw notFound("Employee");
+  for (const m of ["PUT", "PATCH"]) route(m, "/admin/employees/:id", ({ params, body, roles, actor }) => {
+    requireRole(roles, ADMIN); body = { ...body, name: body.name ?? body.displayName }; const e = employees.find((x) => x.id === params.id); if (!e) throw notFound("Employee");
     if (!body.name?.trim()) throw bad("Name is required.");
     Object.assign(e, { name: body.name.trim(), email: body.email ?? e.email, title: body.title ?? e.title, departmentId: body.departmentId ?? e.departmentId });
     log(actor, "employee.update", e.id); return empView(e);
@@ -277,7 +278,7 @@ export function createMockApi({ now = () => Date.now(), autoEnrollMs = 0 } = {})
     if (devices.some((d) => d.ownerId === params.id && d.status === "approved")) throw conflict("has_active_devices", "Deactivate the employee first so their approved devices are revoked.");
     employees.splice(i, 1); log(actor, "employee.delete", params.id); return { status: 204 };
   });
-  for (const [verb, allowed, status] of [["activate", [ADMIN], "active"], ["suspend", [ADMIN, HELP], "suspended"], ["deactivate", [ADMIN], "inactive"]]) {
+  for (const [verb, allowed, status] of [["activate", [ADMIN], "active"], ["suspend", [ADMIN, HELP], "suspended"], ["deactivate", [ADMIN], "deactivated"]]) {
     route("POST", `/admin/employees/:id/${verb}`, ({ params, roles, actor }) => {
       requireRole(roles, ...allowed); const e = employees.find((x) => x.id === params.id); if (!e) throw notFound("Employee");
       if (e.status === status) throw conflict("already_in_state", `Employee is already ${status}.`);
@@ -316,8 +317,8 @@ export function createMockApi({ now = () => Date.now(), autoEnrollMs = 0 } = {})
       requireRole(roles, ...allowed); const d = devices.find((x) => x.id === params.id); if (!d) throw notFound("Device");
       if (!from.includes(d.status)) throw conflict("invalid_transition", `A ${d.status} device cannot be ${verb}d.`);
       const owner = employees.find((e) => e.id === d.ownerId);
-      if (verb === "approve" && ["suspended", "inactive"].includes(owner?.status)) throw conflict("owner_not_active", "The device owner is suspended or inactive. Activate the employee first.");
-      if (verb === "approve" && owner?.status === "invited") owner.status = "active"; // first approved device completes onboarding
+      if (verb === "approve" && ["suspended", "deactivated"].includes(owner?.status)) throw conflict("owner_not_active", "The device owner is suspended or deactivated. Activate the employee first.");
+      if (verb === "approve" && owner?.status === "created") owner.status = "active"; // first approved device completes onboarding
       d.status = to; d.flagged = to === "suspended" || to === "revoked"; d.flagReason = d.flagged ? `${verb}d by administrator` : null;
       if (to === "approved") d.lastCheckInAt = iso();
       log(actor, `device.${verb}`, d.id); return devView(d);
@@ -328,7 +329,7 @@ export function createMockApi({ now = () => Date.now(), autoEnrollMs = 0 } = {})
   route("POST", "/admin/enrollment-tokens", ({ body, roles, actor }) => {
     requireRole(roles, ADMIN); const e = employees.find((x) => x.id === body.employeeId); if (!e) throw bad("Choose an employee.");
     const mins = Number(body.expiresInMinutes); if (!Number.isInteger(mins) || mins < 5 || mins > 10080) throw bad("Expiry must be between 5 minutes and 7 days.");
-    if (e.status === "suspended" || e.status === "inactive") throw conflict("employee_not_active", "Activate the employee before issuing an enrollment token.");
+    if (e.status === "suspended" || e.status === "deactivated") throw conflict("employee_not_active", "Activate the employee before issuing an enrollment token.");
     const token = `TEST-ENR-${randomBytes(9).toString("base64url")}`;
     const rec = { id: nid("tk"), employeeId: e.id, hash: sha(token), issuedAt: now(), expiresAt: iso(mins * MIN), consumed: false }; tokens.push(rec);
     log(actor, "enrollment.token.issue", e.id, "success", `expires in ${mins} min`);
