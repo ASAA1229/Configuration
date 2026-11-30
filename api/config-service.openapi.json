@@ -1,0 +1,96 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ASAA Configuration Service API",
+    "version": "1.0.0",
+    "description": "Read-only, loopback-only local API over the Configuration checks. Secret references are never resolved and no secret values are returned."
+  },
+  "servers": [{ "url": "http://127.0.0.1:8290" }],
+  "paths": {
+    "/v1/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Liveness and configuration version",
+        "responses": { "200": { "description": "Service is up", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Health" } } } } }
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "operationId": "getOpenApi",
+        "summary": "This contract",
+        "responses": { "200": { "description": "OpenAPI document", "content": { "application/json": { "schema": { "type": "object" } } } } }
+      }
+    },
+    "/v1/environments": {
+      "get": {
+        "operationId": "listEnvironments",
+        "summary": "List environment profile names",
+        "responses": { "200": { "description": "Profile names", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EnvironmentList" } } } } }
+      }
+    },
+    "/v1/environments/{name}": {
+      "get": {
+        "operationId": "resolveEnvironment",
+        "summary": "Resolve an environment profile along its extends chain",
+        "parameters": [{ "name": "name", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } }],
+        "responses": {
+          "200": { "description": "Resolved profile", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ResolvedEnvironment" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "422": { "description": "Profile resolves with errors", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ResolvedEnvironment" } } } }
+        }
+      }
+    },
+    "/v1/inventory": {
+      "get": {
+        "operationId": "getInventory",
+        "summary": "Dependency inventory with stable record ids",
+        "responses": { "200": { "description": "Inventory", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Inventory" } } } } }
+      }
+    },
+    "/v1/images/classify": {
+      "get": {
+        "operationId": "classifyImage",
+        "summary": "Immutability classification of one container image reference",
+        "parameters": [{ "name": "ref", "in": "query", "required": true, "schema": { "type": "string", "minLength": 1, "maxLength": 512 } }],
+        "responses": {
+          "200": { "description": "Classification", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ImageClassification" } } } },
+          "400": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/policy/report": {
+      "get": {
+        "operationId": "getPolicyReport",
+        "summary": "Run all policy checks and return the policy report",
+        "parameters": [{ "name": "env", "in": "query", "required": false, "schema": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } }],
+        "responses": {
+          "200": { "description": "Policy report (gate may be pass or fail)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PolicyReport" } } } },
+          "400": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/history/verify": {
+      "get": {
+        "operationId": "verifyHistory",
+        "summary": "Verify the configuration change ledger",
+        "responses": { "200": { "description": "Ledger verification", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LedgerVerification" } } } } }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Error": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+    },
+    "schemas": {
+      "Error": { "type": "object", "required": ["error"], "properties": { "error": { "type": "string" } }, "additionalProperties": false },
+      "Health": { "type": "object", "required": ["status", "service"], "properties": { "status": { "const": "ok" }, "service": { "type": "string" }, "configurationVersion": {} } },
+      "EnvironmentList": { "type": "object", "required": ["environments", "default"], "properties": { "environments": { "type": "array", "items": { "type": "string" } }, "default": { "type": "string" } } },
+      "ResolvedEnvironment": { "type": "object", "required": ["ok", "chain", "errors"], "properties": { "ok": { "type": "boolean" }, "profile": { "type": ["object", "null"] }, "chain": { "type": "array", "items": { "type": "string" } }, "errors": { "type": "array", "items": { "type": "string" } } } },
+      "Inventory": { "type": "object", "required": ["schema", "records"], "properties": { "schema": { "const": "asaa.configuration.dependency-inventory.v1" }, "records": { "type": "array", "items": { "type": "object", "required": ["id"] } } } },
+      "ImageClassification": { "type": "object", "required": ["reference", "level", "pinned"], "properties": { "reference": { "type": "string" }, "level": { "type": "string" }, "pinned": { "type": "boolean" }, "reason": {}, "registry": {}, "repository": {}, "tag": {}, "digest": {} } },
+      "PolicyReport": { "type": "object", "required": ["schema", "gate", "environment", "checks", "findings"], "properties": { "schema": { "type": "string" }, "gate": { "enum": ["pass", "fail"] }, "environment": { "type": "object" }, "checks": { "type": "array" }, "findings": { "type": "array" } } },
+      "LedgerVerification": { "type": "object", "required": ["entries", "ok"], "properties": { "entries": { "type": "integer" }, "ok": { "type": "boolean" } } }
+    }
+  }
+}
