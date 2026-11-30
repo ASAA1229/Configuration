@@ -11,6 +11,7 @@
     "db:backup": "node server/cli-db.mjs backup",
     "db:restore": "node server/cli-db.mjs restore",
     "openapi": "node server/scripts/gen-openapi.mjs",
-    "test": "node --test \"test/server/**/*.test.mjs\""
+    "test": "node --test \"test/server/**/*.test.mjs\"",
+    "test:e2e": "node --test \"test/e2e/**/*.test.mjs\""
   }
 }
