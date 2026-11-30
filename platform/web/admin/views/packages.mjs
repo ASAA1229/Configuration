@@ -1,6 +1,6 @@
 // Packages: upload, signature verification, assignment (which starts a rollout) and install status.
 import { h, fmtBytes, fmtDate, replaceChildren } from "/shared/dom.mjs";
-import { dataTable, badge, formField, readForm, openDialog, toast, toastError } from "/shared/ui.mjs";
+import { dataTable, badge, formField, formDialog, readForm, openDialog, toast, toastError } from "/shared/ui.mjs";
 import { describeError } from "/shared/api.mjs";
 import { b64uEncode } from "/shared/oidc.mjs";
 import { pageHead, btn, card, run, kv } from "./util.mjs";
@@ -68,6 +68,10 @@ export async function render(ctx) {
     const handle = openDialog({ title: `Assign ${row.name}`, body: h("div", {}, errBox, h("p", { class: "muted" }, "Assigning starts a rollout. You can pause or roll it back from Rollouts."), fields), actions: [btn("Cancel", () => handle.close(), { sm: false }), go] });
   }
 
+  // Staged rollout (real backend only): start with a percentage of devices, then advance, pause or roll back from Rollouts.
+  const stage = (row) => formDialog({ title: `Staged rollout of ${row.name}`, submitLabel: "Start rollout", fields: [{ name: "percent", label: "Percentage of devices to start with (0 to 100)", required: true, value: "10" }],
+    onSubmit: (v) => api.post(`/admin/packages/${row.id}/rollout`, { strategy: { type: "percentage", percent: Number(v.percent) } }) }).then((r) => { if (r) { toast("Staged rollout started."); ctx.go("#/rollouts"); } });
+
   async function revoke(row) {
     if (!(await ctx.confirm({ title: `Revoke ${row.name}?`, danger: true, confirmLabel: "Revoke package", message: "The package is removed from catalogs and agent lists and can no longer be downloaded or installed." }))) return;
     await run(() => api.post(`/admin/packages/${row.id}/revoke`, { reason: "Revoked from admin console" }), { ok: `${row.name} revoked.`, after: () => table.reload() });
@@ -86,6 +90,7 @@ export async function render(ctx) {
     load: ({ q, filters, page, pageSize }) => api.list("/admin/packages", { q, signatureStatus: filters.signatureStatus, page, pageSize }),
     rowActions: (row) => [btn("Details", () => showDetail(row)),
       can("package.revoke") && row.signatureStatus !== "revoked" ? btn("Revoke", () => revoke(row), { kind: "danger" }) : null,
+      can("package.assign") && !ctx.config.mock && row.signatureStatus === "verified" ? btn("Staged rollout", () => stage(row)) : null,
       can("package.assign") ? btn("Assign", () => assign(row), { kind: "primary", disabled: row.signatureStatus !== "verified", title: row.signatureStatus !== "verified" ? "Only packages with a verified signature can be assigned." : undefined }) : null],
     emptyText: "No packages yet.",
   });
