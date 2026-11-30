@@ -1,0 +1,119 @@
+// API client: bearer token, request ids, and mapping of every failure to an ApiError.
+// Errors from the server are { error: { code, message, requestId } }.
+
+export class ApiError extends Error {
+  constructor({ status = 0, code = "unknown_error", message = "Something went wrong.", requestId = null }) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.requestId = requestId;
+  }
+}
+
+export function newRequestId(c = globalThis.crypto) {
+  if (c?.randomUUID) return c.randomUUID();
+  return Array.from(c.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function statusCode(status) {
+  if (status === 401) return "unauthenticated";
+  if (status === 403) return "forbidden";
+  if (status === 404) return "not_found";
+  if (status === 409) return "conflict";
+  if (status === 422 || status === 400) return "invalid_request";
+  if (status === 429) return "rate_limited";
+  if (status >= 500) return "server_error";
+  return "http_error";
+}
+
+export function defaultMessage(status) {
+  if (status === 401) return "Your session has expired. Please sign in again.";
+  if (status === 403) return "You do not have permission to do that.";
+  if (status === 404) return "That item was not found.";
+  if (status === 409) return "That conflicts with the current state. Refresh and try again.";
+  if (status === 429) return "Too many requests. Please wait a moment.";
+  if (status >= 500) return "The server had a problem. Please try again.";
+  return "The request could not be completed.";
+}
+
+// Turns a failed fetch Response into an ApiError.
+export async function mapError(res, sentRequestId) {
+  let body = null;
+  try { body = await res.json(); } catch { /* non-JSON body */ }
+  const headerId = res.headers?.get?.("x-request-id") ?? sentRequestId ?? null;
+  const e = body && typeof body === "object" ? body.error : null;
+  if (e && typeof e === "object" && typeof e.code === "string") {
+    return new ApiError({
+      status: res.status, code: e.code,
+      message: typeof e.message === "string" ? e.message : defaultMessage(res.status),
+      requestId: typeof e.requestId === "string" ? e.requestId : headerId,
+    });
+  }
+  return new ApiError({ status: res.status, code: statusCode(res.status), message: defaultMessage(res.status), requestId: headerId });
+}
+
+// "Message (request id: abc)" for display.
+export function describeError(err) {
+  if (err instanceof ApiError) return err.requestId ? `${err.message} (request id: ${err.requestId})` : err.message;
+  return err?.message ? String(err.message) : "Something went wrong.";
+}
+
+export function buildQuery(params) {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params ?? {})) {
+    if (v === undefined || v === null || v === "") continue;
+    sp.set(k, String(v));
+  }
+  const s = sp.toString();
+  return s ? `?${s}` : "";
+}
+
+// List endpoints may return an array or { items, total }.
+export function normalizeList(data) {
+  if (Array.isArray(data)) return { items: data, total: data.length };
+  const items = Array.isArray(data?.items) ? data.items : [];
+  return { items, total: Number.isFinite(data?.total) ? data.total : items.length };
+}
+
+export function createApi({ baseUrl = "/api/v1", getToken, onUnauthorized, fetchImpl, crypto: c } = {}) {
+  const doFetch = fetchImpl ?? ((...a) => globalThis.fetch(...a));
+
+  async function request(method, path, { query, body, headers: extra, raw } = {}) {
+    const requestId = newRequestId(c);
+    const headers = { Accept: "application/json", "X-Request-Id": requestId, ...(extra ?? {}) };
+    const token = getToken ? await getToken() : null;
+    if (token) headers.Authorization = `Bearer ${token}`;
+    let payload;
+    if (body !== undefined) {
+      if (raw) payload = body;
+      else { headers["Content-Type"] = "application/json"; payload = JSON.stringify(body); }
+    }
+    let res;
+    try {
+      res = await doFetch(`${baseUrl}${path}${buildQuery(query)}`, { method, headers, body: payload, credentials: "omit" });
+    } catch {
+      throw new ApiError({ status: 0, code: "network_error", message: "Could not reach the server. Check your connection and try again.", requestId });
+    }
+    if (!res.ok) {
+      const err = await mapError(res, requestId);
+      if (res.status === 401 && onUnauthorized) onUnauthorized(err);
+      throw err;
+    }
+    if (res.status === 204) return null;
+    try { return await res.json(); } catch {
+      throw new ApiError({ status: res.status, code: "bad_response", message: "The server sent an unreadable response.", requestId });
+    }
+  }
+
+  return {
+    request,
+    get: (p, query) => request("GET", p, { query }),
+    post: (p, body) => request("POST", p, { body: body ?? {} }),
+    put: (p, body) => request("PUT", p, { body: body ?? {} }),
+    patch: (p, body) => request("PATCH", p, { body: body ?? {} }),
+    del: (p) => request("DELETE", p),
+    upload: (p, data, contentType = "application/octet-stream") => request("PUT", p, { body: data, raw: true, headers: { "Content-Type": contentType } }),
+    list: async (p, query) => normalizeList(await request("GET", p, { query })),
+  };
+}

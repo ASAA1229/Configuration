@@ -1,0 +1,5 @@
+{
+  "issuer": "http://localhost:8080/realms/asaa",
+  "clientId": "config-portal",
+  "apiBase": "/api/v1"
+}
