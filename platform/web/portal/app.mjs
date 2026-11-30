@@ -3,6 +3,7 @@ import { boot } from "/shared/boot.mjs";
 import { h, replaceChildren, fmtDate, fmtAgo } from "/shared/dom.mjs";
 import { brand, initTheme, toast, toastError, badge } from "/shared/ui.mjs";
 import { describeError } from "/shared/api.mjs";
+import { securityPage } from "./security.mjs";
 import { actionFor, filterCatalog, defaultVersionId, hintFor, complianceSummary } from "./logic.mjs";
 
 const root = document.getElementById("root");
@@ -11,7 +12,7 @@ const { api, claims, oidc, config } = await boot({
   deniedMessage: "The company portal is for employees. If you work here and see this, ask the service desk to check your account.",
 });
 
-const PAGES = { apps: "Apps", history: "Install history", devices: "My devices" };
+const PAGES = { apps: "Apps", history: "Install history", devices: "My devices", security: "Security" };
 const timers = [];
 const main = h("main", { id: "main", tabindex: "-1" });
 const nav = h("nav", { class: "pnav", "aria-label": "Main" }, Object.entries(PAGES).map(([k, t]) => h("a", { href: `#/${k}`, dataset: { route: k } }, t)));
@@ -124,7 +125,7 @@ async function route() {
   const mine = ++seq;
   replaceChildren(main, loading());
   try {
-    const el = await { apps: appsPage, history: historyPage, devices: devicesPage }[key]();
+    const el = await { apps: appsPage, history: historyPage, devices: devicesPage, security: () => securityPage(api) }[key]();
     if (mine !== seq) return;
     replaceChildren(main, el); main.focus({ preventScroll: true });
   } catch (e) { if (mine === seq) replaceChildren(main, errBox(e)); }

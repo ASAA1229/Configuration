@@ -11,6 +11,7 @@ export const TEST_DATA_NOTICE = "TEMPORARY / TEST DATA: mock API, all records ar
 class HttpError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
 }
+export const MOCK_TOTP_CODE = "123456"; // TEMPORARY / TEST DATA
 const bad = (m, code = "invalid_request") => new HttpError(422, code, m);
 const notFound = (what) => new HttpError(404, "not_found", `${what} not found.`);
 const conflict = (code, m) => new HttpError(409, code, m);
@@ -203,6 +204,38 @@ export function createMockApi({ now = () => Date.now(), autoEnrollMs = 0 } = {})
   const routes = [];
   const route = (method, pattern, handler) => routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, "(?<$1>[^/]+)")}$`), handler });
 
+  // MFA (TEMPORARY / TEST DATA: the accepted code is always MOCK_TOTP_CODE; the real server verifies RFC 6238 codes)
+  const mfa = new Map();
+  const sessionsRevoked = new Map();
+  const mfaView = (id) => { const f = mfa.get(id); return { enrolled: f?.status === "active", pending: f?.status === "pending", recoveryCodesRemaining: f?.status === "active" ? f.codes.length : 0 }; };
+  const newCodes = () => Array.from({ length: 10 }, () => { const t = randomBytes(5).toString("hex").toUpperCase().slice(0, 10); return `${t.slice(0, 5)}-${t.slice(5)}`; });
+  route("GET", "/me/mfa", ({ claims, roles }) => { requireRole(roles, EMP); return mfaView(meEmployee(claims).id); });
+  route("POST", "/me/mfa/enroll", ({ claims, roles }) => {
+    requireRole(roles, EMP); const e = meEmployee(claims);
+    if (mfa.get(e.id)?.status === "active") throw conflict("mfa_already_enrolled", "MFA is already enrolled; ask an administrator to reset it.");
+    const secret = "JBSWY3DPEHPK3PXP"; mfa.set(e.id, { status: "pending", secret, codes: [] });
+    return { status: 201, body: { secret, otpauthUri: `otpauth://totp/ASAA%20Configuration:${encodeURIComponent(e.email)}?secret=${secret}&issuer=ASAA%20Configuration&algorithm=SHA1&digits=6&period=30`, algorithm: "SHA1", digits: 6, period: 30 } };
+  });
+  const badCode = () => new HttpError(401, "mfa_invalid_code", "The code is invalid or expired");
+  route("POST", "/me/mfa/confirm", ({ claims, body, roles }) => {
+    requireRole(roles, EMP); const e = meEmployee(claims); const f = mfa.get(e.id);
+    if (!f || f.status !== "pending") throw conflict("mfa_not_pending", "No pending MFA enrollment.");
+    if (body.code !== MOCK_TOTP_CODE) throw badCode();
+    f.status = "active"; f.codes = newCodes(); return { enrolled: true, recoveryCodes: [...f.codes] };
+  });
+  route("POST", "/me/mfa/verify", ({ claims, body, roles }) => {
+    requireRole(roles, EMP); const f = mfa.get(meEmployee(claims).id);
+    if (f?.status !== "active") throw conflict("mfa_not_enrolled", "MFA is not enrolled.");
+    if (body.code !== MOCK_TOTP_CODE) throw badCode(); return { verified: true };
+  });
+  route("POST", "/me/mfa/recover", ({ claims, body, roles }) => {
+    requireRole(roles, EMP); const e = meEmployee(claims); const f = mfa.get(e.id);
+    if (f?.status !== "active") throw conflict("mfa_not_enrolled", "MFA is not enrolled.");
+    const code = String(body.recoveryCode ?? "").toUpperCase();
+    if (!f.codes.includes(code)) throw badCode();
+    mfa.delete(e.id); return { verified: true, reenrollRequired: true };
+  });
+
   // Employees
   route("GET", "/admin/employees", ({ query, roles }) => { requireRole(roles, ADMIN, HELP); return page(employees.map(empView), query, ["name", "email", "title", "department"], ["status", "departmentId"]); });
   route("POST", "/admin/employees", ({ body, roles, actor }) => {
@@ -213,6 +246,26 @@ export function createMockApi({ now = () => Date.now(), autoEnrollMs = 0 } = {})
     employees.push(e); log(actor, "employee.create", e.id); return { status: 201, body: empView(e) };
   });
   route("GET", "/admin/employees/:id", ({ params, roles }) => { requireRole(roles, ADMIN, HELP); const e = employees.find((x) => x.id === params.id); if (!e) throw notFound("Employee"); return { ...empView(e), devices: devices.filter((d) => d.ownerId === e.id).map(devView), assignments: assignmentsOf(e.id) }; });
+  route("POST", "/admin/employees/:id/onboard", ({ params, roles, actor }) => {
+    requireRole(roles, ADMIN); const e = employees.find((x) => x.id === params.id); if (!e) throw notFound("Employee");
+    if (e.status !== "invited") throw conflict("invalid_lifecycle_transition", `Only invited employees can be onboarded (status: ${e.status}).`);
+    e.status = "active"; log(actor, "employee.onboard", e.id);
+    return { employee: empView(e), enrollmentToken: { token: `TEST-${randomBytes(8).toString("hex")}`, expiresAt: new Date(Date.now() + 3600_000).toISOString() }, mfaEnrollmentRequired: true };
+  });
+  route("POST", "/admin/employees/:id/offboard", ({ params, body, roles, actor }) => {
+    requireRole(roles, ADMIN); const e = employees.find((x) => x.id === params.id); if (!e) throw notFound("Employee");
+    e.status = "inactive"; const n = setOwnerDevices(e.id, "revoked", "Owner offboarded"); mfa.delete(e.id); sessionsRevoked.set(e.id, (sessionsRevoked.get(e.id) ?? 0) + 1);
+    log(actor, "employee.offboard", e.id, "success", body.reason ?? ""); return { employee: empView(e), devicesRevoked: n, sessions: { revoked: 1 } };
+  });
+  route("POST", "/admin/employees/:id/mfa/reset", ({ params, roles, actor }) => {
+    requireRole(roles, ADMIN); const e = employees.find((x) => x.id === params.id); if (!e) throw notFound("Employee");
+    const had = mfa.has(e.id); mfa.delete(e.id); log(actor, "mfa.reset", e.id); return { reset: true, hadFactor: had };
+  });
+  route("GET", "/admin/employees/:id/mfa", ({ params, roles }) => { requireRole(roles, ADMIN, HELP); if (!employees.some((x) => x.id === params.id)) throw notFound("Employee"); return mfaView(params.id); });
+  route("POST", "/admin/employees/:id/sessions/revoke", ({ params, roles, actor }) => {
+    requireRole(roles, ADMIN); if (!employees.some((x) => x.id === params.id)) throw notFound("Employee");
+    sessionsRevoked.set(params.id, (sessionsRevoked.get(params.id) ?? 0) + 1); log(actor, "session.revoke_all", params.id); return { revoked: 1, keycloak: "not_linked" };
+  });
   route("PUT", "/admin/employees/:id", ({ params, body, roles, actor }) => {
     requireRole(roles, ADMIN); const e = employees.find((x) => x.id === params.id); if (!e) throw notFound("Employee");
     if (!body.name?.trim()) throw bad("Name is required.");
@@ -340,8 +393,16 @@ export function createMockApi({ now = () => Date.now(), autoEnrollMs = 0 } = {})
     p.signer = p.signatureStatus === "verified" ? "Test signer (mock CA)" : null; // TEST DATA
     log(actor, "package.verify", p.id, p.signatureStatus === "verified" ? "success" : "failure", p.signatureStatus); return p;
   });
+  route("POST", "/admin/packages/:id/revoke", ({ params, body, roles, actor }) => {
+    requireRole(roles, ADMIN); const p = packages.find((x) => x.id === params.id); if (!p) throw notFound("Package");
+    if (p.revokedAt) throw conflict("package_already_revoked", "This package is already revoked.");
+    if (!body.reason?.trim()) throw bad("A reason is required.");
+    p.revokedAt = iso(); p.revokedReason = body.reason.trim(); p.signatureStatus = "revoked";
+    log(actor, "package.revoke", p.id, "success", p.revokedReason); return p;
+  });
   route("POST", "/admin/packages/:id/assign", ({ params, body, roles, actor }) => {
     requireRole(roles, ADMIN); const p = packages.find((x) => x.id === params.id); if (!p) throw notFound("Package");
+    if (p.revokedAt) throw conflict("package_revoked", "A revoked package cannot be assigned.");
     if (p.signatureStatus !== "verified") throw conflict("package_not_verified", "Only packages with a verified signature can be assigned.");
     const t = body.target; if (!t || !["all", "department", "employee", "os"].includes(t.type)) throw bad("Choose who should receive this package.");
     const label = t.type === "all" ? "All devices" : t.type === "department" ? deptName(t.id) : t.type === "os" ? t.id : employees.find((e) => e.id === t.id)?.name ?? t.id;
