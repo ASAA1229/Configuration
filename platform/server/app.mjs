@@ -22,6 +22,8 @@ import { createPolicyService } from "./services/policies.mjs";
 import { createPackageService } from "./services/packages.mjs";
 import { createMonitoringService } from "./services/monitoring.mjs";
 import { createAsaaSync } from "./services/asaa-sync.mjs";
+import { createMfaService } from "./services/mfa.mjs";
+import { createLifecycleService } from "./services/lifecycle.mjs";
 
 // ---- router
 const compile = (path) => {
@@ -105,10 +107,12 @@ export function createApp(configOverrides = {}, deps = {}) {
 
   const policies = createPolicyService({ db, audit, signingKey, now });
   const devices = createDeviceService({ db, audit, config, signingKey, policyRevision: policies.revision, now });
-  const employees = createEmployeeService({ db, audit, keycloak, now });
+  const employees = createEmployeeService({ db, audit, keycloak, sessionIdleMinutes: config.sessionIdleMinutes, now });
   const packages = createPackageService({ db, audit, config, signingKey, now });
   const monitoring = createMonitoringService({ db, audit, config, devices, keycloak, asaa, startedAt });
-  const svc = { employees, devices, policies, packages, monitoring, audit, asaa, asaaSync: createAsaaSync({ db, audit, asaa, now }) };
+  const mfa = createMfaService({ db, audit, signingKey, now });
+  const lifecycle = createLifecycleService({ db, audit, employees, devices, mfa });
+  const svc = { mfa, lifecycle, employees, devices, policies, packages, monitoring, audit, asaa, asaaSync: createAsaaSync({ db, audit, asaa, now }) };
 
   const rate = new Map();
   const limited = (ip, max = 30, windowMs = 60_000) => {
@@ -126,6 +130,7 @@ export function createApp(configOverrides = {}, deps = {}) {
     if (!m) throw unauthenticated("A Keycloak bearer token is required");
     const principal = await jwt.verify(m[1]);
     if (employees.sessions.isRevoked(principal.sid)) throw unauthenticated("This session has been revoked");
+    if (employees.sessions.isExpired(principal)) throw unauthenticated("This session expired after being idle; sign in again");
     const actor = { actorType: "user", actorId: principal.sub, ip: base.ip, requestId: base.requestId };
     const employee = employees.employees.resolveForUser(principal, actor);
     principal.employee = employee;
@@ -141,6 +146,11 @@ export function createApp(configOverrides = {}, deps = {}) {
     if (employee && employee.status === "deactivated") throw forbidden("Your employee record is deactivated", "EMPLOYEE_NOT_ACTIVE");
     const seen = principal.sid ? employees.sessions.touch(principal, { ip: base.ip, userAgent: req.headers["user-agent"] }) : null;
     if (seen?.created) audit.append({ ...actor, action: "auth.session.started", targetType: "session", targetId: principal.sid, detail: { client: principal.clientId } });
+    // Linked employees only: an unlinked break-glass admin is never locked out by platform MFA (Keycloak MFA still applies).
+    if (config.requireMfa && !route.mfaExempt && employee) {
+      if (!mfa.isEnrolled(employee.id)) throw forbidden("Enroll an authenticator app before continuing", "MFA_ENROLLMENT_REQUIRED");
+      if (!mfa.isSessionVerified(principal.sid)) throw forbidden("Verify your authenticator code to continue", "MFA_REQUIRED");
+    }
     return principal;
   }
 

@@ -86,7 +86,7 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
   // ----- packages
   const toPackage = (r) => r && {
     id: r.id, applicationId: r.application_id, application: r.app_name, version: r.version, file: r.filename, installerType: r.installer_type,
-    declaredSha256: r.declared_sha256, declaredSize: r.declared_size, sha256: r.sha256, size: r.size, status: r.status, statusDetail: r.status_detail,
+    declaredSha256: r.declared_sha256, declaredSize: r.declared_size, sha256: r.sha256, size: r.size, status: r.revoked_at ? "revoked" : r.status, statusDetail: r.revoked_at ? r.revoked_reason : r.status_detail, revokedAt: r.revoked_at ?? null,
     detection: JSON.parse(r.detection), silentInstallArgs: JSON.parse(r.silent_install_args), silentUninstallArgs: JSON.parse(r.silent_uninstall_args),
     expectedPublisher: r.expected_publisher, createdAt: r.created_at, updatedAt: r.updated_at,
   };
@@ -130,6 +130,15 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
       audit.append({ ...actor, action: "package.create", targetType: "package", targetId: id, detail: { application: app.name, version, sha256 } });
       return toPackage(pkgRow(id));
     },
+    // Withdraws a package: it leaves every catalog and assigned list and its download is refused. Assignments are kept for history.
+    revoke(id, body, actor) {
+      const row = pkgRow(id);
+      if (row.revoked_at) throw conflict("Package is already revoked", "PACKAGE_ALREADY_REVOKED");
+      const reason = str(object(body ?? {}), "reason", { max: 500 });
+      run(db, "UPDATE packages SET revoked_at = ?, revoked_reason = ?, updated_at = ? WHERE id = ?", ts(), reason, ts(), id);
+      audit.append({ ...actor, action: "package.revoke", targetType: "package", targetId: id, detail: { reason } });
+      return toPackage(pkgRow(id));
+    },
     // Streams the artifact to controlled storage, checks size and sha256 against the declared values, then signs the manifest.
     async upload(id, stream, actor) {
       const row = pkgRow(id);
@@ -164,6 +173,7 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
         audit.append({ actorType: "system", action: "package.integrity_failure", targetType: "package", targetId: id, detail: { reason } });
         return new ApiError(409, "PACKAGE_INTEGRITY_FAILED", `Package refused: ${reason}`);
       };
+      if (row.revoked_at) throw fail("package has been revoked");
       if (row.status !== "verified" || !row.manifest || !row.signature || !row.storage_name) throw fail("package is not verified");
       const manifest = JSON.parse(row.manifest);
       const m = core.verifyManifest({ manifest, signature: row.signature }, signingKey.publicKey);
@@ -212,7 +222,7 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
     const out = [];
     for (const [pid, info] of byPkg) {
       const r = one(db, `${PKG_SELECT} WHERE p.id = ?`, pid);
-      if (r && r.status === "verified") out.push({ row: r, required: info.required });
+      if (r && r.status === "verified" && !r.revoked_at) out.push({ row: r, required: info.required });
     }
     return out;
   }

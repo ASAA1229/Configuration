@@ -38,6 +38,8 @@ export function loadConfig(env = process.env, overrides = {}) {
       adminClientId: env.KEYCLOAK_ADMIN_CLIENT_ID || "",
       adminClientSecret: env.KEYCLOAK_ADMIN_CLIENT_SECRET || "",
     },
+    sessionIdleMinutes: int(env.SESSION_IDLE_MINUTES, 480),
+    requireMfa: env.REQUIRE_PLATFORM_MFA === "true",
     portalUrl: env.PORTAL_URL || "",
     uninstallUnassigned: env.UNINSTALL_UNASSIGNED === "true",
     webRoot: p(env.WEB_ROOT, resolve(SERVER_DIR, "..", "web")),
