@@ -1,0 +1,6 @@
+{
+  "endpoints": [
+    { "name": "config-server", "url": "http://127.0.0.1:8090/health", "expectStatus": 200 },
+    { "name": "keycloak", "url": "http://127.0.0.1:8280/realms/asaa/.well-known/openid-configuration", "expectStatus": 200 }
+  ]
+}
