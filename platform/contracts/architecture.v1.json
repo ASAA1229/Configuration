@@ -1,0 +1,74 @@
+{
+  "$comment": "Machine-readable architecture contract for the endpoint security platform. Human narrative: docs/ARCHITECTURE-endpoint.md. HTTP surface: platform/contracts/openapi.v1.json (backend lane). Validated by checks/test/architecture-contract.test.mjs.",
+  "contractVersion": "1.0.0",
+  "product": "ASAA endpoint platform: employee laptop and application security",
+  "scope": {
+    "in": ["company login", "TOTP MFA (RFC 6238)", "device enrollment and authorization", "endpoint compliance and protection", "centralized software distribution", "admin management and audit"],
+    "out": ["audio or payment features of other ASAA projects", "paid code-signing certificates and paid MDM/EDR services (zero-cost rule)"]
+  },
+  "contexts": {
+    "identity": { "owner": "Keycloak realm (identity/realm/asaa-realm.json)", "responsibility": "authenticate employees, enforce TOTP, issue short-lived OIDC tokens, hold roles", "doesNotDo": ["device trust", "app authorization"] },
+    "device": { "owner": "platform backend", "responsibility": "device enrollment, per-device ECDSA P-256 key, status, health, revocation", "doesNotDo": ["authenticate people"] },
+    "policy": { "owner": "platform/core policy engine", "responsibility": "versioned signed policies, targeting, rollout rings, diff and rollback, emergency override", "doesNotDo": ["decide identity"] },
+    "application": { "owner": "platform/core catalog and packages", "responsibility": "catalog, per-employee assignment, package versions, signed manifests, install history", "doesNotDo": ["execute installs (agent does)"] },
+    "audit": { "owner": "platform backend", "responsibility": "append-only hash-chained audit log, verifiable", "doesNotDo": [] }
+  },
+  "actors": {
+    "employee": { "authentication": "OIDC bearer (Keycloak) + TOTP", "role": "employee" },
+    "helpdesk": { "authentication": "OIDC bearer (Keycloak) + TOTP", "role": "config-helpdesk" },
+    "admin": { "authentication": "OIDC bearer (Keycloak) + TOTP", "role": "config-admin" },
+    "agent": { "authentication": "signed device request (X-Device-Id, X-Timestamp, X-Nonce, X-Signature)", "role": null }
+  },
+  "roles": {
+    "employee": ["portal.view", "portal.request-install", "me.sessions"],
+    "config-helpdesk": ["admin.read", "devices.suspend", "employees.suspend", "mfa.reset-request"],
+    "config-admin": ["admin.read", "admin.write", "devices.approve", "devices.revoke", "policies.write", "packages.write", "employees.lifecycle", "audit.read", "emergency.override"]
+  },
+  "privilegeRules": [
+    "Backend enforces every permission; UI role gating is cosmetic.",
+    "Agent credentials never grant /admin or /portal routes; bearer tokens never grant /agent routes.",
+    "A role is read from the verified token only, never from request bodies.",
+    "Denied access attempts are audited (auth.denied)."
+  ],
+  "lifecycles": {
+    "employee": { "states": ["invited", "active", "suspended", "deactivated"], "transitions": { "invited": ["active"], "active": ["suspended", "deactivated"], "suspended": ["active", "deactivated"], "deactivated": [] }, "onDeactivate": ["disable Keycloak user", "revoke sessions", "revoke owned devices", "unassign applications"] },
+    "device": { "states": ["pending_approval", "approved", "rejected", "revoked", "suspended"], "transitions": { "pending_approval": ["approved", "rejected"], "approved": ["suspended", "revoked"], "suspended": ["approved", "revoked"], "rejected": [], "revoked": [] }, "onRevoke": ["reject all signed requests", "policy tells agent to wipe company data when it next connects"] },
+    "package": { "states": ["uploaded", "signed", "assigned", "installed", "removed", "revoked"] }
+  },
+  "mfa": {
+    "standard": "RFC 6238 TOTP (SHA-1, 6 digits, 30 s step), compatible with Google Authenticator",
+    "enforcedBy": "Keycloak required action CONFIGURE_TOTP and browser flow",
+    "recovery": "admin-initiated credential reset via identity action (audited); recovery codes if the realm enables them",
+    "note": "Google Authenticator only generates codes; verification, lockout and recovery live in Keycloak and the backend."
+  },
+  "deviceProtocol": {
+    "transport": "HTTPS to backend; loopback HTTP only in local development",
+    "deviceKey": "ECDSA P-256, private key stays on device (DPAPI/TPM where available), public key sent at enrollment",
+    "enrollment": { "route": "POST /agent/enroll", "input": ["one-time enrollment token", "public key", "inventory"], "result": "device in pending_approval until an admin approves" },
+    "requestSigning": {
+      "headers": ["X-Device-Id", "X-Timestamp", "X-Nonce", "X-Signature"],
+      "stringToSign": "METHOD\\nPATH\\nTIMESTAMP\\nNONCE\\nhex(sha256(body))",
+      "signature": "base64 DER ECDSA over SHA-256",
+      "replayDefense": "timestamp window plus per-device nonce table; replay is audited as device.auth.nonce_replay"
+    },
+    "routes": ["GET /agent/status", "GET /agent/policy", "POST /agent/report", "POST /agent/events", "GET /agent/packages/assigned", "GET /agent/packages/{id}/download", "POST /agent/install-status", "GET /agent/update", "GET /agent/update/{version}/download"],
+    "integrity": "policies, packages and agent updates carry signed manifests; the agent verifies before applying"
+  },
+  "agent": {
+    "stack": ".NET Windows service (agent/windows)",
+    "duties": ["policy sync", "local compliance checks", "app-install monitoring", "secure self-update with rollback", "tamper detection", "offline queue (outbox) and reconnect"],
+    "offlineMode": "enforce last verified policy; cap on offline age set by policy; queue events and flush on reconnect",
+    "recovery": "time-limited local admin recovery flag (max 24 h) and signed server emergency override, both audited"
+  },
+  "enforcement": {
+    "defaultMode": "audit",
+    "enforceRequires": ["policy says enforce", "no valid emergency override", "no active local recovery mode"],
+    "realApplication": { "applocker": "NOT_YET_AVAILABLE", "wdac": "NOT_YET_AVAILABLE", "registry": "NOT_YET_AVAILABLE", "reason": "pending a dedicated Windows 11 test laptop; development machine is never modified" },
+    "verification": "dry-run decisions and mock-based tests only"
+  },
+  "companyAccessGate": ["valid OIDC session with TOTP", "device status approved", "latest compliance report passes policy", "agent heartbeat within policy window"],
+  "dataStores": { "backend": "SQLite (node:sqlite) with ordered SQL migrations in platform/server/migrations", "backupRestore": "platform/server/cli-db.mjs backup|restore", "secrets": "referenced by name via environments/ secret references; never in source" },
+  "evidence": {
+    "NOT_YET_AVAILABLE": ["Windows 11 laptop end-to-end", "real-device performance", "production code-signing certificate", "real AppLocker/WDAC application"]
+  }
+}
