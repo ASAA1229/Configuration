@@ -1,5 +1,6 @@
 using Cfg.Agent.Tests;
 
+if (args.Length > 0 && args[0] == "e2e") return await E2eDriver.Run(args);
 UnitTests.Register();
 IntegrationTests.Register();
 int pass = 0, fail = 0;

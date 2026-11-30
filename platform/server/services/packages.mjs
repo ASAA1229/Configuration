@@ -289,16 +289,20 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
     return d;
   }
   const isTrusted = (d) => Boolean(d && d.status === "approved");
+  // Compliance gate: a trusted device whose latest agent report is non-compliant may not start new optional installs
+  // (required, admin-assigned packages still flow so the device can be remediated). "unknown" is not gated.
+  const isNonCompliant = (d) => one(db, "SELECT overall FROM compliance WHERE device_id = ? ORDER BY id DESC LIMIT 1", d.id)?.overall === "non_compliant";
 
   function portalCatalog(employee, deviceId) {
     const device = trustedDeviceFor(employee, deviceId);
     const trusted = isTrusted(device);
+    const gated = trusted && isNonCompliant(device);
     const subject = subjectFor(db, { deviceId: trusted ? device.id : null, employeeId: employee.id });
     const items = resolveFor(subject).map(({ row, required }) => {
       const last = trusted ? one(db, "SELECT status, detail, reported_at FROM install_status WHERE device_id = ? AND package_id = ? ORDER BY reported_at DESC LIMIT 1", device.id, row.id) : null;
-      return { packageId: row.id, applicationId: row.application_id, name: row.app_name, version: row.version, required, installable: trusted, installStatus: last?.status ?? null, installStatusAt: last?.reported_at ?? null };
+      return { packageId: row.id, applicationId: row.application_id, name: row.app_name, version: row.version, required, installable: trusted && !gated, installStatus: last?.status ?? null, installStatusAt: last?.reported_at ?? null };
     });
-    return { device: device ? { id: device.id, status: device.status, trusted } : null, deviceTrusted: trusted, note: trusted ? undefined : "Installs require an enrolled, approved device; signing in does not make a device trusted", items };
+    return { device: device ? { id: device.id, status: device.status, trusted } : null, deviceTrusted: trusted, deviceCompliance: trusted ? (gated ? "non_compliant" : "ok") : undefined, note: trusted ? (gated ? "This device is not compliant with company policy; fix the failing checks before installing more apps" : undefined) : "Installs require an enrolled, approved device; signing in does not make a device trusted", items };
   }
 
   function requestInstall(employee, body, actor) {
@@ -313,6 +317,7 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
     };
     if (!device) deny(403, "DEVICE_NOT_TRUSTED", "The device is not enrolled for this employee", "device not owned or unknown");
     if (!isTrusted(device)) deny(403, "DEVICE_NOT_TRUSTED", `The device is not trusted (status: ${device.status}); an employee login does not make a device trusted`, `device ${device.status}`);
+    if (isNonCompliant(device)) deny(403, "DEVICE_NON_COMPLIANT", "The device is not compliant with company policy; fix the failing checks before installing more apps", "device non-compliant");
     const subject = subjectFor(db, { deviceId: device.id, employeeId: employee.id });
     const hit = resolveFor(subject).find((x) => x.row.id === packageId);
     if (!hit) deny(403, "NOT_AVAILABLE", "This application is not available to you and this device", "not in catalog");
