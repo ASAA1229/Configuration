@@ -1,0 +1,65 @@
+// Environment-driven configuration. Names are documented in .env.example; values are never logged.
+// The server never reads .env files itself: the operator (or process manager) provides the environment.
+
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
+export const MIGRATIONS_DIR = join(SERVER_DIR, "migrations");
+
+const list = (value, fallback = []) => (value === undefined || value === "" ? fallback : value.split(",").map((s) => s.trim()).filter(Boolean));
+const int = (value, fallback) => {
+  const n = Number.parseInt(value ?? "", 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+
+export function loadConfig(env = process.env, overrides = {}) {
+  const dataDir = env.DATA_DIR ? resolve(env.DATA_DIR) : join(SERVER_DIR, ".data");
+  const p = (value, fallback) => (value ? (isAbsolute(value) ? value : resolve(value)) : fallback);
+  const issuer = env.KEYCLOAK_ISSUER || "";
+  const cfg = {
+    host: env.HOST || "127.0.0.1",
+    port: Number.parseInt(env.PORT ?? "8443", 10) || 8443,
+    logLevel: env.LOG_LEVEL || "info",
+    dataDir,
+    dbPath: p(env.DB_PATH, join(dataDir, "configuration.db")),
+    backupDir: p(env.BACKUP_DIR, join(dataDir, "backups")),
+    packageStoreDir: p(env.PACKAGE_STORE_DIR, join(dataDir, "packages")),
+    signingKeyPath: p(env.SIGNING_KEY_PATH, join(dataDir, "keys", "server-signing.pem")),
+    trustedPackageKeysDir: p(env.PACKAGE_TRUSTED_KEYS_DIR, ""),
+    corsAllowedOrigins: list(env.CORS_ALLOWED_ORIGINS),
+    maxJsonBodyBytes: int(env.MAX_JSON_BODY_BYTES, 1024 * 1024),
+    maxArtifactBytes: int(env.MAX_ARTIFACT_BYTES, 512 * 1024 * 1024),
+    timestampWindowSeconds: int(env.TIMESTAMP_WINDOW_SECONDS, 300),
+    keycloak: {
+      issuer,
+      jwksUrl: env.KEYCLOAK_JWKS_URL || (issuer ? `${issuer.replace(/\/$/, "")}/protocol/openid-connect/certs` : ""),
+      allowedClients: list(env.KEYCLOAK_ALLOWED_CLIENTS, ["config-admin", "config-portal"]),
+      adminClientId: env.KEYCLOAK_ADMIN_CLIENT_ID || "",
+      adminClientSecret: env.KEYCLOAK_ADMIN_CLIENT_SECRET || "",
+    },
+    portalUrl: env.PORTAL_URL || "",
+    uninstallUnassigned: env.UNINSTALL_UNASSIGNED === "true",
+    webRoot: p(env.WEB_ROOT, resolve(SERVER_DIR, "..", "web")),
+    asaa: { baseUrl: env.ASAA_API_BASE_URL || "", serviceToken: env.ASAA_SERVICE_TOKEN || "" },
+  };
+  return deepMerge(cfg, overrides);
+}
+
+function deepMerge(base, extra) {
+  const out = { ...base };
+  for (const [k, v] of Object.entries(extra)) {
+    out[k] = v && typeof v === "object" && !Array.isArray(v) && typeof base[k] === "object" && !Array.isArray(base[k]) ? deepMerge(base[k], v) : v;
+  }
+  return out;
+}
+
+// Safe view of the configuration for status endpoints: booleans only, never values.
+export function configSummary(cfg) {
+  return {
+    keycloakJwtVerification: Boolean(cfg.keycloak.issuer),
+    keycloakAdmin: Boolean(cfg.keycloak.adminClientId && cfg.keycloak.adminClientSecret && cfg.keycloak.issuer),
+    asaaIntegration: Boolean(cfg.asaa.baseUrl && cfg.asaa.serviceToken),
+    corsOrigins: cfg.corsAllowedOrigins.length,
+  };
+}
