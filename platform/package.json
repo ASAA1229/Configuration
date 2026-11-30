@@ -1,0 +1,16 @@
+{
+  "name": "asaa-configuration-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Configuration platform central backend (Node standard library only, no dependencies).",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "db:migrate": "node server/cli-db.mjs migrate",
+    "db:backup": "node server/cli-db.mjs backup",
+    "db:restore": "node server/cli-db.mjs restore",
+    "openapi": "node server/scripts/gen-openapi.mjs",
+    "test": "node --test \"test/server/**/*.test.mjs\""
+  }
+}

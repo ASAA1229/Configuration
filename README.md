@@ -73,3 +73,19 @@ The findings include newly observed dependencies and local Docker image referenc
 - [Epic register](docs/EPIC_REGISTER.md)
 - [Epic status](docs/EPIC_STATUS.md)
 - [Project status](docs/PROJECT_STATUS.md)
+
+## Platform backend (platform/server)
+
+The central backend of the Configuration product: device enrollment and signed device authentication, policy distribution, software catalog and package delivery, agent update rollout, monitoring and a tamper-evident audit log. Node standard library only (Node 24 or later, `node:sqlite`); no packages to install. The API contract is `platform/contracts/openapi.v1.json` (regenerate with `npm run openapi` in `platform/`); signed sample payloads for agent tests are in `platform/contracts/fixtures/`.
+
+Run from `platform/`:
+
+```powershell
+npm start                             # http://127.0.0.1:8443/api/v1 (loopback by default)
+npm test                              # node:test suite in platform/test/server
+npm run db:migrate                    # apply platform/server/migrations/*.sql
+npm run db:backup                     # backup into platform/server/.data/backups (or: npm run db:backup -- <file>)
+npm run db:restore -- <backup-file>   # stop the server first; the previous database file is kept beside it
+```
+
+Configuration is read from the process environment only; `platform/server/.env.example` lists the variable names (no values). The database, server signing key and package artifacts live in `platform/server/.data/`, which is git-ignored. A development Ed25519 signing key is generated there on first run; use a managed key (`SIGNING_KEY_PATH`) outside development. Set `KEYCLOAK_ISSUER` to enable user JWT verification; without it, user-authenticated endpoints return 401. Keycloak admin credentials are optional: when absent, employee suspend/deactivate is recorded as queued identity actions and reported as such. The read-only ASAA employee/department integration returns `NOT_YET_AVAILABLE` until `ASAA_API_BASE_URL` and `ASAA_SERVICE_TOKEN` are set.
