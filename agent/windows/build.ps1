@@ -42,9 +42,22 @@ if ($TestSign -and -not $env:CFG_SIGN_THUMBPRINT) {
     $env:CFG_SIGN_THUMBPRINT = $testCert.Thumbprint
 }
 try {
+# Key storage options (see signing-keys.ps1): store reference (CFG_SIGN_THUMBPRINT + CFG_SIGN_STORE) or a PFX outside the repo
+# (CFG_SIGN_PFX_PATH + CFG_SIGN_PFX_PASSWORD). Nothing here writes a key or password to disk.
+$pfxCert = $null
+if ($env:CFG_SIGN_PFX_PATH -and -not $testCert) {
+    $repoTop = (& git -C $root rev-parse --show-toplevel 2>$null)
+    if ($repoTop -and ([IO.Path]::GetFullPath($env:CFG_SIGN_PFX_PATH)).StartsWith([IO.Path]::GetFullPath($repoTop), [StringComparison]::OrdinalIgnoreCase)) { throw 'CFG_SIGN_PFX_PATH must be outside the repository.' }
+    $pfxCert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($env:CFG_SIGN_PFX_PATH, $env:CFG_SIGN_PFX_PASSWORD)
+    $env:CFG_SIGN_THUMBPRINT = $pfxCert.Thumbprint
+}
 if ($env:CFG_SIGN_THUMBPRINT) {
-    $cert = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Thumbprint -eq $env:CFG_SIGN_THUMBPRINT -and $_.HasPrivateKey }
-    if (-not $cert) { throw "code-signing certificate $($env:CFG_SIGN_THUMBPRINT) not found in Cert:\CurrentUser\My" }
+    $signStore = if ($env:CFG_SIGN_STORE -eq 'LocalMachine') { 'LocalMachine' } else { 'CurrentUser' }
+    $cert = if ($pfxCert) { $pfxCert } else { Get-ChildItem "Cert:\$signStore\My" | Where-Object { $_.Thumbprint -eq $env:CFG_SIGN_THUMBPRINT -and $_.HasPrivateKey } }
+    if (-not $cert) { throw "code-signing certificate $($env:CFG_SIGN_THUMBPRINT) not found in Cert:\$signStore\My" }
+    if ($cert.EnhancedKeyUsageList.ObjectId -notcontains '1.3.6.1.5.5.7.3.3') { throw 'the certificate has no Code Signing enhanced key usage' }
+    if ($cert.NotAfter -lt (Get-Date)) { throw "the signing certificate expired on $($cert.NotAfter.ToString('yyyy-MM-dd'))" }
+    if (($cert.NotAfter - (Get-Date)).TotalDays -lt 60) { Write-Warning "the signing certificate expires in under 60 days ($($cert.NotAfter.ToString('yyyy-MM-dd'))): start the rotation (signing-keys.ps1 -Command RotatePlan)" }
     $sign = @{ Certificate = $cert; HashAlgorithm = 'SHA256' }
     if ($env:CFG_TIMESTAMP_URL) { $sign.TimestampServer = $env:CFG_TIMESTAMP_URL }
     Get-ChildItem $pkg -File | ForEach-Object {
@@ -53,6 +66,8 @@ if ($env:CFG_SIGN_THUMBPRINT) {
         # A self-signed test certificate is reported UnknownError/NotTrusted by design (no trusted root); that still proves a signature is present.
         if ($r.Status -eq 'HashMismatch' -or $r.Status -eq 'NotSigned') { throw "signing $($_.Name) failed: $($r.StatusMessage)" }
     }
+    # Verify the signed output before it is packaged: Valid signature from exactly this certificate (a self-signed DEV/test certificate is accepted only when CFG_ALLOW_TEST_CERT=1 or -TestSign).
+    & (Join-Path $root 'signing-keys.ps1') -Command Verify -Path $pkg -ExpectedThumbprint $env:CFG_SIGN_THUMBPRINT -AllowTestCert:([bool]($testCert -or $env:CFG_ALLOW_TEST_CERT -eq '1'))
     if ($testCert) { 'TEMPORARY / TEST DATA: signed with a throwaway self-signed certificate (not trusted).' | Set-Content (Join-Path $pkg 'SIGNED-WITH-TEST-CERT.txt') }
 } else {
     Write-Warning 'CFG_SIGN_THUMBPRINT not set: package is UNSIGNED (acceptable for local development only).'
