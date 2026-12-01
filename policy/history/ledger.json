@@ -202,15 +202,15 @@
     },
     {
       "seq": 17,
-      "file": "identity/realm/asaa-realm.json",
-      "sha256": "fd7e8256365dede90ab3883f421e11c07fc22fada6058453b30157ec792623f1",
-      "action": "record",
-      "reason": "realmVersion 4: config-admin/config-portal PKCE S256 clients, config-backend audience, recovery codes, break-glass client (CFG-24, CFG-02)",
+      "file": "policy/approval-requests.json",
+      "sha256": "0e448a68f442edcd54fc105a336184912f4ecb9a2a54aaf884196d0511fcd5a2",
+      "action": "request",
+      "reason": "approval request REQ-20261130-AB1AB09C created",
       "approvalId": null,
-      "actor": "owner",
-      "recordedAt": "2026-11-30T13:42:26.939Z",
+      "actor": "JARVIS engineering agent",
+      "recordedAt": "2026-11-30T13:41:38.244Z",
       "prevEntryHash": "8d7225897196be9e8679a57d57f46ed384eda39620fbce2a1fa48fb63ca28b14",
-      "entryHash": "8505d08b7510dd2c3f9981b81259054a795e18498344c13a79f825e50ed9b588"
+      "entryHash": "35b6e465b11e59b6d26d90dbc51bd8a96d326c421d5ed5a503010387f94e754c"
     }
   ]
 }
