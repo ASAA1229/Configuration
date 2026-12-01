@@ -34,8 +34,11 @@ describe("ASAA integration (CFG-22)", () => {
     const asaa = createServer((req, res) => {
       seen.push({ method: req.method, url: req.url, auth: req.headers.authorization });
       res.setHeader("content-type", "application/json");
-      if (req.url === "/api/v1/departments") return res.end(JSON.stringify({ items: [{ id: "d-1", name: "TEST DEPT From ASAA" }] }));
-      if (req.url === "/api/v1/employees") return res.end(JSON.stringify([{ id: "e-1", email: "from-asaa@test.invalid", name: "Imported (TEST DATA)", departmentId: "d-1" }, { id: "e-2", email: "not-an-email", name: "Bad" }]));
+      const u = new URL(req.url, "http://x");
+      if (u.pathname === "/api/v1/administration/units") return res.end(JSON.stringify([{ id: "d-1", unit_type: "Department", unit_code: "ENG", name: "TEST DEPT From ASAA", status: "Active", parent_id: null }]));
+      if (u.pathname === "/api/v1/hr/employees") return res.end(JSON.stringify([{ id: "e-1", first_name: "Imported", last_name: "(TEST DATA)", work_email: "from-asaa@test.invalid", status: "Active", employment_type: "Full-time" }, { id: "e-2", first_name: "Bad", last_name: "Mail", work_email: "not-an-email", status: "Active", employment_type: "Full-time" }]));
+      if (u.pathname === "/api/v1/hr/employees/e-1/employment-records") return res.end(JSON.stringify([{ department_id: "d-1", effective_from: "2020-01-01", effective_to: null }]));
+      if (u.pathname === "/api/v1/hr/employees/e-2/employment-records") return res.end("[]");
       res.statusCode = 404;
       res.end("{}");
     });
