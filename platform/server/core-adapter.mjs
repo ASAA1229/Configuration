@@ -15,6 +15,7 @@ export {
   validatePolicy,
   diffPolicies,
   effectivePolicy,
+  evaluateAppAccess,
   signBundle,
   verifyBundle,
   ingestPackage,

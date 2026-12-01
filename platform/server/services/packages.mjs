@@ -11,9 +11,10 @@ import { all, one, run, tx } from "../db.mjs";
 import { ApiError, conflict, forbidden, notFound } from "../errors.mjs";
 import * as core from "../core-adapter.mjs";
 import { SEMVER, SHA256_HEX, array, bool, integer, object, oneOf, str } from "../validate.mjs";
-import { matches, subjectFor } from "./targeting.mjs";
+import { PLATFORMS, matches, subjectFor } from "./targeting.mjs";
 
-const TARGETS = ["all", "employee", "department", "role", "device"];
+const TARGETS = ["all", "employee", "department", "role", "device", "os"];
+const LIFECYCLE = { draft: ["published", "retired"], published: ["deprecated", "retired"], deprecated: ["published", "retired"], retired: [] };
 const json = (v) => JSON.stringify(v);
 
 export function createPackageService({ db, audit, config, signingKey, now = () => new Date() }) {
@@ -22,11 +23,11 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
   const filePath = (storageName) => join(config.packageStoreDir, storageName);
 
   // ----- applications
-  const toApp = (r) => r && { id: r.id, name: r.name, publisher: r.publisher, description: r.description, category: r.category, createdAt: r.created_at, updatedAt: r.updated_at };
+  const toApp = (r) => r && { id: r.id, name: r.name, publisher: r.publisher, description: r.description, category: r.category, lifecycle: r.lifecycle, availability: r.availability ? JSON.parse(r.availability) : null, createdAt: r.created_at, updatedAt: r.updated_at };
   const applications = {
-    list: () => all(db, "SELECT * FROM applications ORDER BY name").map((a) => ({ ...toApp(a), versions: all(db, "SELECT version, release_notes AS releaseNotes, created_at AS createdAt FROM app_versions WHERE application_id = ? ORDER BY created_at DESC", a.id) })),
+    list: () => all(db, "SELECT * FROM applications WHERE deleted_at IS NULL ORDER BY name").map((a) => ({ ...toApp(a), versions: all(db, "SELECT version, release_notes AS releaseNotes, created_at AS createdAt FROM app_versions WHERE application_id = ? ORDER BY created_at DESC", a.id) })),
     get(id) {
-      const r = one(db, "SELECT * FROM applications WHERE id = ?", id);
+      const r = one(db, "SELECT * FROM applications WHERE id = ? AND deleted_at IS NULL", id);
       if (!r) throw notFound("Application");
       return { ...toApp(r), versions: all(db, "SELECT id, version, release_notes AS releaseNotes, created_at AS createdAt FROM app_versions WHERE application_id = ? ORDER BY created_at DESC", id) };
     },
@@ -35,7 +36,9 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
       const name = str(body, "name", { max: 200 });
       if (one(db, "SELECT 1 FROM applications WHERE name = ?", name)) throw conflict("An application with this name already exists");
       const id = randomUUID();
-      run(db, "INSERT INTO applications(id, name, publisher, description, category, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)", id, name, str(body, "publisher", { required: false, max: 200 }), str(body, "description", { required: false, max: 2000 }), str(body, "category", { required: false, max: 100 }), actor.actorId, ts(), ts());
+      // Default "published" keeps existing clients working; the admin console creates drafts explicitly.
+      const lifecycle = oneOf(body, "lifecycle", ["draft", "published"], { required: false }) ?? "published";
+      run(db, "INSERT INTO applications(id, name, publisher, description, category, lifecycle, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)", id, name, str(body, "publisher", { required: false, max: 200 }), str(body, "description", { required: false, max: 2000 }), str(body, "category", { required: false, max: 100 }), lifecycle, actor.actorId, ts(), ts());
       audit.append({ ...actor, action: "application.create", targetType: "application", targetId: id, detail: { name } });
       return applications.get(id);
     },
@@ -45,6 +48,39 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
       run(db, "UPDATE applications SET publisher = ?, description = ?, category = ?, updated_at = ? WHERE id = ?", str(body, "publisher", { required: false, max: 200 }) ?? cur.publisher, str(body, "description", { required: false, max: 2000 }) ?? cur.description, str(body, "category", { required: false, max: 100 }) ?? cur.category, ts(), id);
       audit.append({ ...actor, action: "application.update", targetType: "application", targetId: id });
       return applications.get(id);
+    },
+    // draft -> published | retired; published -> deprecated | retired; deprecated -> published | retired. Publishing needs a version.
+    setLifecycle(id, body, actor) {
+      const cur = applications.get(id);
+      object(body);
+      const to = oneOf(body, "lifecycle", Object.keys(LIFECYCLE));
+      if (!LIFECYCLE[cur.lifecycle].includes(to)) throw conflict(`Cannot move an application from ${cur.lifecycle} to ${to}`, "INVALID_LIFECYCLE_TRANSITION");
+      if (to === "published" && cur.versions.length === 0) throw conflict("Add at least one version before publishing", "NO_VERSIONS");
+      run(db, "UPDATE applications SET lifecycle = ?, updated_at = ? WHERE id = ?", to, ts(), id);
+      audit.append({ ...actor, action: "application.lifecycle", targetType: "application", targetId: id, detail: { from: cur.lifecycle, to } });
+      return applications.get(id);
+    },
+    // Availability rules narrow who is offered the application's packages. all=true (or no departments) means no department
+    // restriction; platforms (windows, macos, linux), when non-empty, must include the device's platform. null clears the rules.
+    setAvailability(id, body, actor) {
+      applications.get(id);
+      object(body);
+      const departments = array(body, "departments", { required: false, max: 500 }) ?? [];
+      for (const d of departments) if (typeof d !== "string" || !one(db, "SELECT 1 FROM departments WHERE id = ?", d)) throw notFound("Department");
+      const platforms = array(body, "platforms", { required: false, max: 3 }) ?? [];
+      for (const pl of platforms) if (!PLATFORMS.includes(pl)) throw new ApiError(422, "INVALID_PLATFORM", `platform must be one of ${PLATFORMS.join(", ")}`);
+      const rules = { all: bool(body, "all") ?? false, departments: [...new Set(departments)], platforms: [...new Set(platforms)] };
+      run(db, "UPDATE applications SET availability = ?, updated_at = ? WHERE id = ?", json(rules), ts(), id);
+      audit.append({ ...actor, action: "application.availability", targetType: "application", targetId: id, detail: rules });
+      return applications.get(id);
+    },
+    // Soft delete: refused while any package of the application is assigned. Packages and history stay for audit.
+    remove(id, actor) {
+      const cur = applications.get(id);
+      const n = one(db, "SELECT COUNT(*) AS n FROM package_assignments a JOIN packages p ON p.id = a.package_id JOIN app_versions v ON v.id = p.app_version_id WHERE v.application_id = ?", id).n;
+      if (n > 0) throw conflict(`Application is still assigned (${n} assignment(s)); remove the assignments first`, "APPLICATION_ASSIGNED");
+      run(db, "UPDATE applications SET deleted_at = ?, updated_at = ? WHERE id = ?", ts(), ts(), id);
+      audit.append({ ...actor, action: "application.delete", targetType: "application", targetId: id, detail: { name: cur.name } });
     },
     addVersion(id, body, actor) {
       applications.get(id);
@@ -90,7 +126,7 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
     detection: JSON.parse(r.detection), silentInstallArgs: JSON.parse(r.silent_install_args), silentUninstallArgs: JSON.parse(r.silent_uninstall_args),
     expectedPublisher: r.expected_publisher, createdAt: r.created_at, updatedAt: r.updated_at,
   };
-  const PKG_SELECT = "SELECT p.*, v.version, v.application_id, a.name AS app_name FROM packages p JOIN app_versions v ON v.id = p.app_version_id JOIN applications a ON a.id = v.application_id";
+  const PKG_SELECT = "SELECT p.*, v.version, v.application_id, a.name AS app_name, a.lifecycle AS app_lifecycle, a.availability AS app_availability, a.deleted_at AS app_deleted_at FROM packages p JOIN app_versions v ON v.id = p.app_version_id JOIN applications a ON a.id = v.application_id";
   const pkgRow = (id) => {
     const r = one(db, `${PKG_SELECT} WHERE p.id = ?`, id);
     if (!r) throw notFound("Package");
@@ -99,13 +135,13 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
 
   const packages = {
     list: ({ applicationId, status } = {}) => {
-      const where = [];
+      const where = ["a.deleted_at IS NULL"];
       const params = [];
       if (applicationId) { where.push("v.application_id = ?"); params.push(applicationId); }
       if (status) { where.push("p.status = ?"); params.push(status); }
-      return all(db, `${PKG_SELECT} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY p.created_at DESC`, ...params).map(toPackage);
+      return all(db, `${PKG_SELECT} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY p.created_at DESC`, ...params).map((r) => ({ ...toPackage(r), installSummary: installSummary(r.id) }));
     },
-    get: (id) => ({ ...toPackage(pkgRow(id)), assignments: packages.assignments.list(id) }),
+    get: (id) => ({ ...toPackage(pkgRow(id)), assignments: packages.assignments.list(id), installSummary: installSummary(id), rollout: rollouts.get(id, { optional: true }) }),
     create(body, actor) {
       object(body);
       const app = applications.get(str(body, "applicationId"));
@@ -192,6 +228,7 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
         object(body);
         const targetType = oneOf(body, "targetType", TARGETS);
         const targetId = targetType === "all" ? "*" : str(body, "targetId", { max: 200 });
+        if (targetType === "os" && !PLATFORMS.includes(targetId)) throw new ApiError(422, "INVALID_TARGET", `os target must be one of ${PLATFORMS.join(", ")}`);
         const table = { employee: "employees", department: "departments", device: "devices" }[targetType];
         if (table && !one(db, `SELECT 1 FROM ${table} WHERE id = ?`, targetId)) throw notFound(`Target ${targetType}`);
         const required = bool(body, "required") ?? false;
@@ -210,6 +247,35 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
     },
   };
 
+  // Application-level gates: lifecycle (draft and retired are never offered; deprecated still is), soft delete and availability rules.
+  function appAllows(row, subject) {
+    if (row.app_deleted_at || !["published", "deprecated"].includes(row.app_lifecycle)) return false;
+    const av = row.app_availability ? JSON.parse(row.app_availability) : null;
+    if (!av) return true;
+    if (!av.all && av.departments.length && ![...subject.departments].some((d) => av.departments.includes(d))) return false;
+    if (av.platforms.length && subject.platform && !av.platforms.includes(subject.platform)) return false;
+    return true;
+  }
+
+  // Latest install report of a package on a device.
+  const lastStatus = (deviceId, packageId) => one(db, "SELECT status FROM install_status WHERE device_id = ? AND package_id = ? ORDER BY reported_at DESC, rowid DESC LIMIT 1", deviceId, packageId)?.status ?? null;
+  const OK_STATUS = new Set(["installed", "success", "succeeded", "updated"]);
+  const BAD_STATUS = new Set(["failed", "failure", "error", "rolled_back"]);
+
+  // Staged rollout gate for one package and subject. No rollout row: everyone matched. Devices that already installed it keep it
+  // (so "uninstall unassigned" never removes a working install because a rollout was paused).
+  function rolloutAllows(packageId, subject) {
+    const row = one(db, "SELECT rollout FROM package_rollouts WHERE package_id = ?", packageId);
+    if (!row) return true;
+    if (!subject.deviceId) return true; // employee-only view (portal catalog without a device) lists it; installs need a device
+    const r = JSON.parse(row.rollout);
+    if (r.state === "completed") return true;
+    if (r.state === "rolled-back") return false;
+    if (OK_STATUS.has(lastStatus(subject.deviceId, packageId))) return true;
+    const dev = one(db, "SELECT id, ring FROM devices WHERE id = ?", subject.deviceId);
+    return Boolean(dev) && core.shouldReceive(r, { id: dev.id, ring: dev.ring }).eligible;
+  }
+
   // Verified packages whose assignments reach this subject. `required` if any matching assignment is required.
   function resolveFor(subject) {
     const byPkg = new Map();
@@ -222,10 +288,92 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
     const out = [];
     for (const [pid, info] of byPkg) {
       const r = one(db, `${PKG_SELECT} WHERE p.id = ?`, pid);
-      if (r && r.status === "verified" && !r.revoked_at) out.push({ row: r, required: info.required });
+      if (r && r.status === "verified" && !r.revoked_at && appAllows(r, subject) && rolloutAllows(pid, subject)) out.push({ row: r, required: info.required });
+    }
+    // A rolled-back package with a previous package: devices it would have reached are offered the previous one instead.
+    for (const ro of all(db, "SELECT package_id, rollout, previous_package_id FROM package_rollouts WHERE previous_package_id IS NOT NULL")) {
+      if (JSON.parse(ro.rollout).state !== "rolled-back" || out.some((x) => x.row.id === ro.previous_package_id)) continue;
+      const hit = byPkg.get(ro.package_id);
+      const prev = one(db, `${PKG_SELECT} WHERE p.id = ?`, ro.previous_package_id);
+      if (hit && prev && prev.status === "verified" && !prev.revoked_at && appAllows(prev, subject)) out.push({ row: prev, required: true });
     }
     return out;
   }
+
+  // Per-package install summary from agent install reports: targeted devices (approved devices whose assignments reach the
+  // package, ignoring rollout staging), and the latest report per device.
+  function installSummary(packageId) {
+    const sum = { targeted: 0, installed: 0, failed: 0, pending: 0 };
+    const assignments = all(db, "SELECT * FROM package_assignments WHERE package_id = ?", packageId);
+    if (!assignments.length) return sum;
+    for (const d of all(db, "SELECT id, employee_id FROM devices WHERE status = 'approved'")) {
+      const subject = subjectFor(db, { deviceId: d.id, employeeId: d.employee_id });
+      if (!assignments.some((a) => matches(a, subject))) continue;
+      sum.targeted++;
+      const st = lastStatus(d.id, packageId);
+      if (OK_STATUS.has(st)) sum.installed++; else if (BAD_STATUS.has(st)) sum.failed++; else sum.pending++;
+    }
+    return sum;
+  }
+
+  // ----- per-package staged rollouts (same core state machine as agent releases)
+  const toPkgRollout = (row) => {
+    if (!row) return null;
+    const r = JSON.parse(row.rollout);
+    return { packageId: row.package_id, previousPackageId: row.previous_package_id, ...r, install: installSummary(row.package_id), createdAt: row.created_at, updatedAt: row.updated_at };
+  };
+  const rollouts = {
+    get(packageId, { optional = false } = {}) {
+      const row = one(db, "SELECT * FROM package_rollouts WHERE package_id = ?", packageId);
+      if (!row) { if (optional) return null; throw notFound("Package rollout"); }
+      return toPkgRollout(row);
+    },
+    list: () => all(db, "SELECT * FROM package_rollouts ORDER BY created_at DESC").map(toPkgRollout),
+    start(packageId, body, actor) {
+      const p = pkgRow(packageId);
+      if (p.status !== "verified" || p.revoked_at) throw conflict("Only a verified, non-revoked package can be rolled out", "PACKAGE_NOT_VERIFIED");
+      object(body);
+      const existing = one(db, "SELECT rollout FROM package_rollouts WHERE package_id = ?", packageId);
+      if (existing && !["completed", "rolled-back"].includes(JSON.parse(existing.rollout).state)) throw conflict("This package already has a rollout in progress", "ROLLOUT_EXISTS");
+      const strategy = object(body.strategy ?? { type: "percentage", percent: 10 }, "strategy");
+      const prev = str(body, "previousPackageId", { required: false, max: 200 });
+      let prevRow = null;
+      if (prev) {
+        prevRow = pkgRow(prev);
+        if (prevRow.application_id !== p.application_id) throw conflict("The previous package must belong to the same application", "PREVIOUS_PACKAGE_MISMATCH");
+      }
+      let r;
+      try {
+        r = core.createRollout({ id: packageId, target: "application", packageId, version: p.version, previousVersion: prevRow?.version, strategy, failureThreshold: body.failureThreshold, by: actor.actorId, now: now() });
+      } catch (err) { throw new ApiError(422, "INVALID_ROLLOUT", err.message); }
+      tx(db, () => {
+        run(db, "DELETE FROM package_rollouts WHERE package_id = ?", packageId);
+        run(db, "INSERT INTO package_rollouts(package_id, rollout, previous_package_id, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?)", packageId, json(r), prev ?? null, actor.actorId, ts(), ts());
+      });
+      audit.append({ ...actor, action: "package_rollout.start", targetType: "package", targetId: packageId, detail: { strategy: r.strategy } });
+      return rollouts.get(packageId);
+    },
+    control(packageId, body, actor) {
+      object(body);
+      const row = one(db, "SELECT * FROM package_rollouts WHERE package_id = ?", packageId);
+      if (!row) throw notFound("Package rollout");
+      const action = oneOf(body, "action", ["advance", "pause", "resume", "rollback"]);
+      const cur = JSON.parse(row.rollout);
+      let next;
+      try {
+        if (action === "advance") next = core.advance(cur, actor.actorId, integer(body, "percent", { required: false, min: 0, max: 100 }), now());
+        else if (action === "pause") next = core.pause(cur, actor.actorId, str(body, "reason", { required: false }), now());
+        else if (action === "resume") next = core.resume(cur, actor.actorId, now());
+        else next = core.rollback(cur.previousVersion ? cur : { ...cur, previousVersion: "withdrawn" }, actor.actorId, str(body, "reason", { max: 500 }), now());
+      } catch (err) {
+        if (err instanceof ApiError) throw err;
+        throw conflict(err.message, "INVALID_ROLLOUT_ACTION");
+      }
+      run(db, "UPDATE package_rollouts SET rollout = ?, updated_at = ? WHERE package_id = ?", json(next), ts(), packageId);
+      audit.append({ ...actor, action: `package_rollout.${action}`, targetType: "package", targetId: packageId, detail: { state: next.state, strategy: next.strategy } });
+      return rollouts.get(packageId);
+    },
+  };
 
   // ----- agent: assigned packages and download
   function assignedFor(device) {
@@ -274,6 +422,16 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
       }
     } else if (!resolveFor(subjectFor(db, { deviceId: device.id, employeeId: device.employee_id })).some((x) => x.row.id === packageId)) {
       throw forbidden("Package is not assigned to this device", "PACKAGE_NOT_ASSIGNED");
+    }
+    // Package rollout: installs count as results and a crossed failure threshold halts the rollout automatically.
+    const pr = !packageId.startsWith("agent@") && one(db, "SELECT rollout FROM package_rollouts WHERE package_id = ?", packageId);
+    if (pr) {
+      const result = OK_STATUS.has(status) ? "success" : BAD_STATUS.has(status) && status !== "rolled_back" ? "failure" : null;
+      if (result) {
+        const next = core.recordResult(JSON.parse(pr.rollout), { deviceId: device.id, status: result, detail }, now());
+        run(db, "UPDATE package_rollouts SET rollout = ?, updated_at = ? WHERE package_id = ?", json(next), ts(), packageId);
+        if (next.state === "halted") audit.append({ actorType: "system", action: "package_rollout.auto_halted", targetType: "package", targetId: packageId, detail: { deviceId: device.id } });
+      }
     }
     const id = randomUUID();
     run(db, "INSERT INTO install_status(id, device_id, package_id, version, status, detail, reported_at) VALUES (?,?,?,?,?,?,?)", id, device.id, packageId, version, status, detail, ts());
@@ -451,5 +609,5 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
     },
   };
 
-  return { applications, packages, assignedFor, downloadFor, recordInstallStatus, portalCatalog, requestInstall, history, releases };
+  return { applications, packages, rollouts, installSummary, assignedFor, downloadFor, recordInstallStatus, portalCatalog, requestInstall, history, releases };
 }
