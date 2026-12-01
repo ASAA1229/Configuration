@@ -20,3 +20,7 @@
 - Branch promotion timing belongs to the owner and is not a blocker.
 
 Do not convert “not assessed” into a failure or a blocker. Update statuses only with exact revision and test/policy evidence.
+
+## Monitoring recalculation — 2026-12-02
+
+**Weighted epic progress: 50.0%**. Six workstreams remain partial/asset-present; none is counted complete on the current exact-head evidence. Platform CI on new `dced340a` failed dependency approval (run 46725459681), while its build/test, E2E, static analysis, migration, identity, web/core and deployment-file jobs passed. Organization Policy CI failed (46725459263). Dependency policy remains a release gate; do not weaken or silently refresh the approved snapshot.
