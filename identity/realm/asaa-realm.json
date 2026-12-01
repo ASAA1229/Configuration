@@ -66,7 +66,17 @@
     "IDENTITY_PROVIDER_LOGIN",
     "IDENTITY_PROVIDER_LOGIN_ERROR",
     "RESET_PASSWORD",
-    "RESET_PASSWORD_ERROR"
+    "RESET_PASSWORD_ERROR",
+    "UPDATE_CREDENTIAL",
+    "UPDATE_CREDENTIAL_ERROR",
+    "RECOVERY_CODES_GENERATED",
+    "RECOVERY_CODES_GENERATED_ERROR",
+    "RECOVERY_CODES_USED",
+    "RECOVERY_CODES_USED_ERROR",
+    "USER_DISABLED_BY_PERMANENT_LOCKOUT",
+    "USER_DISABLED_BY_TEMPORARY_LOCKOUT",
+    "REMOVE_CREDENTIAL",
+    "REMOVE_CREDENTIAL_ERROR"
   ],
   "adminEventsEnabled": true,
   "adminEventsDetailsEnabled": true,
@@ -78,6 +88,15 @@
       "enabled": true,
       "defaultAction": true,
       "priority": 10,
+      "config": {}
+    },
+    {
+      "alias": "CONFIGURE_RECOVERY_AUTHN_CODES",
+      "name": "Recovery Authentication Codes",
+      "providerId": "CONFIGURE_RECOVERY_AUTHN_CODES",
+      "enabled": true,
+      "defaultAction": true,
+      "priority": 20,
       "config": {}
     }
   ],
@@ -780,6 +799,24 @@
           ]
         },
         "clientRole": false
+      },
+      {
+        "name": "config-admin",
+        "description": "Configuration platform administrator: manages devices, policies and users. Always requires MFA.",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "config-helpdesk",
+        "description": "Configuration platform help desk: read access and device support actions.",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "employee",
+        "description": "Configuration platform employee: sees and manages own devices only.",
+        "composite": false,
+        "clientRole": false
       }
     ]
   },
@@ -1079,6 +1116,45 @@
           "Templates owners."
         ]
       }
+    },
+    {
+      "name": "config-admins",
+      "path": "/config-admins",
+      "realmRoles": [
+        "config-admin",
+        "config-helpdesk",
+        "employee"
+      ],
+      "attributes": {
+        "description": [
+          "Configuration platform administrators. MFA is always required."
+        ]
+      }
+    },
+    {
+      "name": "config-helpdesk",
+      "path": "/config-helpdesk",
+      "realmRoles": [
+        "config-helpdesk",
+        "employee"
+      ],
+      "attributes": {
+        "description": [
+          "Configuration platform help desk."
+        ]
+      }
+    },
+    {
+      "name": "config-employees",
+      "path": "/config-employees",
+      "realmRoles": [
+        "employee"
+      ],
+      "attributes": {
+        "description": [
+          "Configuration platform employees (own devices only)."
+        ]
+      }
     }
   ],
   "users": [
@@ -1118,6 +1194,18 @@
       "realmRoles": [
         "integration:event:write"
       ]
+    },
+    {
+      "username": "service-account-config-breakglass-check",
+      "enabled": true,
+      "serviceAccountClientId": "config-breakglass-check",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "view-users",
+          "query-users"
+        ]
+      }
     }
   ],
   "clients": [
@@ -1853,6 +1941,211 @@
         }
       ],
       "fullScopeAllowed": false
+    },
+    {
+      "clientId": "config-admin",
+      "name": "Configuration admin UI",
+      "description": "Public PKCE client for the Configuration admin UI. Tokens carry aud=config-backend. Offline sessions are not offered.",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "protocol": "openid-connect",
+      "rootUrl": "http://127.0.0.1:8090",
+      "baseUrl": "/admin/",
+      "redirectUris": [
+        "http://127.0.0.1:8090/admin/*",
+        "http://127.0.0.1:8088/admin/*"
+      ],
+      "webOrigins": [
+        "http://127.0.0.1:8090",
+        "http://127.0.0.1:8088"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://127.0.0.1:8090/admin/*##http://127.0.0.1:8088/admin/*"
+      },
+      "defaultClientScopes": [
+        "basic",
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "config-backend audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "config-backend",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "realm roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "realm_access.roles",
+            "multivalued": "true",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "preferred_username",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "username",
+            "claim.name": "preferred_username",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "amr",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-amr-mapper",
+          "consentRequired": false,
+          "config": {
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ],
+      "fullScopeAllowed": false
+    },
+    {
+      "clientId": "config-portal",
+      "name": "Configuration employee portal",
+      "description": "Public PKCE client for the Configuration portal UI. Tokens carry aud=config-backend. Offline sessions are not offered.",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "protocol": "openid-connect",
+      "rootUrl": "http://127.0.0.1:8090",
+      "baseUrl": "/portal/",
+      "redirectUris": [
+        "http://127.0.0.1:8090/portal/*",
+        "http://127.0.0.1:8088/portal/*"
+      ],
+      "webOrigins": [
+        "http://127.0.0.1:8090",
+        "http://127.0.0.1:8088"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://127.0.0.1:8090/portal/*##http://127.0.0.1:8088/portal/*"
+      },
+      "defaultClientScopes": [
+        "basic",
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "config-backend audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "config-backend",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "realm roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "realm_access.roles",
+            "multivalued": "true",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "preferred_username",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "username",
+            "claim.name": "preferred_username",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "amr",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-amr-mapper",
+          "consentRequired": false,
+          "config": {
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ],
+      "fullScopeAllowed": false
+    },
+    {
+      "clientId": "config-backend",
+      "name": "Configuration backend API (audience)",
+      "description": "Resource-server audience. Tokens for the Configuration backend carry aud=config-backend. Bearer-only: not used for interactive login.",
+      "enabled": true,
+      "bearerOnly": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "protocol": "openid-connect"
+    },
+    {
+      "clientId": "config-breakglass-check",
+      "name": "Configuration emergency-access expiry check",
+      "description": "Confidential service account used only by identity/scripts/emergency-access.ps1 -CheckExpiry to disable an expired emergency administrator. Secret is generated by Keycloak; the owner places it in identity/.env as CONFIG_BREAKGLASS_CHECK_SECRET.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "redirectUris": [],
+      "webOrigins": [],
+      "protocol": "openid-connect"
     }
   ],
   "identityProviders": [
@@ -1895,12 +2188,34 @@
         "default.max.age": "1800",
         "max.age": "1800"
       }
+    },
+    {
+      "alias": "asaa-otp-amr-users",
+      "config": {
+        "default.reference.value": "otp",
+        "default.max.age": "1800",
+        "max.age": "1800"
+      }
+    },
+    {
+      "alias": "asaa-cond-admin",
+      "config": {
+        "condUserRole": "config-admin",
+        "negate": "false"
+      }
+    },
+    {
+      "alias": "asaa-cond-nonadmin",
+      "config": {
+        "condUserRole": "config-admin",
+        "negate": "true"
+      }
     }
   ],
   "authenticationFlows": [
     {
       "alias": "asaa-browser",
-      "description": "ASAA browser login: password plus authenticator-app TOTP, required for every user",
+      "description": "ASAA browser login: password plus a second factor (authenticator-app TOTP or a recovery code); always for config-admin holders, otherwise once an authenticator is enrolled (a default required action)",
       "providerId": "basic-flow",
       "topLevel": true,
       "builtIn": false,
@@ -1938,25 +2253,138 @@
     },
     {
       "alias": "asaa forms",
-      "description": "Username and password, then TOTP",
+      "description": "Username and password, then a second factor (MFA policy flows below)",
       "providerId": "basic-flow",
       "topLevel": false,
       "builtIn": false,
       "authenticationExecutions": [
         {
-          "authenticator": "auth-username-password-form",
-          "requirement": "REQUIRED",
-          "priority": 10,
-          "userSetupAllowed": false,
-          "autheticatorFlow": false
-        },
-        {
-          "authenticator": "auth-otp-form",
-          "requirement": "REQUIRED",
-          "priority": 20,
           "userSetupAllowed": false,
           "autheticatorFlow": false,
+          "authenticator": "auth-username-password-form",
+          "requirement": "REQUIRED",
+          "priority": 10
+        },
+        {
+          "userSetupAllowed": false,
+          "autheticatorFlow": true,
+          "authenticatorFlow": true,
+          "flowAlias": "asaa mfa admins",
+          "requirement": "CONDITIONAL",
+          "priority": 20
+        },
+        {
+          "userSetupAllowed": false,
+          "autheticatorFlow": true,
+          "authenticatorFlow": true,
+          "flowAlias": "asaa mfa users",
+          "requirement": "CONDITIONAL",
+          "priority": 30
+        }
+      ]
+    },
+    {
+      "alias": "asaa mfa admins",
+      "description": "Second factor, always required for config-admin holders",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "userSetupAllowed": false,
+          "autheticatorFlow": false,
+          "authenticator": "conditional-user-role",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "authenticatorConfig": "asaa-cond-admin"
+        },
+        {
+          "userSetupAllowed": false,
+          "autheticatorFlow": true,
+          "authenticatorFlow": true,
+          "flowAlias": "asaa factors admins",
+          "requirement": "REQUIRED",
+          "priority": 20
+        }
+      ]
+    },
+    {
+      "alias": "asaa factors admins",
+      "description": "Authenticator code or recovery code (admins)",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "userSetupAllowed": true,
+          "autheticatorFlow": false,
+          "authenticator": "auth-otp-form",
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
           "authenticatorConfig": "asaa-otp-amr"
+        },
+        {
+          "userSetupAllowed": true,
+          "autheticatorFlow": false,
+          "authenticator": "auth-recovery-authn-code-form",
+          "requirement": "ALTERNATIVE",
+          "priority": 20
+        }
+      ]
+    },
+    {
+      "alias": "asaa mfa users",
+      "description": "Second factor for everyone else once an authenticator is configured (enrolment is a default required action)",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "userSetupAllowed": false,
+          "autheticatorFlow": false,
+          "authenticator": "conditional-user-role",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "authenticatorConfig": "asaa-cond-nonadmin"
+        },
+        {
+          "userSetupAllowed": false,
+          "autheticatorFlow": false,
+          "authenticator": "conditional-user-configured",
+          "requirement": "REQUIRED",
+          "priority": 20
+        },
+        {
+          "userSetupAllowed": false,
+          "autheticatorFlow": true,
+          "authenticatorFlow": true,
+          "flowAlias": "asaa factors users",
+          "requirement": "REQUIRED",
+          "priority": 30
+        }
+      ]
+    },
+    {
+      "alias": "asaa factors users",
+      "description": "Authenticator code or recovery code (other users)",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "userSetupAllowed": true,
+          "autheticatorFlow": false,
+          "authenticator": "auth-otp-form",
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "authenticatorConfig": "asaa-otp-amr-users"
+        },
+        {
+          "userSetupAllowed": true,
+          "autheticatorFlow": false,
+          "authenticator": "auth-recovery-authn-code-form",
+          "requirement": "ALTERNATIVE",
+          "priority": 20
         }
       ]
     }
@@ -2110,13 +2538,29 @@
       "roles": [
         "integration:event:write"
       ]
+    },
+    {
+      "client": "config-admin",
+      "roles": [
+        "config-admin",
+        "config-helpdesk",
+        "employee"
+      ]
+    },
+    {
+      "client": "config-portal",
+      "roles": [
+        "config-admin",
+        "config-helpdesk",
+        "employee"
+      ]
     }
   ],
   "offlineSessionIdleTimeout": 1800,
   "offlineSessionMaxLifespanEnabled": true,
   "offlineSessionMaxLifespan": 36000,
   "attributes": {
-    "asaa.realmVersion": "3",
+    "asaa.realmVersion": "4",
     "asaa.identitySync.fgap": "not-applied"
   },
   "components": {

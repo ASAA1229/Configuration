@@ -199,6 +199,18 @@
       },
       "prevEntryHash": "ff1171fd61aeb69b5cb295cc97ed57fa1d4b5b9d731619e6119bb4567eb10fef",
       "entryHash": "8d7225897196be9e8679a57d57f46ed384eda39620fbce2a1fa48fb63ca28b14"
+    },
+    {
+      "seq": 17,
+      "file": "identity/realm/asaa-realm.json",
+      "sha256": "fd7e8256365dede90ab3883f421e11c07fc22fada6058453b30157ec792623f1",
+      "action": "record",
+      "reason": "realmVersion 4: config-admin/config-portal PKCE S256 clients, config-backend audience, recovery codes, break-glass client (CFG-24, CFG-02)",
+      "approvalId": null,
+      "actor": "owner",
+      "recordedAt": "2026-11-30T13:42:26.939Z",
+      "prevEntryHash": "8d7225897196be9e8679a57d57f46ed384eda39620fbce2a1fa48fb63ca28b14",
+      "entryHash": "8505d08b7510dd2c3f9981b81259054a795e18498344c13a79f825e50ed9b588"
     }
   ]
 }

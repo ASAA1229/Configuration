@@ -1,0 +1,72 @@
+// Migration validation (CFG-24): up from empty, idempotence, stepwise upgrade equals fresh install, checksum drift is
+// refused, and "down" (migrations are forward-only by design): restoring the pre-migration backup returns the previous
+// schema version with the data intact, and the migration can then be re-applied.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { backupDb, listMigrationFiles, migrate, openDb, restoreDb, schemaVersion } from "../../server/db.mjs";
+
+const files = listMigrationFiles();
+const work = mkdtempSync(join(tmpdir(), "cfg-migrate-"));
+test.after(() => rmSync(work, { recursive: true, force: true }));
+
+const dirUpTo = (n) => {
+  const dir = join(work, `m${n}`);
+  mkdirSync(dir, { recursive: true });
+  for (const f of files.filter((x) => x.version <= n)) writeFileSync(join(dir, f.name), f.sql);
+  return dir;
+};
+const schemaOf = (db) => db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name != 'schema_migrations' ORDER BY type, name").all()
+  .map((r) => `${r.type}:${r.name}:${(r.sql ?? "").replace(/\s+/g, " ").trim()}`);
+
+test("migration files are numbered contiguously from 001 with unique names", () => {
+  assert.ok(files.length >= 2);
+  files.forEach((f, i) => assert.equal(f.version, i + 1, f.name));
+});
+
+test("up: a fresh database migrates, passes integrity and foreign key checks, and re-running applies nothing", () => {
+  const db = openDb(":memory:");
+  const first = migrate(db);
+  assert.equal(first.applied.length, files.length);
+  assert.equal(schemaVersion(db), files.length);
+  assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+  assert.equal(db.prepare("PRAGMA foreign_key_check").all().length, 0);
+  assert.deepEqual(migrate(db).applied, []);
+  db.close();
+});
+
+test("up: stepwise upgrade (one migration at a time) ends with the same schema as a fresh install", () => {
+  const fresh = openDb(":memory:"); migrate(fresh);
+  const step = openDb(":memory:");
+  for (const f of files) migrate(step, dirUpTo(f.version));
+  assert.deepEqual(schemaOf(step), schemaOf(fresh));
+  fresh.close(); step.close();
+});
+
+test("an applied migration that was edited afterwards is refused", () => {
+  const dir = dirUpTo(files.length);
+  const db = openDb(":memory:"); migrate(db, dir);
+  writeFileSync(join(dir, files[0].name), files[0].sql + "\n-- edited\n");
+  assert.throws(() => migrate(db, dir), /modified after it was applied/);
+  db.close();
+});
+
+test("down: restoring the pre-migration backup returns the previous version with data intact; re-applying works", () => {
+  const dbPath = join(work, "live", "configuration.db");
+  const previous = dirUpTo(files.length - 1);
+  let db = openDb(dbPath); migrate(db, previous);
+  db.exec("CREATE TABLE IF NOT EXISTS __probe(id INTEGER PRIMARY KEY, v TEXT); INSERT INTO __probe(v) VALUES ('kept')");
+  const snapshot = backupDb(db, join(work, "backup", "before-latest.db"));
+  migrate(db);                                   // latest migration applied
+  assert.equal(schemaVersion(db), files.length);
+  db.close();
+  restoreDb(snapshot, dbPath);                   // rollback = restore the snapshot taken before the migration
+  db = openDb(dbPath);
+  assert.equal(schemaVersion(db), files.length - 1);
+  assert.equal(db.prepare("SELECT v FROM __probe").get().v, "kept");
+  assert.equal(migrate(db).applied.length, 1);   // can be applied again after the rollback
+  assert.equal(schemaVersion(db), files.length);
+  db.close();
+});
