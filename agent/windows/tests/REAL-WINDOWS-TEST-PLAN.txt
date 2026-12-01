@@ -1,0 +1,71 @@
+REAL WINDOWS ENROLLMENT TEST PLAN (CFG-T04, CFG-D08) - OWNER ACTION, DEDICATED TEST MACHINE ONLY
+=================================================================================================
+Do NOT run this on the owner's daily laptop. Use a disposable Windows 10/11 Pro or Enterprise VM or spare PC (Hyper-V / Windows
+Sandbox are not available on Windows 11 Home). Take a snapshot first. All data below is TEMPORARY / TEST DATA.
+This plan installs a Windows service and changes ACLs and service security on the test machine. That is intended there and
+forbidden anywhere else. Status of this plan until the owner runs it: Awaiting external validation.
+
+0. Prerequisites
+   - Backend running and reachable (deploy/local via deploy/provision.ps1, or platform/server with a TLS front end). For plain
+     http on the same machine use the loopback exception below; any other http URL is refused by design.
+   - An administrator account in the backend (config-admin, TOTP enrolled in Keycloak).
+   - Build artefacts: agent\windows\build.ps1 -Zip (unsigned is fine for a first run; a signed build is step 9).
+   - Elevated PowerShell on the test machine.
+
+1. Install (install.ps1)
+   Expected: service "CfgAgent" exists, start type Automatic (delayed), account LocalSystem, install dir C:\Program Files\ASAA\
+   ConfigurationAgent with an integrity.json, data dir C:\ProgramData\ASAA\Configuration\Agent readable only by SYSTEM and
+   Administrators (icacls). Standard users cannot stop the service (sc.exe stop CfgAgent as a normal user is denied).
+   Failure case: run install.ps1 from a non-elevated prompt -> it must refuse. Re-run install.ps1 twice -> idempotent.
+
+2. Enrollment tokens
+   a) Portal/admin: create an employee, onboard, copy the one-time token (shown once).
+   b) Invalid token:  CfgAgent.exe enroll --server <url> --token wrong  -> "enrollment failed", no state written.
+   c) Expired token: issue a token with expiresInMinutes=1, wait 2 minutes, enroll -> refused.
+   d) Valid token: CfgAgent.exe enroll --server <url> --token <token> [--allow-loopback-http on the backend host only]
+      -> "enrolled: deviceId=... status=pending_approval". Reuse of the same token -> refused.
+   e) Pin (optional): --pin-sha256 <SPKI hash of the server certificate>; a wrong pin must refuse to connect.
+
+3. Approval and policy
+   Admin approves the device. Within the sync interval (<= 15 min; Restart-Service CfgAgent to force) the agent status shows
+   enrollment=approved and a policyVersion (CfgAgent.exe status). Policy is audit mode by default; confirm nothing is blocked.
+   Restart the machine: identity, device key (TPM/CNG, non-exportable) and cached policy are still in place; status still approved.
+   Switch the policy to enforce in the admin console, confirm blocking only for blocklisted apps, then back to audit.
+
+4. Inventory and compliance
+   Install and remove a harmless app (e.g. 7-Zip); the next report shows it in the device inventory. Turn Windows Firewall off:
+   compliance check fails in the portal within one cycle; turn it on again and it recovers.
+
+5. Package install - success and failure (this is the only place real installs run)
+   Success: assign a small signed MSI (TEST package) to the employee; request install from the portal; verify download hash +
+   manifest signature + Authenticode checks, install, and installed status in the portal.
+   Failure: (1) assign a package whose bytes were altered on the server disk -> agent must not install; (2) an MSI that exits
+   non-zero (e.g. wrong silent args) -> status failed with detail, device stays healthy; (3) unplug the network mid-download ->
+   retried later, queue drains when back online.
+
+6. Tamper detection
+   As Administrator, edit one byte of CfgAgent.exe's integrity-listed file (copy, not the running exe) or change the service
+   ImagePath / start type with sc.exe: within ~1 minute the portal shows tamper.integrity / tamper.service_config critical events and
+   the agent re-applies the service configuration. If AUTO_SUSPEND_ON_TAMPER=true on the backend, the device becomes suspended;
+   admin approve restores it.
+
+7. Revocation and recovery
+   Revoke the device in the admin console: agent syncs are refused (403 device revoked), no new installs, no reports accepted.
+   Local recovery mode: CfgAgent.exe recovery --minutes 30 (admin only) pauses enforcement; CfgAgent.exe recovery --off.
+
+8. Self-update
+   Register a test agent release (higher version, e.g. 1.0.1 built by build.ps1) with a staged rollout; verify the device downloads
+   it device-signed, hash and manifest signature are checked, the swap helper replaces the service binary, health file confirms,
+   and the event update.committed is reported. Failure case: publish a release whose artifact hash does not match -> update.rejected.
+   A failed health check after the swap must roll back to the previous binary (update.rolled_back).
+
+9. Signed build (after the owner obtains a code-signing certificate, see signing-keys.ps1)
+   Build with CFG_SIGN_THUMBPRINT set; signing-keys.ps1 -Command Verify -Path out\CfgAgent-<ver>.zip -ExpectedThumbprint <tp>
+   must report Valid for CfgAgent.exe, install.ps1 and uninstall.ps1. Install the signed package on the test machine and confirm
+   the agent accepts only Authenticode-signed updates from then on.
+
+10. Uninstall (uninstall.ps1)
+   Removes the service, install dir and (when asked) data dir; the device shows offline in the portal. Re-install and re-enroll
+   works with a new token.
+
+Record for each step: date, machine image, agent version/commit, pass/fail, evidence (screenshots or log extracts without secrets).
