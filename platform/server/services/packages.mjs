@@ -18,6 +18,20 @@ const LIFECYCLE = { draft: ["published", "retired"], published: ["deprecated", "
 const json = (v) => JSON.stringify(v);
 
 export function createPackageService({ db, audit, config, signingKey, now = () => new Date() }) {
+  // Server key roll-over: a stored manifest signed by the root key (before the new key activated) stays valid; it is re-signed once with
+  // the active key so devices, which trust the new key after the roll-over, can verify it. Anything else is invalid.
+  function manifestValid(table, id, manifest, signature) {
+    if (core.verifyManifest({ manifest, signature }, signingKey.publicKey).valid) return { valid: true, signature };
+    const first = core.verifyManifest({ manifest, signature }, signingKey.publicKey);
+    for (const k of signingKey.verificationKeys?.() ?? []) {
+      if (core.verifyManifest({ manifest, signature }, k).valid) {
+        const signed = core.signManifest(manifest, signingKey.privateKey);
+        run(db, `UPDATE ${table} SET signature = ? WHERE id = ?`, signed.signature, id);
+        return { valid: true, signature: signed.signature };
+      }
+    }
+    return { valid: false, reason: first.reason };
+  }
   const ts = () => now().toISOString();
   mkdirSync(config.packageStoreDir, { recursive: true });
   const filePath = (storageName) => join(config.packageStoreDir, storageName);
@@ -212,7 +226,7 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
       if (row.revoked_at) throw fail("package has been revoked");
       if (row.status !== "verified" || !row.manifest || !row.signature || !row.storage_name) throw fail("package is not verified");
       const manifest = JSON.parse(row.manifest);
-      const m = core.verifyManifest({ manifest, signature: row.signature }, signingKey.publicKey);
+      const m = manifestValid("packages", row.id, manifest, row.signature);
       if (!m.valid) throw fail(`manifest ${m.reason}`);
       if (manifest.sha256 !== row.sha256 || manifest.packageId !== row.id) throw fail("manifest does not match the stored record");
       const path = filePath(row.storage_name);
@@ -381,7 +395,9 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
     const items = [];
     for (const { row, required } of resolveFor(subject)) {
       const manifest = JSON.parse(row.manifest);
-      if (!core.verifyManifest({ manifest, signature: row.signature }, signingKey.publicKey).valid) continue; // never offer an unverifiable package
+      const mv = manifestValid("packages", row.id, manifest, row.signature);
+      if (!mv.valid) continue; // never offer an unverifiable package
+      row.signature = mv.signature;
       items.push({
         packageId: row.id, applicationId: row.application_id, name: row.app_name, version: row.version, file: row.filename, installerType: row.installer_type,
         size: row.size, sha256: row.sha256, required, silentInstallArgs: JSON.parse(row.silent_install_args), silentUninstallArgs: JSON.parse(row.silent_uninstall_args),
@@ -599,7 +615,7 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
       const r = hit.release;
       const manifest = JSON.parse(r.manifest);
       const fail = (reason) => new ApiError(409, "PACKAGE_INTEGRITY_FAILED", `Agent release refused: ${reason}`);
-      if (!core.verifyManifest({ manifest, signature: r.signature }, signingKey.publicKey).valid) throw fail("manifest signature invalid");
+      if (!manifestValid("agent_releases", r.id, manifest, r.signature).valid) throw fail("manifest signature invalid");
       const path = filePath(r.storage_name);
       if (!existsSync(path)) throw fail("artifact file is missing");
       const a = await core.verifyArtifact(createReadStream(path), manifest);

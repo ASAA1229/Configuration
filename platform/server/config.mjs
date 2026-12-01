@@ -26,6 +26,8 @@ export function loadConfig(env = process.env, overrides = {}) {
     backupDir: p(env.BACKUP_DIR, join(dataDir, "backups")),
     packageStoreDir: p(env.PACKAGE_STORE_DIR, join(dataDir, "packages")),
     signingKeyPath: p(env.SIGNING_KEY_PATH, join(dataDir, "keys", "server-signing.pem")),
+    signingNextKeyPath: p(env.SIGNING_NEXT_KEY_PATH, ""),
+    signingNextActivatesAt: env.SIGNING_NEXT_ACTIVATES_AT || "",
     trustedPackageKeysDir: p(env.PACKAGE_TRUSTED_KEYS_DIR, ""),
     corsAllowedOrigins: list(env.CORS_ALLOWED_ORIGINS),
     maxJsonBodyBytes: int(env.MAX_JSON_BODY_BYTES, 1024 * 1024),

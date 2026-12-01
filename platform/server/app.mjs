@@ -9,9 +9,9 @@ import { pipeline } from "node:stream/promises";
 import { loadConfig } from "./config.mjs";
 import { migrate, openDb } from "./db.mjs";
 import { createAudit } from "./audit.mjs";
-import { loadOrCreateSigningKey } from "./crypto.mjs";
 import { createLogger } from "./logger.mjs";
 import { createJwtVerifier } from "./jwt.mjs";
+import { createSigningKeys } from "./signing-keys.mjs";
 import { createKeycloakAdmin } from "./keycloak.mjs";
 import { createAsaaClient } from "./asaa-client.mjs";
 import { ApiError, conflict, forbidden, unauthenticated } from "./errors.mjs";
@@ -102,7 +102,7 @@ export function createApp(configOverrides = {}, deps = {}) {
   const db = deps.db ?? openDb(config.dbPath);
   migrate(db);
   const audit = createAudit(db, { now });
-  const signingKey = loadOrCreateSigningKey(config.signingKeyPath, { log: logger });
+  const signingKey = createSigningKeys({ path: config.signingKeyPath, nextPath: config.signingNextKeyPath, nextActivatesAt: config.signingNextActivatesAt, now, log: logger });
   const keycloak = createKeycloakAdmin(config.keycloak, deps.fetchImpl);
   const asaa = createAsaaClient(config.asaa, deps.fetchImpl);
   const jwt = createJwtVerifier({ issuer: config.keycloak.issuer, jwksUrl: config.keycloak.jwksUrl, allowedClients: config.keycloak.allowedClients, fetchImpl: deps.fetchImpl ?? fetch, now: () => now().getTime() });
@@ -116,7 +116,7 @@ export function createApp(configOverrides = {}, deps = {}) {
   const lifecycle = createLifecycleService({ db, audit, employees, devices, mfa });
   const access = createAccessService({ db, audit, policies });
   const backups = createBackupService({ db, audit, config, now });
-  const svc = { mfa, lifecycle, employees, devices, policies, packages, monitoring, access, backups, audit, asaa, asaaSync: createAsaaSync({ db, audit, asaa, now }) };
+  const svc = { signingKeys: signingKey, mfa, lifecycle, employees, devices, policies, packages, monitoring, access, backups, audit, asaa, asaaSync: createAsaaSync({ db, audit, asaa, now }) };
 
   const rate = new Map();
   const limited = (ip, max = 30, windowMs = 60_000) => {

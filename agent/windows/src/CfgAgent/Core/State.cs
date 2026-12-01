@@ -34,6 +34,9 @@ public sealed class AgentState
     public string? Server { get; set; }
     public string? DeviceId { get; set; }
     public string? ServerSigningPublicKeyPem { get; set; }
+    /// <summary>Announced next server key (accepted only from a key set verified with a trusted key) and when it takes over.</summary>
+    public string? PendingServerKeyPem { get; set; }
+    public DateTimeOffset? PendingServerKeyActivatesAt { get; set; }
     /// <summary>none | pending_approval | approved | revoked</summary>
     public string EnrollmentStatus { get; set; } = "none";
     public bool AllowLoopbackHttp { get; set; }

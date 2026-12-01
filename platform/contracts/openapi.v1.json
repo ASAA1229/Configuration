@@ -906,6 +906,73 @@
         "x-trust": "any device status"
       }
     },
+    "/agent/keys": {
+      "get": {
+        "tags": [
+          "Agent"
+        ],
+        "summary": "Signed server key set {current, next{activatesAt}, issuedAt, signature}: the signing key roll-over announcement. Signed by the key active now; an agent only accepts a next key from a key set verified with a key it already trusts",
+        "operationId": "get_agent_keys",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated or invalid signature",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (role, trust or ownership)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceSignature": []
+          }
+        ],
+        "x-trust": "any device status"
+      }
+    },
     "/agent/policy": {
       "get": {
         "tags": [
