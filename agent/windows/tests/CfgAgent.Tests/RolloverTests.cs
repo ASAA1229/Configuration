@@ -166,6 +166,12 @@ public static class RolloverTests
             T.True(r.Options!.AllowLoopbackHttp && r.Options.Once && r.Options.Server == "http://127.0.0.1:55480" && r.Options.Token == "t");
             T.Eq(Path.Combine(tmp, "agent"), r.Options.DataDir);
         });
+        T.Add("process runner: PowerShell JSON output is not polluted by CLIXML on stderr (enrollment sent an empty serial before)", async () =>
+        {
+            var r = await ProcessRunner.RunPowerShell(new ProcessRunner(), "$ProgressPreference='Continue'; Write-Progress -Activity x -Status y; [ordered]@{ serial='S1' } | ConvertTo-Json -Compress", TimeSpan.FromSeconds(60));
+            T.Eq(0, r.ExitCode);
+            T.Eq("S1", (string?)(JsonNode.Parse(r.Output) as JsonObject)?["serial"]);
+        });
         T.Add("console mode: its paths live entirely under the data directory", () =>
         {
             var o = new ConsoleOptions(Path.Combine(tmp, "agent"), true, null, null, true);

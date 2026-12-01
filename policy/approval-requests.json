@@ -167,6 +167,28 @@
           "inventoryId": "dep-d787035ebdb6"
         }
       ]
+    },
+    {
+      "id": "REQ-20261201-3CE4C70B",
+      "status": "pending-owner",
+      "createdAt": "2026-12-01T11:43:27.554Z",
+      "requestedBy": "Configuration engineering agent",
+      "reason": "Browser tests (platform/test/web smoke and dom tests) need playwright-core 1.65.1 (Apache-2.0, Microsoft) as a dev-only dependency; they use the locally installed Edge/Chrome, no browser download. It is declared in platform/test/web/package.json but NOT installed anywhere. Until approved the 7 browser tests stay skipped. Owner decision needed; this is a request, not an approval.",
+      "items": [
+        {
+          "findingId": "DEP-NEW:d35487bc97",
+          "code": "DEP-NEW",
+          "inventoryId": "dep-868a4299ffb0",
+          "repo": "configuration",
+          "subject": "configuration platform/test/web/package.json [devDependencies]: playwright-core",
+          "ownerAction": "approve-or-remove"
+        }
+      ],
+      "suggestedCovers": [
+        {
+          "inventoryId": "dep-868a4299ffb0"
+        }
+      ]
     }
   ]
 }
