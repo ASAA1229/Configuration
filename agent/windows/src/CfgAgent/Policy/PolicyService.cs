@@ -18,8 +18,19 @@ public sealed class PolicyService
     {
         st ??= _store.Load();
         if (st.LastPolicyJson == null || st.ServerSigningPublicKeyPem == null) return null;
-        try { return PolicyVerifier.Verify(st.LastPolicyJson, Ed25519.ParseSpkiPem(st.ServerSigningPublicKeyPem)); }
+        try { return VerifyWithAny(st.LastPolicyJson, st); }
         catch (Exception ex) { _log.LogError(ex, "cached policy failed verification; ignoring it"); return null; }
+    }
+
+    /// <summary>Verifies with the pinned key, and with the announced next key once it is active (server key roll-over).</summary>
+    static VerifiedPolicy VerifyWithAny(string envelopeJson, AgentState st)
+    {
+        Exception? last = null;
+        foreach (var key in KeyRollover.TrustedKeys(st, DateTimeOffset.UtcNow))
+        {
+            try { return PolicyVerifier.Verify(envelopeJson, key); } catch (InvalidDataException ex) { last = ex; }
+        }
+        throw last ?? new InvalidDataException("no trusted server key");
     }
 
     public async Task<SyncResult> SyncAsync(ApiClient api, CancellationToken ct)
@@ -39,7 +50,7 @@ public sealed class PolicyService
         if (!r.Ok) return SyncResult.Offline;
 
         VerifiedPolicy v;
-        try { v = PolicyVerifier.Verify(r.Text, Ed25519.ParseSpkiPem(st.ServerSigningPublicKeyPem)); }
+        try { v = VerifyWithAny(r.Text, st); }
         catch (Exception ex)
         {
             _log.LogError("policy rejected: {Msg}", ex.Message);

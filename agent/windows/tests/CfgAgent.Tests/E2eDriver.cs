@@ -86,6 +86,9 @@ public static class E2eDriver
         o["installedPackages"] = new JsonArray(st.Packages.Keys.Select(k => (JsonNode)k).ToArray());
         o["enforcing"] = engine.Decision.Enforcing;
         o["mode"] = engine.Decision.Mode;
+        var st2 = store.Load();
+        o["pinnedKeyPem"] = st2.ServerSigningPublicKeyPem;
+        o["pendingKeyPem"] = st2.PendingServerKeyPem;
         o["tamperFindings"] = tamperFindings;
         o["stagedUpdate"] = Directory.Exists(paths.Staging) ? new JsonArray(Directory.GetFiles(paths.Staging).Select(f => (JsonNode)Path.GetFileName(f)).ToArray()) : new JsonArray();
         o["queuedEvents"] = engine.Outbox.Queue.Items().Count;

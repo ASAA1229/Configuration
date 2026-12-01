@@ -223,6 +223,30 @@
       "recordedAt": "2026-11-30T18:45:49.961Z",
       "prevEntryHash": "8505d08b7510dd2c3f9981b81259054a795e18498344c13a79f825e50ed9b588",
       "entryHash": "2e98f9a0b033e66d7523de947bab525373499cf00a4d4b538b026cdd61b04252"
+    },
+    {
+      "seq": 19,
+      "file": "policy/approval-requests.json",
+      "sha256": "88d43916ad8da18d43dcf9617ee37f85aa64fa5c459a04d463a7a238c09da055",
+      "action": "request",
+      "reason": "approval request REQ-20261201-3CE4C70B created",
+      "approvalId": null,
+      "actor": "Configuration engineering agent",
+      "recordedAt": "2026-12-01T11:43:27.560Z",
+      "prevEntryHash": "2e98f9a0b033e66d7523de947bab525373499cf00a4d4b538b026cdd61b04252",
+      "entryHash": "9b45e17d6beaa43c8cc2faeff809d90169080925c998a6cb5026d838b211cf90"
+    },
+    {
+      "seq": 20,
+      "file": "policy/approval-requests.json",
+      "sha256": "a5afb91618a9a24608e264af3cf2a7fbf7b3cc6dae103c04582645e064fe035a",
+      "action": "record",
+      "reason": "pending owner request for dev-only playwright-core 1.65.1 (browser tests); not an approval",
+      "approvalId": null,
+      "actor": "Configuration engineering agent",
+      "recordedAt": "2026-12-01T11:43:35.751Z",
+      "prevEntryHash": "9b45e17d6beaa43c8cc2faeff809d90169080925c998a6cb5026d838b211cf90",
+      "entryHash": "4456fb40a5d59e2d21827e6ff58cb7602534f2c0a1ba6434e2b2a79a7bb8ffb1"
     }
   ]
 }

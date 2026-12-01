@@ -1,0 +1,86 @@
+name: Platform live identity tests
+
+# Runs the opt-in LIVE Keycloak suites (live-mfa, live-clients) against a disposable Keycloak container started from the pinned
+# image in identity/docker-compose.yml, with the asaa realm imported. Separate from platform-ci.yml so it has its OWN narrow path
+# filter (a job inside platform-ci.yml cannot be path-filtered without a third-party action, which the repository does not use).
+# GitHub-hosted runner, no paid service, nothing persisted. The bootstrap admin password is generated per run and masked.
+# live-asaa (needs a running ASAA API with its database and seed) stays a local-only suite: see
+# platform/test/identity/asaa-live/asaa-live-up.mjs; running ASAA in this workflow would mean building its image and Python
+# dependencies on every identity change.
+
+on:
+  push:
+    branches: [new]
+    paths:
+      - "identity/**"
+      - "platform/test/identity/**"
+      - "platform/server/jwt.mjs"
+      - "platform/server/keycloak.mjs"
+      - "platform/server/signing-keys.mjs"
+      - ".github/workflows/platform-live-identity.yml"
+  pull_request:
+    branches: [new, dev, main]
+    paths:
+      - "identity/**"
+      - "platform/test/identity/**"
+      - "platform/server/jwt.mjs"
+      - "platform/server/keycloak.mjs"
+      - "platform/server/signing-keys.mjs"
+      - ".github/workflows/platform-live-identity.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-live-identity-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live-keycloak:
+    name: Live Keycloak (MFA, clients, backend JWT validation)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      KC_PORT: "18280"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Start a disposable Keycloak from the pinned image and import the realm
+        run: |
+          IMAGE=$(grep -oE 'quay\.io/keycloak/keycloak:[0-9.]+@sha256:[0-9a-f]{64}' identity/docker-compose.yml | head -n1)
+          test -n "$IMAGE" || { echo "pinned Keycloak image not found in identity/docker-compose.yml"; exit 1; }
+          PASS="Kc$(openssl rand -hex 16)Aa1!"
+          echo "::add-mask::$PASS"
+          echo "KC_TEST_ADMIN_PASSWORD=$PASS" >> "$GITHUB_ENV"
+          echo "KC_TEST_ADMIN_USER=ci-admin" >> "$GITHUB_ENV"
+          echo "KC_TEST_BASE=http://127.0.0.1:${KC_PORT}" >> "$GITHUB_ENV"
+          docker run -d --name ci-keycloak -p "127.0.0.1:${KC_PORT}:8080" \
+            -e KC_BOOTSTRAP_ADMIN_USERNAME=ci-admin -e KC_BOOTSTRAP_ADMIN_PASSWORD="$PASS" \
+            -e KC_HOSTNAME="http://127.0.0.1:${KC_PORT}" -e KC_HOSTNAME_STRICT=false -e KC_HTTP_ENABLED=true -e KC_FEATURES=recovery-codes \
+            -v "$GITHUB_WORKSPACE/identity/realm:/opt/keycloak/data/import:ro" \
+            "$IMAGE" start-dev --import-realm
+      - name: Wait for the asaa realm
+        run: |
+          for i in $(seq 1 120); do
+            if curl -sf "http://127.0.0.1:${KC_PORT}/realms/asaa/.well-known/openid-configuration" -o /dev/null; then echo "realm ready after $((i*5))s"; exit 0; fi
+            sleep 5
+          done
+          docker logs --tail 80 ci-keycloak
+          exit 1
+      - name: live-mfa (TOTP valid/expired/wrong/replayed, recovery codes, reset, brute force)
+        env:
+          CONFIG_LIVE_MFA: "1"
+        run: node --test platform/test/identity/live-mfa.test.mjs
+      - name: live-clients (all application clients, real PKCE logins, backend JWT validation, user and device association)
+        env:
+          CONFIG_LIVE_KEYCLOAK: "1"
+        run: node --test platform/test/identity/live-clients.test.mjs
+      - name: Keycloak log on failure
+        if: failure()
+        run: docker logs --tail 120 ci-keycloak || true
+      - name: Remove the disposable Keycloak
+        if: always()
+        run: docker rm -f ci-keycloak || true

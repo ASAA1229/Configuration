@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Cfg.Agent;
 
-public sealed class AgentWorker(AgentEngine engine, AgentPaths paths, IProcessRunner run, ILogger<AgentWorker> log) : BackgroundService
+public sealed class AgentWorker(AgentEngine engine, AgentPaths paths, IProcessRunner run, ILogger<AgentWorker> log, bool consoleMode = false) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -19,12 +19,14 @@ public sealed class AgentWorker(AgentEngine engine, AgentPaths paths, IProcessRu
         using var watcher = new RegistryChangeWatcher();
         watcher.Changed += () => engine.WakeRequested = true;
         watcher.Start();
-        var tasks = new[]
+        // Console mode (dedicated-machine E2E) never touches the installed service: no named pipe (the service owns it), no tamper loop
+        // (it would compare against and re-configure the installed service).
+        var tasks = new List<Task>
         {
-            Loop("cycle", CycleLoop, ct), Loop("guard", GuardLoop, ct), Loop("tamper", TamperLoop, ct),
+            Loop("cycle", CycleLoop, ct), Loop("guard", GuardLoop, ct),
             Loop("session", SessionLoop, ct), Loop("health", HealthLoop, ct),
-            new PipeServer(engine, log).RunAsync(ct),
         };
+        if (!consoleMode) { tasks.Add(Loop("tamper", TamperLoop, ct)); tasks.Add(new PipeServer(engine, log).RunAsync(ct)); }
         await Task.WhenAll(tasks);
         log.LogInformation("agent stopping");
     }

@@ -24,6 +24,8 @@ public sealed class EngineOptions
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(1);
     public TimeSpan UpdateCheckInterval { get; init; } = TimeSpan.FromHours(6);
     public IProtector Protector { get; init; } = new DpapiProtector();
+    /// <summary>`run --console`: the agent never starts a self-update swap (that is a service/admin operation).</summary>
+    public bool ConsoleMode { get; init; }
 }
 
 /// <summary>Orchestrates one sync cycle: policy, compliance, inventory, app evaluation, report, packages, update. Privileged work happens only here, in the service.</summary>
@@ -74,6 +76,20 @@ public sealed class AgentEngine : IStatusProvider
         return _api;
     }
 
+    async Task SyncKeysAsync(ApiClient api, CancellationToken ct)
+    {
+        try
+        {
+            var r = await api.GetAsync("/api/v1/agent/keys", ct);
+            if (!r.Ok) return;
+            KeySetOutcome? outcome = null;
+            _store.Update(s => outcome = KeyRollover.Apply(r.Text, s, DateTimeOffset.UtcNow));
+            if (outcome == null || outcome.Kind == "no_change") return;
+            Outbox.AddEvent(outcome.Rejected ? "key.rotation_rejected" : "key.rotation_" + outcome.Kind, outcome.Rejected ? "critical" : "info", new { detail = outcome.Detail });
+        }
+        catch (Exception ex) { _log.LogWarning("key set sync: {M}", ex.Message); }
+    }
+
     byte[]? ServerKey(AgentState st) => st.ServerSigningPublicKeyPem == null ? null : Ed25519.ParseSpkiPem(st.ServerSigningPublicKeyPem);
 
     static string? Read(string path) { try { return File.Exists(path) ? File.ReadAllText(path) : null; } catch (Exception) { return null; } }
@@ -81,7 +97,13 @@ public sealed class AgentEngine : IStatusProvider
     public void RefreshEnforcement()
     {
         var st = _store.Load();
-        var d = EnforcementGate.Decide(_effective, ServerKey(st), st.DeviceId, DateTimeOffset.UtcNow, Read(_paths.OverrideFile), Read(_paths.RecoveryFlag));
+        // Any trusted server key may have signed an emergency override (pinned key, or the next key once active).
+        EnforcementDecision d = new(false, "audit", "no policy yet");
+        foreach (var k in KeyRollover.TrustedKeys(st, DateTimeOffset.UtcNow).Cast<byte[]?>().DefaultIfEmpty(null))
+        {
+            d = EnforcementGate.Decide(_effective, k, st.DeviceId, DateTimeOffset.UtcNow, Read(_paths.OverrideFile), Read(_paths.RecoveryFlag));
+            if (d.Mode == "override") break;
+        }
         if (d.Mode != _decision.Mode) Outbox.AddEvent("enforcement.mode", d.Mode == "enforce" ? "warning" : "info", new { mode = d.Mode, reason = d.Reason });
         _decision = d;
     }
@@ -94,6 +116,8 @@ public sealed class AgentEngine : IStatusProvider
         var api = Client(st);
         if (api == null) return retry;
         _updater.ReportJournalOutcome();
+        await SyncKeysAsync(api, ct); // server key roll-over announcement, before anything is verified this cycle
+        st = _store.Load();
 
         SyncResult sync;
         try { sync = await _policy.SyncAsync(api, ct); } catch (Exception ex) { _log.LogError(ex, "policy sync"); sync = SyncResult.Offline; }
@@ -151,11 +175,11 @@ public sealed class AgentEngine : IStatusProvider
         // self-update
         try
         {
-            var key = ServerKey(st);
-            if (key != null && sync != SyncResult.Offline && (st.LastUpdateCheck == null || DateTimeOffset.UtcNow - st.LastUpdateCheck > _opt.UpdateCheckInterval))
+            var keys = KeyRollover.TrustedKeys(st, DateTimeOffset.UtcNow);
+            if (keys.Count > 0 && !_opt.ConsoleMode && sync != SyncResult.Offline && (st.LastUpdateCheck == null || DateTimeOffset.UtcNow - st.LastUpdateCheck > _opt.UpdateCheckInterval))
             {
                 _store.Update(s => s.LastUpdateCheck = DateTimeOffset.UtcNow);
-                await _updater.CheckAsync(api, key, st.DeviceId!, ct);
+                await _updater.CheckAsync(api, keys, st.DeviceId!, ct);
             }
         }
         catch (Exception ex) { _log.LogError(ex, "update"); }
@@ -169,7 +193,8 @@ public sealed class AgentEngine : IStatusProvider
 
     async Task ProcessPackagesAsync(ApiClient api, AgentState st, CancellationToken ct)
     {
-        var key = ServerKey(st); if (key == null) return;
+        var keys = KeyRollover.TrustedKeys(st, DateTimeOffset.UtcNow); if (keys.Count == 0) return;
+        byte[] KeyFor(AssignedPackage p) { foreach (var k in keys) { try { PackageVerifier.VerifyManifestSignature(p, p.Signature, k); return k; } catch (Exception) { /* try the next trusted key */ } } return keys[0]; }
         var r = await api.GetAsync("/api/v1/agent/packages/assigned", ct);
         if (!r.Ok) return;
         _store.Update(s => s.LastAssignedJson = r.Text);
@@ -182,7 +207,7 @@ public sealed class AgentEngine : IStatusProvider
             if (installed.TryGetValue(pkg.PackageId, out var ip) && ip.Version == pkg.Version) continue;
             if (pkg.Optional && !requested.Contains(pkg.PackageId)) continue;
             await _pkgs.ReportStatusAsync(Outbox, pkg.PackageId, pkg.Version, new("installing", "starting"), ct);
-            var o = await _pkgs.InstallAsync(pkg, api, key, ct);
+            var o = await _pkgs.InstallAsync(pkg, api, KeyFor(pkg), ct);
             Outbox.AddEvent("package." + o.Status, o.Status == "installed" ? "info" : "warning", new { pkg.PackageId, pkg.Version, o.Detail });
             await _pkgs.ReportStatusAsync(Outbox, pkg.PackageId, pkg.Version, o, ct);
         }

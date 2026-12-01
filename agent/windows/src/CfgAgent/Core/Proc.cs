@@ -27,7 +27,11 @@ public sealed class ProcessRunner : IProcessRunner
             try { p.Kill(true); } catch { }
             return new ProcResult(-1, "", true);
         }
-        sb.Append(await o).Append(await e);
+        // stderr is only added on failure: powershell.exe -EncodedCommand writes CLIXML progress records to stderr on success, which
+        // corrupted the JSON the callers parse (found by the real-exe console run: enrollment sent an empty serial).
+        sb.Append(await o);
+        var err = await e;
+        if (p.ExitCode != 0) sb.Append(err);
         return new ProcResult(p.ExitCode, sb.ToString(), false);
     }
 
