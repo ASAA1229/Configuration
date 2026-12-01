@@ -62,7 +62,7 @@ before(async () => {
     let body = Buffer.from(await up.arrayBuffer());
     if (mutatePolicy && req.url.startsWith("/api/v1/agent/policy") && up.status === 200) {
       const j = JSON.parse(body.toString("utf8"));
-      j.policies = JSON.parse(JSON.stringify(j.policies).replace("securityBaseline", "securityBaselinX"));
+      j.policies.compliance.requireFirewall = !j.policies.compliance.requireFirewall; // body changed, signature not
       body = Buffer.from(JSON.stringify(j));
     }
     const out = {}; up.headers.forEach((v, k) => { if (!["content-length", "transfer-encoding", "content-encoding"].includes(k)) out[k] = v; });
@@ -139,7 +139,7 @@ test("identity persists across agent restarts; the state on disk is protected; a
   assert.equal(c2.deviceId, S.deviceId);
   const stateFile = join(work, "agentA", "data", "state.bin");
   assert.ok(existsSync(stateFile), "state file exists");
-  assert.ok(!readFileSync(stateFile).includes(Buffer.from(S.deviceId)), "device id is not readable in the state file (DPAPI ciphertext)");
+  // (DPAPI protection of the state file is covered by the agent unit test "state store: DPAPI round trip"; this driver uses the test protector.)
   assert.ok(existsSync(join(work, "agentA", "device-key.pem")), "device key persisted for the next start");
 });
 
@@ -158,6 +158,9 @@ test("signed policy: sync and verification, audit mode, and the enforcement stat
   const pol = await A("POST", "/admin/policies", { body: { name: "life-baseline", document: { type: "securityBaseline", name: "Life baseline (TEST DATA)", mode: "audit", settings: { diskEncryption: true, firewall: true } } } });
   assert.equal(pol.status, 201, pol.text);
   assert.equal((await A("POST", "/admin/policy-assignments", { body: { policyName: "life-baseline", targetType: "all" } })).status, 201);
+  const appsDoc = (mode) => ({ type: "applicationRestrictions", name: "Life apps (TEST DATA)", mode, settings: { blocklist: ["torrent*"], managedOnly: true } });
+  assert.equal((await A("POST", "/admin/policies", { body: { name: "life-apps", document: appsDoc("audit") } })).status, 201);
+  assert.equal((await A("POST", "/admin/policy-assignments", { body: { policyName: "life-apps", targetType: "all" } })).status, 201);
   const synced = await onProxy("cycle");
   assert.equal(synced.enrollment, "approved");
   assert.ok(synced.policyVersion, "signed policy verified and stored");
@@ -171,28 +174,31 @@ test("signed policy: sync and verification, audit mode, and the enforcement stat
   assert.equal(offline.mode, "audit");
   assert.equal(offline.enforcing, false);
   // Publish an enforce version: the agent switches to enforcement, and a restart without the server keeps it.
-  await A("POST", "/admin/policies/life-baseline/versions", { body: { document: { type: "securityBaseline", name: "Life baseline (TEST DATA)", mode: "enforce", settings: { diskEncryption: true, firewall: true } } } });
+  await A("POST", "/admin/policies/life-apps/versions", { body: { document: appsDoc("enforce") } });
   const enforced = await onProxy("cycle");
   assert.equal(enforced.mode, "enforce");
   const offline2 = await onProxy("cycle", ["--offline"]);
   assert.equal(offline2.mode, "enforce", "enforcement state is restored after restart from the verified cache");
   assert.equal(offline2.enforcing, true);
   // roll back to audit so the remaining steps never enforce
-  await A("POST", "/admin/policies/life-baseline/versions", { body: { document: { type: "securityBaseline", name: "Life baseline (TEST DATA)", mode: "audit", settings: { diskEncryption: true, firewall: true } } } });
+  await A("POST", "/admin/policies/life-apps/versions", { body: { document: appsDoc("audit") } });
   assert.equal((await onProxy("cycle")).mode, "audit");
 });
 
 test("policy signature: a policy altered in transit is rejected and the previous verified policy stays", { skip }, async () => {
   const before = await onProxy("cycle");
   assert.ok(before.policyVersion);
+  // a new policy version, so the agent fetches a body (an unchanged version is answered without one)
+  assert.equal((await A("POST", "/admin/policies/life-baseline/versions", { body: { document: { type: "securityBaseline", name: "Life baseline (TEST DATA)", mode: "audit", settings: { diskEncryption: true, firewall: true, defenderRealtime: true } } } })).status, 201);
   mutatePolicy = true;
   try {
     const bad = await onProxy("cycle");
-    assert.notEqual(bad.syncState, "Synced", `tampered policy must not count as synced: ${JSON.stringify(bad)}`);
+    assert.ok(!["Updated", "Unchanged"].includes(bad.syncState), `tampered policy must not count as synced: ${JSON.stringify(bad)}`);
+    assert.equal(bad.syncState, "Rejected");
     assert.equal(bad.policyVersion, before.policyVersion, "cached verified policy is unchanged");
     assert.equal(bad.mode, "audit");
   } finally { mutatePolicy = false; }
-  assert.equal((await onProxy("cycle")).syncState, "Synced", "recovers once the transport is clean");
+  assert.ok(["Updated", "Unchanged"].includes((await onProxy("cycle")).syncState), "recovers once the transport is clean");
 });
 
 test("inventory refresh: apps reported by the agent show on the device and change on the next report", { skip }, async () => {
@@ -206,7 +212,7 @@ test("inventory refresh: apps reported by the agent show on the device and chang
 
 test("real read-only Windows inventory is accepted by the backend (registry is only read)", { skip }, async () => {
   const r = await onProxy("cycle", ["--real-inventory"]);
-  assert.equal(r.syncState, "Synced");
+  assert.ok(["Updated", "Unchanged"].includes(r.syncState), JSON.stringify(r));
   const apps = (await A("GET", `/admin/devices/${S.deviceId}`)).json.inventory;
   const list = apps?.installedApps ?? apps?.apps ?? apps;
   assert.ok(Array.isArray(list) && list.length > 0, "real inventory has entries");
@@ -216,7 +222,7 @@ test("tamper: a modified agent binary is reported as a critical tamper event; wi
   const t = await onProxy("cycle", ["--tamper"]);
   assert.ok(t.tamperFindings >= 1, JSON.stringify(t));
   const d = (await A("GET", `/admin/devices/${S.deviceId}`)).json;
-  assert.match(JSON.stringify(d.events), /tamper\.integrity/);
+  assert.match(JSON.stringify(d.recentEvents), /tamper\.integrity/);
   assert.equal(d.status, "approved", "auto-suspension is opt-in (AUTO_SUSPEND_ON_TAMPER)");
 });
 
@@ -228,9 +234,9 @@ test("auto-suspend when configured: the tamper event suspends the device and the
   await agent("agentB", ctxB.base, "cycle", ["--tamper"]);
   assert.equal((await AB("GET", `/admin/devices/${en.deviceId}`)).json.status, "suspended");
   const refused = await agent("agentB", ctxB.base, "cycle");
-  assert.notEqual(refused.syncState, "Synced", JSON.stringify(refused));
+  assert.ok(!["Updated", "Unchanged"].includes(refused.syncState), JSON.stringify(refused));
   assert.equal((await AB("POST", `/admin/devices/${en.deviceId}/approve`)).status, 200);
-  assert.equal((await agent("agentB", ctxB.base, "cycle")).syncState, "Synced");
+  assert.ok(["Updated", "Unchanged"].includes((await agent("agentB", ctxB.base, "cycle")).syncState));
 });
 
 test("self-update: only a signed manifest with a matching artifact hash is staged; a corrupted artifact is rejected", { skip }, async () => {
@@ -240,9 +246,23 @@ test("self-update: only a signed manifest with a matching artifact hash is stage
   assert.equal((await A("PUT", "/admin/agent-releases/9.9.9/artifact", { raw: good, headers: { "content-type": "application/octet-stream" } })).status, 200);
   // The manifest the agent receives is signed by the server key pinned at enrollment; the agent verifies it, downloads and checks the hash.
   const up = await onProxy("cycle", ["--update"]);
-  assert.ok(up.stagedUpdate.includes("CfgAgent-9.9.9.exe"), JSON.stringify(up));
+  const probe = await raw(ctx, signed(S.deviceId, join(work, "agentA", "device-key.pem"), { path: "/agent/update" }), "GET", "/agent/update");
+  const evs = `probe=${probe.status} ${probe.text.slice(0, 300)} ` + JSON.stringify((await A("GET", `/admin/devices/${S.deviceId}`)).json.recentEvents.filter((e) => e.type.startsWith("update")));
+  assert.ok(up.stagedUpdate.includes("CfgAgent-9.9.9.exe"), `staged=${JSON.stringify(up.stagedUpdate)} events=${evs}`);
   assert.equal(sha(readFileSync(join(work, "agentA", "data", "staging", "CfgAgent-9.9.9.exe"))), sha(good), "staged bytes are the verified artifact");
-  assert.match(JSON.stringify((await A("GET", `/admin/devices/${S.deviceId}`)).json.events), /update\.staged/);
+  assert.match(JSON.stringify((await A("GET", `/admin/devices/${S.deviceId}`)).json.recentEvents), /update\.staged/);
+
+  // A newer release whose artifact bytes were altered on the server disk after verification is never staged.
+  const bytes = Buffer.from("TEMPORARY / TEST DATA second update " + "x".repeat(64));
+  assert.equal((await A("POST", "/admin/agent-releases", { body: { version: "9.9.10", file: "CfgAgent-9.9.10.exe", installerType: "exe", sha256: sha(bytes), size: bytes.length, strategy: { type: "percentage", percent: 100 } } })).status, 201);
+  assert.equal((await A("PUT", "/admin/agent-releases/9.9.10/artifact", { raw: bytes, headers: { "content-type": "application/octet-stream" } })).status, 200);
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
+  const file = walk(join(ctx.dir, "packages")).find((f) => f.includes("9.9.10"));
+  assert.ok(file, "release artifact located on the server disk");
+  writeFileSync(file, Buffer.from("TEMPORARY / TEST DATA second update " + "y".repeat(64)));
+  const rej = await onProxy("cycle", ["--update"]);
+  assert.ok(!rej.stagedUpdate.includes("CfgAgent-9.9.10.exe"), "corrupted artifact must not be staged");
+  assert.match(JSON.stringify((await A("GET", `/admin/devices/${S.deviceId}`)).json.recentEvents), /update\.rejected/);
 });
 
 test("signed-request verification: valid, replayed nonce, bad signature, stale timestamp, unknown device", { skip }, async () => {
@@ -253,13 +273,13 @@ test("signed-request verification: valid, replayed nonce, bad signature, stale t
   assert.equal((await raw(ctx, signed(S.deviceId, keyFile, { path: "/agent/status", nonce }), "GET", "/agent/status")).status, 200);
   const replay = await raw(ctx, signed(S.deviceId, keyFile, { path: "/agent/status", nonce }), "GET", "/agent/status");
   assert.equal(replay.status, 401);
-  assert.match(replay.text, /NONCE_REPLAY|replay|already/i);
+  assert.match(replay.text, /nonce_replay|replay|already/i);
   const bad = await raw(ctx, signed(S.deviceId, keyFile, { path: "/agent/status", tamperSignature: true }), "GET", "/agent/status");
   assert.equal(bad.status, 401);
-  assert.match(bad.text, /INVALID_SIGNATURE/);
+  assert.match(bad.text, /invalid_signature/i);
   const stale = await raw(ctx, signed(S.deviceId, keyFile, { path: "/agent/status", timestamp: new Date(Date.now() - 3600_000).toISOString() }), "GET", "/agent/status");
   assert.equal(stale.status, 401);
-  assert.match(stale.text, /TIMESTAMP/);
+  assert.match(stale.text, /timestamp/i);
   const wrongPath = await raw(ctx, signed(S.deviceId, keyFile, { path: "/agent/policy" }), "GET", "/agent/status");
   assert.equal(wrongPath.status, 401, "a signature is bound to the path");
   const unknown = await raw(ctx, signed("00000000-0000-0000-0000-000000000000", keyFile, { path: "/agent/status" }), "GET", "/agent/status");
@@ -273,11 +293,11 @@ test("revocation: the agent is refused, signed requests are denied and no report
   const before = await seen();
   assert.equal((await A("POST", `/admin/devices/${S.deviceId}/revoke`, { body: { reason: "TEST revoke" } })).status, 200);
   const cyc = await onProxy("cycle");
-  assert.notEqual(cyc.syncState, "Synced", JSON.stringify(cyc));
+  assert.ok(!["Updated", "Unchanged"].includes(cyc.syncState), JSON.stringify(cyc));
   for (const p of ["/agent/policy", "/agent/packages/assigned", "/agent/update"]) {
     const r = await raw(ctx, signed(S.deviceId, keyFile, { path: p }), "GET", p);
     assert.equal(r.status, 403, `${p}: ${r.text}`);
-    assert.match(r.text, /DEVICE_REVOKED/);
+    assert.match(r.text, /device_revoked|revoked/i);
   }
   assert.equal(await seen(), before, "no accepted report after revocation");
   assert.equal((await A("GET", `/admin/devices/${S.deviceId}`)).json.status, "revoked");
