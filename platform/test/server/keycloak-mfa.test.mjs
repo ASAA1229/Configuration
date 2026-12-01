@@ -44,8 +44,12 @@ test("the committed realm requires password + Google-Authenticator-compatible TO
   const ra = realm.requiredActions.find((a) => a.alias === "CONFIGURE_TOTP");
   assert.ok(ra.enabled && ra.defaultAction, "every user must enrol an authenticator");
   assert.equal(realm.browserFlow, "asaa-browser");
-  const forms = realm.authenticationFlows.find((f) => f.alias === "asaa forms");
-  assert.equal(forms.authenticationExecutions.find((e) => e.authenticator === "auth-otp-form").requirement, "REQUIRED");
+  // Realm v4: admins always get a second factor; other users once they have a configured authenticator (flows split by role).
+  for (const alias of ["asaa factors admins", "asaa factors users"]) {
+    const f = realm.authenticationFlows.find((x) => x.alias === alias);
+    assert.ok(f.authenticationExecutions.some((e) => e.authenticator === "auth-otp-form" && e.requirement === "ALTERNATIVE"), alias);
+  }
+  assert.equal(realm.authenticationFlows.find((x) => x.alias === "asaa mfa admins").authenticationExecutions.find((e) => e.flowAlias === "asaa factors admins").requirement, "REQUIRED");
   assert.equal(realm.authenticatorConfig.find((c) => c.alias === "asaa-otp-amr").config["default.reference.value"], "otp");
 });
 

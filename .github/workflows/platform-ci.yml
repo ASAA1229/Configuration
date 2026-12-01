@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - name: Syntax check the server sources (build step: the server has no bundler and no dependencies)
+      - name: "Syntax check the server sources (the server has no bundler and no dependencies)"
         run: |
           if [ -d platform/server ]; then
             find platform/server -name '*.mjs' -not -path '*/node_modules/*' -print0 | xargs -0 -r -n1 node --check

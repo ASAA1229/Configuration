@@ -15,7 +15,8 @@ test("vendor record: MIT license present and the vendored file matches its recor
   const rec = JSON.parse(readFileSync(new URL("VENDOR.json", dir), "utf8"));
   assert.equal(rec.license, "MIT");
   assert.match(readFileSync(new URL("LICENSE", dir), "utf8"), /MIT License/);
-  assert.equal(createHash("sha256").update(readFileSync(new URL(rec.vendoredFile, dir))).digest("hex"), rec.vendoredSha256);
+  const vendored = readFileSync(new URL(rec.vendoredFile, dir), "utf8").split(String.fromCharCode(13, 10)).join(String.fromCharCode(10)); // git autocrlf on Windows must not change the hash
+  assert.equal(createHash("sha256").update(vendored, "utf8").digest("hex"), rec.vendoredSha256);
   assert.match(rec.approval, /approval/i);
 });
 

@@ -25,7 +25,16 @@ const rand = () => randomBytes(4).toString("hex");
 const strongPassword = () => `Aa1!${randomBytes(12).toString("base64url")}`;
 const decodeEntities = (s) => s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x2F;/g, "/").replace(/&#39;|&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#61;|&#x3D;/g, "=");
 const created = [];
-let adminToken;
+let adminToken, adminTokenAt = 0;
+const ADMIN_USER = process.env.KC_TEST_ADMIN_USER, ADMIN_PASS = process.env.KC_TEST_ADMIN_PASSWORD;
+// Master-realm admin tokens last about 60 s; fetch a fresh one when the current one is older than 30 s.
+async function refreshAdminToken() {
+  if (adminToken && Date.now() - adminTokenAt < 30_000) return adminToken;
+  const res = await fetch(`${BASE}/realms/master/protocol/openid-connect/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "password", client_id: "admin-cli", username: ADMIN_USER, password: ADMIN_PASS }) });
+  assert.equal(res.status, 200, "admin login to the local Keycloak");
+  adminToken = (await res.json()).access_token; adminTokenAt = Date.now();
+  return adminToken;
+}
 
 async function admin(method, path, body) {
   const res = await fetch(`${BASE}/admin/realms/${REALM}${path}`, {
@@ -121,7 +130,7 @@ async function signIn(user, handlers = {}) {
       assert.equal(tok.status, 200, "PKCE code exchange succeeds");
       const body = await tok.json();
       const claims = JSON.parse(Buffer.from(body.access_token.split(".")[1], "base64url").toString());
-      return { ok: true, claims, trace, browser: b };
+      if (process.env.LIVE_DEBUG) console.error("CLAIMS", JSON.stringify(claims)); return { ok: true, claims, trace, browser: b };
     }
     const kind = classify(r.html);
     trace.push(kind);
@@ -143,7 +152,8 @@ async function signIn(user, handlers = {}) {
       if (!r.done && classify(r.html) === "otp") return { ok: false, kind: "otp-rejected", message: feedback(r.html), trace: [...trace, "otp-rejected"], browser: b };
     } else if (kind === "select") {
       const options = [...r.html.matchAll(/<(?:input|button)\b[^>]*name="authenticationExecution"[^>]*value="([^"]+)"[^>]*>([\s\S]*?)(?=<(?:input|button|\/form))/gi)];
-      const pick = options.find((o) => /recovery/i.test(o[2])) ?? options.find((o) => /recovery/i.test(r.html.slice(Math.max(0, o.index - 200), o.index + 600)));
+      // The hidden input sits in its own <form>; the headline follows it, up to the next option's input.
+      const pick = options.find((o, n) => /recovery/i.test(r.html.slice(o.index, options[n + 1]?.index ?? r.html.length)));
       if (!pick) return { ok: false, kind, message: "no recovery option offered", trace, browser: b };
       r = await post({ ...form.fields, authenticationExecution: pick[1] });
     } else if (kind === "recovery") {
@@ -158,7 +168,7 @@ async function signIn(user, handlers = {}) {
       handlers.enrolled = { secretBytes, base32: display };
       r = await post({ ...form.fields, totp: totp(secretBytes), userLabel: "live-test", ...(form.fields.mode ? {} : { mode: "manual" }) });
     } else if (kind === "recovery-setup") {
-      handlers.recoveryCodes = [...decodeEntities(r.html).matchAll(/\b([A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4})\b/g)].map((x) => x[1]);
+      handlers.recoveryCodes = [...decodeEntities(r.html).matchAll(/\b([A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4})\b/g)].map((x) => x[1]);
       r = await post({ ...form.fields, kcRecoveryCodesConfirmationCheck: "on" });
     } else if (kind === "update-password") {
       const np = strongPassword();
@@ -175,15 +185,13 @@ before(async () => {
   if (!LIVE) return;
   const host = new URL(BASE).hostname;
   assert.ok(["127.0.0.1", "localhost", "::1"].includes(host), "live MFA test only runs against loopback");
-  const user = process.env.KC_TEST_ADMIN_USER, pass = process.env.KC_TEST_ADMIN_PASSWORD;
-  assert.ok(user && pass, "KC_TEST_ADMIN_USER and KC_TEST_ADMIN_PASSWORD must be set in the environment");
-  const res = await fetch(`${BASE}/realms/master/protocol/openid-connect/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "password", client_id: "admin-cli", username: user, password: pass }) });
-  assert.equal(res.status, 200, "admin login to the local Keycloak");
-  adminToken = (await res.json()).access_token;
+  assert.ok(ADMIN_USER && ADMIN_PASS, "KC_TEST_ADMIN_USER and KC_TEST_ADMIN_PASSWORD must be set in the environment");
+  await refreshAdminToken();
 });
 
 after(async () => {
   if (!LIVE || !adminToken) return;
+  await refreshAdminToken();
   for (const id of created) await fetch(`${BASE}/admin/realms/${REALM}/users/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${adminToken}` } }).catch(() => {});
 });
 
@@ -264,7 +272,7 @@ test("first login: enrol with the QR secret, receive recovery codes; lost authen
   // Authenticator lost: use a recovery code through "try another way".
   const code = enrol.recoveryCodes[0];
   const viaRecovery = await signIn(u, { otp: () => "TRY_ANOTHER", recoveryCode: code });
-  assert.ok(viaRecovery.ok, JSON.stringify(viaRecovery.trace));
+  assert.ok(viaRecovery.ok, JSON.stringify(viaRecovery.trace) + viaRecovery.message + " codes=" + JSON.stringify(enrol.recoveryCodes));
   assert.ok(viaRecovery.trace.includes("recovery"), "the recovery code form was used");
   // The same recovery code cannot be used twice.
   const again = await signIn(u, { otp: () => "TRY_ANOTHER", recoveryCode: code });
