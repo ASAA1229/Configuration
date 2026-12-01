@@ -17,13 +17,13 @@ export async function render(ctx) {
   }, { kind: danger ? "danger" : "" });
   const table = dataTable({
     caption: "Rollouts (refreshes every 5 seconds while something is running)", searchLabel: "Search rollouts", pageSize: 8,
-    filters: [{ name: "status", label: "Status", options: ["running", "paused", "completed", "rolled_back"] }],
+    filters: [{ name: "status", label: "Status", options: ["running", "paused", "halted", "completed", "rolled_back"] }],
     columns: [{ label: "Rollout", render: (r) => h("div", {}, h("strong", {}, r.name), h("div", { class: "small muted" }, `${r.applicationName} ${r.version} · started ${fmtDate(r.startedAt)}`)) }, { label: "Progress", render: progressCell }, { label: "Status", render: (r) => badge(r.status) }],
     load: async (p) => { const res = await api.list("/admin/rollouts", { q: p.q, status: p.filters.status, page: p.page, pageSize: p.pageSize }); hasActive = res.items.some((r) => r.status === "running"); return res; },
     rowActions: (row) => can("rollout.control") ? [
       row.status === "running" ? control(row, "pause", "Pause", false) : null,
       row.status === "paused" ? control(row, "resume", "Resume", false) : null,
-      ["running", "paused", "completed"].includes(row.status) ? control(row, "rollback", "Roll back", true, "Devices that already installed this package are asked to return to the previous version. This cannot be undone.") : null,
+      ["running", "paused", "halted", "completed"].includes(row.status) ? control(row, "rollback", "Roll back", true, "Devices that already installed this package are asked to return to the previous version. This cannot be undone.") : null,
     ] : [],
     emptyText: "No rollouts yet. Assigning a verified package from Packages starts one.",
   });
