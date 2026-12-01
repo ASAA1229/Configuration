@@ -127,7 +127,7 @@ export function formDialog({ title, fields, submitLabel = "Save", onSubmit, intr
 const STATUS_KIND = {
   active: "ok", approved: "ok", compliant: "ok", verified: "ok", succeeded: "ok", completed: "ok", published: "ok", healthy: "ok", online: "ok", up: "ok", running: "info",
   pending: "warn", created: "warn", draft: "warn", unknown: "warn", paused: "warn", stale: "warn", unsigned: "warn", degraded: "warn", requested: "info", in_progress: "info", deprecated: "warn", suspended: "warn",
-  rejected: "bad", revoked: "bad", failed: "bad", non_compliant: "bad", invalid: "bad", deactivated: "bad", rolled_back: "bad", offline: "bad", down: "bad", retired: "bad", critical: "bad", high: "bad", medium: "warn", low: "info",
+  rejected: "bad", halted: "bad", revoked: "bad", failed: "bad", non_compliant: "bad", invalid: "bad", deactivated: "bad", rolled_back: "bad", offline: "bad", down: "bad", retired: "bad", critical: "bad", high: "bad", medium: "warn", low: "info",
 };
 export function badge(value, kind) {
   const v = String(value ?? "unknown");

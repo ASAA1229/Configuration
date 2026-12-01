@@ -20,7 +20,21 @@ static string? Opt(string[] a, string name)
 }
 static bool Flag(string[] a, string name) => a.Contains(name);
 
-if (args.Length == 0 || args[0] == "run") return await RunService(args);
+if (args.Length == 0 || args[0] == "run")
+{
+    // `run --console --data-dir <dir>` is the dedicated-machine E2E mode; every console-only option is refused for the service.
+    var gate = ConsoleGate.Evaluate(args, Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService());
+    if (gate.Error != null) { Console.Error.WriteLine(gate.Error); return 64; }
+    if (gate.IsConsole)
+    {
+        using var lf = LoggerFactory.Create(b => b.AddSimpleConsole());
+        using var cts = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+        try { return await ConsoleRunner.RunAsync(gate.Options!, lf, cts.Token); }
+        catch (Exception ex) { Console.Error.WriteLine("console run failed: " + ex.Message); return 1; }
+    }
+    return await RunService(args);
+}
 
 var paths = AgentPaths.Default();
 switch (args[0])

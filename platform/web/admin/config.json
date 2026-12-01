@@ -1,5 +1,5 @@
 {
-  "issuer": "http://localhost:8080/realms/asaa",
+  "issuer": "http://127.0.0.1:8280/realms/asaa",
   "clientId": "config-admin",
   "apiBase": "/api/v1"
 }

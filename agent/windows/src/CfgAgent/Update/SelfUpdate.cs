@@ -160,22 +160,26 @@ public sealed class SelfUpdater
         return File.Exists(f) ? File.ReadAllLines(f).Select(l => l.Trim()).Where(l => l.Length > 0).ToHashSet() : new HashSet<string>();
     }
 
-    public async Task<bool> CheckAsync(ApiClient api, byte[] serverKey, string deviceId, CancellationToken ct)
+    public Task<bool> CheckAsync(ApiClient api, byte[] serverKey, string deviceId, CancellationToken ct) => CheckAsync(api, new[] { serverKey }, deviceId, ct);
+
+    public async Task<bool> CheckAsync(ApiClient api, IReadOnlyList<byte[]> serverKeys, string deviceId, CancellationToken ct)
     {
         ApiResult r;
         try { r = await api.GetAsync("/api/v1/agent/update", ct); } catch (ApiUnavailableException) { return false; }
         if (!r.Ok) return false;
         var m = UpdateManifest.Parse(r.Text);
         if (m == null) return false;
-        if (!m.VerifySignature(serverKey)) { _outbox.AddEvent("update.rejected", "critical", new { reason = "bad manifest signature", version = m.Version }); return false; }
+        if (!serverKeys.Any(m.VerifySignature)) { _outbox.AddEvent("update.rejected", "critical", new { reason = "bad manifest signature", version = m.Version }); return false; }
         if (!UpdateDecider.ShouldUpdate(CurrentVersion, m, deviceId, BadVersions())) return false;
-        if (!Uri.TryCreate(m.Url, UriKind.Absolute, out _)) return false;
+        // The backend (CFG-I04 live finding) offers a server-relative URL, which needs the device-signed request; absolute https URLs stay supported unsigned.
+        var relative = m.Url.StartsWith("/api/v1/agent/update/", StringComparison.Ordinal) && !m.Url.Contains("..");
+        if (!relative && !Uri.TryCreate(m.Url, UriKind.Absolute, out _)) return false;
 
         Directory.CreateDirectory(_paths.Staging);
         var staged = Path.Combine(_paths.Staging, $"CfgAgent-{m.Version}.exe");
         try
         {
-            var (status, sha, _, _) = await api.DownloadAsync(m.Url, staged, 512L * 1024 * 1024, ct, signed: false);
+            var (status, sha, _, _) = await api.DownloadAsync(m.Url, staged, 512L * 1024 * 1024, ct, signed: relative);
             if (status != System.Net.HttpStatusCode.OK || sha != m.Sha256)
             {
                 File.Delete(staged);

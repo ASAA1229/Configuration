@@ -14,7 +14,7 @@ const RECOVERY_COUNT = 10;
 
 export function createMfaService({ db, audit, signingKey, issuerLabel = "ASAA Configuration", now = () => new Date() }) {
   const ts = () => now().toISOString();
-  const key = createHash("sha256").update("mfa-secret-v1").update(signingKey.privateKey.export({ type: "pkcs8", format: "der" })).digest();
+  const key = createHash("sha256").update("mfa-secret-v1").update((signingKey.root ?? signingKey).privateKey.export({ type: "pkcs8", format: "der" })).digest();
   const seal = (buf) => {
     const iv = randomBytes(12);
     const c = createCipheriv("aes-256-gcm", key, iv);

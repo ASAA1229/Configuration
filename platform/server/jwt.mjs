@@ -70,6 +70,9 @@ export function createJwtVerifier({ issuer, jwksUrl, allowedClients = [], fetchI
       name: claims.name ?? claims.preferred_username ?? null,
       roles: Array.isArray(claims.realm_access?.roles) ? claims.realm_access.roles : [],
       sid: claims.sid ?? claims.session_state ?? null,
+      amr: Array.isArray(claims.amr) ? claims.amr.map(String) : [],
+      acr: claims.acr == null ? null : String(claims.acr),
+      authTime: typeof claims.auth_time === "number" ? claims.auth_time : null,
       clientId: client ?? null,
     };
   }
