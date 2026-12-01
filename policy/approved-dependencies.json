@@ -2,10 +2,10 @@
   "schema": "asaa.configuration.approved-dependencies.v2",
   "description": "Owner-approved baseline of every npm, Python and Docker dependency in the ASAA project repositories at the time of this snapshot. Any later addition or change fails checks/check-dependency-approval.mjs until the owner approves it (policy/install-import-policy.json) and the snapshot is refreshed.",
   "generatedBy": "checks/check-dependency-approval.mjs --snapshot --approval-id",
-  "approvalId": "APPROVAL-2026-11-24-001",
+  "approvalId": "APPROVAL-2026-12-01-001",
   "counts": {
     "docker": 15,
-    "npm": 177,
+    "npm": 181,
     "python": 5
   },
   "dependencies": [
@@ -313,8 +313,32 @@
       "ecosystem": "npm",
       "manifest": "package.json",
       "section": "dependencies",
+      "name": "mongodb",
+      "spec": "6.12.0"
+    },
+    {
+      "repo": "JARVIS",
+      "ecosystem": "npm",
+      "manifest": "package.json",
+      "section": "dependencies",
+      "name": "mysql2",
+      "spec": "3.26.0"
+    },
+    {
+      "repo": "JARVIS",
+      "ecosystem": "npm",
+      "manifest": "package.json",
+      "section": "dependencies",
       "name": "otpauth",
       "spec": "9.5.2"
+    },
+    {
+      "repo": "JARVIS",
+      "ecosystem": "npm",
+      "manifest": "package.json",
+      "section": "dependencies",
+      "name": "pg",
+      "spec": "8.23.1"
     },
     {
       "repo": "JARVIS",
@@ -891,6 +915,14 @@
       "section": "devDependencies",
       "name": "nitro",
       "spec": "3.0.260603-beta"
+    },
+    {
+      "repo": "Portfolio",
+      "ecosystem": "npm",
+      "manifest": "package.json",
+      "section": "devDependencies",
+      "name": "pg",
+      "spec": "8.23.1"
     },
     {
       "repo": "Portfolio",

@@ -199,6 +199,25 @@
       },
       "prevEntryHash": "ff1171fd61aeb69b5cb295cc97ed57fa1d4b5b9d731619e6119bb4567eb10fef",
       "entryHash": "8d7225897196be9e8679a57d57f46ed384eda39620fbce2a1fa48fb63ca28b14"
+    },
+    {
+      "seq": 17,
+      "file": "policy/approved-dependencies.json",
+      "sha256": "886a10b65776fba524e4e908600ef6539990661d6b056ffc2c1428930300dde9",
+      "action": "snapshot",
+      "reason": "dependency snapshot refreshed",
+      "approvalId": "APPROVAL-2026-12-01-001",
+      "actor": "owner",
+      "recordedAt": "2026-12-01T17:13:27.596Z",
+      "details": {
+        "added": 4,
+        "removed": 0,
+        "specChanged": 0,
+        "occurrenceChanged": 0,
+        "entries": 201
+      },
+      "prevEntryHash": "8d7225897196be9e8679a57d57f46ed384eda39620fbce2a1fa48fb63ca28b14",
+      "entryHash": "4c7928bf67ecca7343605e76a5081160f42b21e149f9d4dbe06fe53d15023158"
     }
   ]
 }
