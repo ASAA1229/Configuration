@@ -89,3 +89,7 @@ npm run db:restore -- <backup-file>   # stop the server first; the previous data
 ```
 
 Configuration is read from the process environment only; `platform/server/.env.example` lists the variable names (no values). The database, server signing key and package artifacts live in `platform/server/.data/`, which is git-ignored. A development Ed25519 signing key is generated there on first run; use a managed key (`SIGNING_KEY_PATH`) outside development. Set `KEYCLOAK_ISSUER` to enable user JWT verification; without it, user-authenticated endpoints return 401. Keycloak admin credentials are optional: when absent, employee suspend/deactivate is recorded as queued identity actions and reported as such. The read-only ASAA employee/department integration returns `NOT_YET_AVAILABLE` until `ASAA_API_BASE_URL` and `ASAA_SERVICE_TOKEN` are set.
+
+## Current monitoring
+
+**Progress estimate:** 50.0% (weighted epic progress; release remains NO-GO). On new, Platform CI and Organization Policy CI failed at dependency approval; the remaining Platform CI jobs passed. Review the exact dependency/image delta and rerun both workflows without weakening policy. See [project status](docs/PROJECT_STATUS.md), [epic status](docs/EPIC_STATUS.md) and the [organization monitoring report](https://github.com/ASAA1229/organization/blob/new/reports/ORGANIZATION_MONITORING_2026-12-02.md).
