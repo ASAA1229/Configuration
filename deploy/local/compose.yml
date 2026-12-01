@@ -1,0 +1,44 @@
+# Local stack: Keycloak (the pinned, approved image from identity/docker-compose.yml, included unchanged) plus the backend.
+# Start with deploy/provision.ps1 (creates data folders, keys and deploy/local/.env first). All ports are loopback only.
+# The backend image is built from platform/server/Dockerfile (its FROM is the pinned, approved node:22.23.5-alpine digest).
+# No `image:` key is set for the backend on purpose: it is a local build, not a pulled image.
+name: config-local
+
+include:
+  - path: ../../identity/docker-compose.yml
+    env_file: ../../identity/.env
+
+services:
+  config-server:
+    build:
+      context: ../..
+      dockerfile: platform/server/Dockerfile
+    container_name: config-server
+    restart: unless-stopped
+    env_file: ./.env
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      # SQLite database, artifact storage and signing keys (bind mount, so backups are plain file copies)
+      - ./data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8090/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s

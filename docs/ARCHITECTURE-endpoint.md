@@ -38,7 +38,7 @@ employee (portal: view catalog, request installs, own sessions), config-helpdesk
 
 ## MFA
 
-TOTP per RFC 6238 (SHA-1, 6 digits, 30 s), which Google Authenticator supports. Keycloak enforces enrollment (CONFIGURE_TOTP) and verification, including lockout. Recovery is an audited admin-initiated credential reset. The authenticator only generates codes; the backend, device authorization, agent and Windows controls do the protecting.
+TOTP per RFC 6238 (SHA-1, 6 digits, 30 s), which Google Authenticator supports. Keycloak enforces enrollment (CONFIGURE_TOTP) and verification, including lockout. Recovery is an audited admin-initiated credential reset. One source of truth: with `MFA_SOURCE=keycloak` (and `REQUIRE_PLATFORM_MFA=true`) the company login is the only factor and the platform honours Keycloak's assertion (token `amr` contains `otp`, set by the realm flow `asaa-browser`: password + TOTP, `CONFIGURE_TOTP` default action, otp policy totp/SHA-1/6/30); the platform's own TOTP endpoints answer 409 `MFA_MANAGED_BY_IDP`, and lost-authenticator recovery is a Keycloak credential reset. The default `MFA_SOURCE=platform` keeps the platform's own TOTP (RFC 6238) for deployments whose Keycloak config clients (`config-admin`, `config-portal`) do not yet carry the `oidc-amr-mapper`; the committed realm does not define those two clients yet (identity work in progress), and a live Keycloak test is NOT_YET_AVAILABLE here (Docker daemon not reachable; no committed non-secret dev credentials). Unlinked break-glass admins are never locked out by the platform gate. The authenticator only generates codes; the backend, device authorization, agent and Windows controls do the protecting.
 
 ## Device communication protocol
 

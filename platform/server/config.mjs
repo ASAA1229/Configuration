@@ -40,7 +40,12 @@ export function loadConfig(env = process.env, overrides = {}) {
     },
     sessionIdleMinutes: int(env.SESSION_IDLE_MINUTES, 480),
     requireMfa: env.REQUIRE_PLATFORM_MFA === "true",
+    // Single source of truth for the second factor. "keycloak": the company login (realm flow asaa-browser, password + TOTP, which
+    // the realm tags amr=otp) is the only factor and the platform honours that assertion. "platform": the platform's own TOTP
+    // (needed only where the realm's config clients do not emit amr yet, and for the offline tests).
+    mfaSource: env.MFA_SOURCE === "keycloak" ? "keycloak" : "platform",
     portalUrl: env.PORTAL_URL || "",
+    autoSuspendOnTamper: env.AUTO_SUSPEND_ON_TAMPER === "true",
     uninstallUnassigned: env.UNINSTALL_UNASSIGNED === "true",
     webRoot: p(env.WEB_ROOT, resolve(SERVER_DIR, "..", "web")),
     asaa: { baseUrl: env.ASAA_API_BASE_URL || "", serviceToken: env.ASAA_SERVICE_TOKEN || "" },

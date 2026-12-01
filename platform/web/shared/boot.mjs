@@ -38,6 +38,7 @@ export async function boot({ root, subtitle, title, requiredAction, deniedMessag
   }
   const api = createApi({
     baseUrl: config.apiBase,
+    contract: config.mock ? "mock" : "platform",
     getToken: () => oidc.getAccessToken(),
     onUnauthorized: () => {
       // Re-authenticate once; if the server keeps rejecting a fresh sign-in, stop instead of looping.

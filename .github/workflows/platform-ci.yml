@@ -1,0 +1,183 @@
+name: Platform CI
+
+# Build, test and static checks for the Configuration platform (platform/**), identity (Keycloak realm and scripts) and
+# deployment files (deploy/**). GitHub-hosted runners only; no paid services; no third-party actions beyond the official
+# actions/* ones the repository already uses. Path filters keep the minutes low on a private repository.
+# The cross-repository policy gate stays in organization-policy-ci.yml.
+
+on:
+  push:
+    branches: [new]
+    paths:
+      - "platform/**"
+      - "identity/**"
+      - "deploy/**"
+      - "checks/**"
+      - "policy/**"
+      - "package.json"
+      - ".github/workflows/platform-ci.yml"
+  pull_request:
+    branches: [new, dev, main]
+    paths:
+      - "platform/**"
+      - "identity/**"
+      - "deploy/**"
+      - "checks/**"
+      - "policy/**"
+      - "package.json"
+      - ".github/workflows/platform-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 24
+
+jobs:
+  backend:
+    name: Backend build and tests (platform/server)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Syntax check the server sources (build step: the server has no bundler and no dependencies)
+        run: |
+          if [ -d platform/server ]; then
+            find platform/server -name '*.mjs' -not -path '*/node_modules/*' -print0 | xargs -0 -r -n1 node --check
+          else
+            echo "platform/server not present yet"
+          fi
+      - name: node:test (platform/server and platform/test/server)
+        run: node deploy/ci/run-tests.mjs server
+
+  core:
+    name: Core tests (platform/core)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: node:test (platform/core and platform/test/core)
+        run: node deploy/ci/run-tests.mjs core
+
+  web:
+    name: Web tests (platform/web)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: node:test (platform/web and platform/test/web)
+        run: node deploy/ci/run-tests.mjs web
+
+  migrations:
+    name: Database migration up/down validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Up from empty, idempotence, stepwise upgrade equals fresh, checksum drift refused, rollback by restore
+        run: node --test platform/test/server/migrations.test.mjs
+      - name: Backup and restore drill (manifest verification, tamper detection)
+        run: node deploy/ops/restore-test.mjs
+
+  e2e:
+    name: End-to-end employee workflow (platform/test/e2e)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: node deploy/ci/run-tests.mjs e2e
+
+  identity:
+    name: Identity realm tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Realm tests, TOTP vectors (the live MFA test skips unless CONFIG_LIVE_MFA=1)
+        run: node deploy/ci/run-tests.mjs identity
+      - name: PowerShell script syntax (identity and deploy)
+        shell: pwsh
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem -Recurse -Include *.ps1 identity, deploy) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors) | Out-Null
+            if ($errors.Count) { $bad++; $errors | ForEach-Object { Write-Error "$($f.Name): $($_.Message)" } }
+          }
+          if ($bad) { exit 1 }
+
+  static-analysis:
+    name: Static analysis (syntax sweep and unsafe-pattern lint)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: node --check on every JavaScript module
+        run: node deploy/ci/syntax-sweep.mjs
+      - name: Lint rules self-test
+        run: node deploy/ci/lint-unsafe.mjs --self-test
+      - name: Unsafe patterns (eval, innerHTML, child_process in web code, hard-coded secrets)
+        run: node deploy/ci/lint-unsafe.mjs
+
+  supply-chain:
+    name: Dependency approval and container image verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: No new npm or Python dependency without an owner approval record (existing IIP check)
+        run: node checks/check-dependency-approval.mjs
+      - name: Images are pinned by digest and approved (IIP-3, IIP-4)
+        run: node deploy/ci/verify-images.mjs
+      - name: Configuration unit tests
+        run: node --test checks/test/*.test.mjs
+      - name: Ledger chain is intact
+        run: node checks/config-cli.mjs history verify
+
+  deploy-files:
+    name: Deployment files (compose, scripts, release tooling)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Compose files validate (docker compose config, no containers started)
+        run: |
+          touch identity/.env deploy/local/.env
+          for f in identity/docker-compose.yml deploy/local/compose.yml; do
+            [ -f "$f" ] || continue
+            KC_BOOTSTRAP_ADMIN_PASSWORD=ci-placeholder docker compose -f "$f" config --quiet
+          done
+      - name: Release tooling tests
+        run: node --test "deploy/release/*.test.mjs"

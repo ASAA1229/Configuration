@@ -14,7 +14,7 @@ import { createLogger } from "./logger.mjs";
 import { createJwtVerifier } from "./jwt.mjs";
 import { createKeycloakAdmin } from "./keycloak.mjs";
 import { createAsaaClient } from "./asaa-client.mjs";
-import { ApiError, forbidden, unauthenticated } from "./errors.mjs";
+import { ApiError, conflict, forbidden, unauthenticated } from "./errors.mjs";
 import { routes } from "./routes.mjs";
 import { createEmployeeService } from "./services/employees.mjs";
 import { createDeviceService } from "./services/devices.mjs";
@@ -24,6 +24,8 @@ import { createMonitoringService } from "./services/monitoring.mjs";
 import { createAsaaSync } from "./services/asaa-sync.mjs";
 import { createMfaService } from "./services/mfa.mjs";
 import { createLifecycleService } from "./services/lifecycle.mjs";
+import { createAccessService } from "./services/access.mjs";
+import { createBackupService } from "./services/backups.mjs";
 
 // ---- router
 const compile = (path) => {
@@ -112,7 +114,9 @@ export function createApp(configOverrides = {}, deps = {}) {
   const monitoring = createMonitoringService({ db, audit, config, devices, keycloak, asaa, startedAt });
   const mfa = createMfaService({ db, audit, signingKey, now });
   const lifecycle = createLifecycleService({ db, audit, employees, devices, mfa });
-  const svc = { mfa, lifecycle, employees, devices, policies, packages, monitoring, audit, asaa, asaaSync: createAsaaSync({ db, audit, asaa, now }) };
+  const access = createAccessService({ db, audit, policies });
+  const backups = createBackupService({ db, audit, config, now });
+  const svc = { mfa, lifecycle, employees, devices, policies, packages, monitoring, access, backups, audit, asaa, asaaSync: createAsaaSync({ db, audit, asaa, now }) };
 
   const rate = new Map();
   const limited = (ip, max = 30, windowMs = 60_000) => {
@@ -147,7 +151,13 @@ export function createApp(configOverrides = {}, deps = {}) {
     const seen = principal.sid ? employees.sessions.touch(principal, { ip: base.ip, userAgent: req.headers["user-agent"] }) : null;
     if (seen?.created) audit.append({ ...actor, action: "auth.session.started", targetType: "session", targetId: principal.sid, detail: { client: principal.clientId } });
     // Linked employees only: an unlinked break-glass admin is never locked out by platform MFA (Keycloak MFA still applies).
-    if (config.requireMfa && !route.mfaExempt && employee) {
+    if (config.mfaSource === "keycloak" && route.path.startsWith("/me/mfa") && req.method !== "GET") {
+      throw conflict("MFA is managed by the company login (Keycloak); use its account console or ask an administrator to reset your authenticator", "MFA_MANAGED_BY_IDP");
+    }
+    if (config.requireMfa && config.mfaSource === "keycloak" && !route.mfaExempt && employee) {
+      // honour the identity provider's assertion: the realm browser flow requires password + TOTP and marks the token amr=otp
+      if (!principal.amr.some((m) => m === "otp" || m === "mfa")) throw forbidden("Sign in with your authenticator app (company login) to continue", "MFA_REQUIRED");
+    } else if (config.requireMfa && !route.mfaExempt && employee) {
       if (!mfa.isEnrolled(employee.id)) throw forbidden("Enroll an authenticator app before continuing", "MFA_ENROLLMENT_REQUIRED");
       if (!mfa.isSessionVerified(principal.sid)) throw forbidden("Verify your authenticator code to continue", "MFA_REQUIRED");
     }
