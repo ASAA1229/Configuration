@@ -45,6 +45,7 @@ export function loadConfig(env = process.env, overrides = {}) {
     // (needed only where the realm's config clients do not emit amr yet, and for the offline tests).
     mfaSource: env.MFA_SOURCE === "keycloak" ? "keycloak" : "platform",
     portalUrl: env.PORTAL_URL || "",
+    autoSuspendOnTamper: env.AUTO_SUSPEND_ON_TAMPER === "true",
     uninstallUnassigned: env.UNINSTALL_UNASSIGNED === "true",
     webRoot: p(env.WEB_ROOT, resolve(SERVER_DIR, "..", "web")),
     asaa: { baseUrl: env.ASAA_API_BASE_URL || "", serviceToken: env.ASAA_SERVICE_TOKEN || "" },

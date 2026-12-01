@@ -229,7 +229,16 @@ export function createDeviceService({ db, audit, config, signingKey, policyRevis
     tx(db, () => {
       for (const r of rows) run(db, "INSERT INTO events(device_id, type, severity, occurred_at, received_at, data) VALUES (?,?,?,?,?,?)", device.id, r.type, r.severity, r.occurredAt, ts(), r.data);
     });
-    return { accepted: rows.length };
+    // Opt-in containment (AUTO_SUSPEND_ON_TAMPER=true): a critical tamper event from the agent suspends the device.
+    // An administrator reviews and reactivates or revokes it; suspension blocks policy, packages and portal installs.
+    const tamper = rows.find((r) => r.type.startsWith("tamper.") && r.severity === "critical");
+    let suspended = false;
+    if (tamper && config.autoSuspendOnTamper && device.status === "approved") {
+      run(db, "UPDATE devices SET status = 'suspended', decided_by = 'system', decided_at = ?, updated_at = ? WHERE id = ? AND status = 'approved'", ts(), ts(), device.id);
+      audit.append({ actorType: "system", actorId: "tamper-containment", action: "device.suspend", targetType: "device", targetId: device.id, detail: { from: "approved", to: "suspended", reason: `auto: ${tamper.type}` } });
+      suspended = true;
+    }
+    return { accepted: rows.length, ...(suspended ? { deviceSuspended: true } : {}) };
   }
 
   function listEvents({ deviceId, severity, minSeverity, type, q, limit = 100, offset = 0 } = {}) {
