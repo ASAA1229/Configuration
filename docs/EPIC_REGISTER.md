@@ -18,3 +18,5 @@
 - Repository remains public; no secrets or sensitive values in source control.
 - Optional SSO providers must remain disabled until individually configured and approved.
 - Existing implementation is preserved; this register does not authorize code changes or provider activation.
+
+Current monitoring reference — 2026-12-02: project progress estimate 50.0%; Platform CI and Organization Policy CI failed at dependency approval on new; the other listed platform jobs passed. Do not weaken dependency policy. See [EPIC_STATUS](EPIC_STATUS.md), [PROJECT_STATUS](PROJECT_STATUS.md), [PENDING_WORK_REGISTER](PENDING_WORK_REGISTER.md), and the [organization monitoring report](https://github.com/ASAA1229/organization/blob/new/reports/ORGANIZATION_MONITORING_2026-12-02.md).
