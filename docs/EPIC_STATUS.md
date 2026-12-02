@@ -24,3 +24,13 @@ Do not convert “not assessed” into a failure or a blocker. Update statuses o
 ## Monitoring recalculation — 2026-12-02
 
 **Weighted epic progress: 50.0%**. Six workstreams remain partial/asset-present; none is counted complete on the current exact-head evidence. Platform CI on new `dced340a` failed dependency approval (run 46725459681), while its build/test, E2E, static analysis, migration, identity, web/core and deployment-file jobs passed. Organization Policy CI failed (46725459263). Dependency policy remains a release gate; do not weaken or silently refresh the approved snapshot.
+
+## Monitoring evidence — 2026-12-02 08:18 IST
+
+Weighted epic progress remains **50.0%** (six workstreams × 0.50). All six remain partial/asset-present; none is counted complete.
+
+- Current `new` head `1c752658e9ae76c7bdf7578ce4576ed30d5ea1c3`: Organization Policy CI failed in run 46732096979 at the cross-repository policy-check step.
+- Platform CI on the current head is NOT TESTED. The latest Platform CI run 46725459681 failed at dependency approval/container-image verification on older SHA `dced340a46fa12c079bfa85e6f4936fd34095e3f`; other listed platform jobs passed on that older SHA.
+- The stored policy report was generated 2026-11-27 (five approval findings; three warnings and two informational) and is not current-head proof. The 197/197 pass in the 2026-11-25 report is historical only.
+
+Do not promote CFG-E02 to passing from stale evidence. Preserve approval and immutable-image rules. Release remains **NO-GO**.
