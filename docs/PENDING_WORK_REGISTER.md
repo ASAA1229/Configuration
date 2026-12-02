@@ -29,3 +29,14 @@
 ## Constraints
 
 Keep local-first and zero-cost operation. Do not commit secrets, live environment files, user data or private infrastructure details. Do not weaken policy or refresh approved dependency snapshots without a reviewed delta and owner approval. Branch promotion timing is owner-controlled and is not a blocker. Release remains NO-GO until required evidence and owner acceptance are recorded.
+
+## Monitoring refresh — 2026-12-02 08:18 IST
+
+1. Diagnose Organization Policy CI failure on current `new` head `1c752658e9ae76c7bdf7578ce4576ed30d5ea1c3` (run 46732096979). The cross-repository policy-check step failed; detailed logs/findings are NOT VERIFIED in this audit.
+2. Run Platform CI on the exact current head; no current-head Platform CI run was observed. The last observed Platform CI failure 46725459681 was on older SHA `dced340a46fa12c079bfa85e6f4936fd34095e3f` and failed dependency approval/container-image verification.
+3. Reconcile the stale `policy-check-current.json` generated 2026-11-27 (five approval warnings/informationals) and the historical 197/197 result from 2026-11-25 against current evidence. Neither proves current-head success.
+4. Review approval-record conflicts/missing references and any new dependency/image delta with explicit scope; preserve immutable image pins and do not weaken IIP-1/IIP-3 or silently refresh the approved snapshot.
+5. Complete Windows endpoint-agent/device enrollment, authenticator/MFA and recovery, signed policy distribution, package provenance/install/update/rollback, tamper-evident audit, backup/restore and operational acceptance.
+6. Keep release **NO-GO** until current Platform CI and Organization Policy CI pass on exact heads and owner acceptance is recorded.
+
+Local-first/zero-cost operation remains. Branch promotion timing is owner-controlled and is not a blocker. Jenkins is in use; paid Nexus remains intentionally paused and is not a blocker. No source, policy data, secret, script, workflow or test files were changed.
