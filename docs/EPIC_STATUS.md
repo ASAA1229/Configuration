@@ -34,3 +34,7 @@ Weighted epic progress remains **50.0%** (six workstreams × 0.50). All six rema
 - The stored policy report was generated 2026-11-27 (five approval findings; three warnings and two informational) and is not current-head proof. The 197/197 pass in the 2026-11-25 report is historical only.
 
 Do not promote CFG-E02 to passing from stale evidence. Preserve approval and immutable-image rules. Release remains **NO-GO**.
+
+## Epic scoring reconciliation — 2026-12-03
+
+The six-workstream weighted score remains **50.0%** (six partial/asset-present × 0.50). The current exact-head policy failure is a release/security gate, not a reason to inflate or erase implementation progress. Configuration unit tests and policy/schema validation passed; cross-repository dependency approval failed. No workstream is counted complete.

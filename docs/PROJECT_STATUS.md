@@ -46,3 +46,17 @@ The stored `reports/policy-check-current.json` was generated 2026-11-27 and repo
 **Release remains NO-GO.** Preserve dependency approval, immutable image pinning and data-locality policy. Continue device enrollment/endpoint-agent validation, authenticator/MFA recovery, policy distribution, package provenance/install/update/rollback, audit, backup/restore and operational acceptance. Do not silently refresh the approved snapshot or weaken policy.
 
 Branch promotion remains owner-controlled timing, not a blocker. Jenkins is in use; paid Nexus remains paused and is not a blocker. No source, policy data, secrets, scripts, workflows or tests were changed. Current organization snapshot: https://github.com/ASAA1229/organization/blob/new/reports/ORGANIZATION_MONITORING_2026-12-02_0818IST.md
+
+## Monitoring reconciliation — 2026-12-03 08:36 IST
+
+**Progress:** 50.0% (unchanged): six tracked workstreams × 0.50; none is counted complete on the current evidence.
+
+**Exact branch evidence:** `new` head `edf8a2140d6bff538fb61ae35e88bda06216a160`. [ASAA Organization Policy CI run 46798632372](https://github.com/ASAA1229/Configuration/actions/runs/46798632372) failed on this exact SHA. Configuration unit tests and all seven listed policy/schema validations passed; cross-repository policy checks failed at `dependency-approval: FAIL (3 item(s))`. Platform CI on this exact head is **NOT TESTED**.
+
+**Exact policy findings from job 143179009729:**
+- Three new dependency approvals await owner decisions: pinned Node 22.23.5 Alpine image in `platform/server/Dockerfile` (REQ-20261130-0CF59599); `playwright-core 1.65.1` (REQ-20261201-3CE4C70B); and `@vscode/test-electron 2.5.2` in JARVIS (REQ-20261130-4F2ACBBF).
+- Approval `APPROVAL-2026-11-20-001` conflicts between `install-import-approvals.json` and `install-import-policy.json` in fields `what` and `why`.
+- Approved Docker Desktop and Keycloak image entries cite missing approval records `APR-INITIAL-DOCKER` and `APR-INITIAL-KEYCLOAK`.
+- Drift warnings report unrecorded changes to `policy/install-import-approvals.json`, `policy/approval-requests.json` and `identity/realm/asaa-realm.json` relative to ledger entries 15, 14 and 13.
+
+**Release:** NO-GO / POLICY GATE NOT PASSED. Preserve immutable image pins, dependency approval, data-locality and drift controls. Do not silently approve, refresh snapshots or weaken the gate.

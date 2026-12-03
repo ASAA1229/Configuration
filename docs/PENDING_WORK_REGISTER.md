@@ -40,3 +40,13 @@ Keep local-first and zero-cost operation. Do not commit secrets, live environmen
 6. Keep release **NO-GO** until current Platform CI and Organization Policy CI pass on exact heads and owner acceptance is recorded.
 
 Local-first/zero-cost operation remains. Branch promotion timing is owner-controlled and is not a blocker. Jenkins is in use; paid Nexus remains intentionally paused and is not a blocker. No source, policy data, secret, script, workflow or test files were changed.
+
+## Monitoring pending-work update — 2026-12-03
+
+1. Obtain owner decisions for REQ-20261130-0CF59599 (Node image), REQ-20261201-3CE4C70B (`playwright-core`) and REQ-20261130-4F2ACBBF (`@vscode/test-electron`); do not approve automatically.
+2. Reconcile the `APPROVAL-2026-11-20-001` record conflict and add/verify the missing Docker Desktop and Keycloak approval references.
+3. Record the policy/approval-request/realm changes in the append-only history ledger with their authorized reasons.
+4. Obtain passing Organization Policy CI and Platform CI on a new exact candidate SHA; Platform CI on current head `edf8a2140d6bff538fb61ae35e88bda06216a160` is **NOT TESTED**.
+5. Continue endpoint agent/device enrollment, authenticator/MFA recovery, signed policy distribution, package provenance/install/update/rollback, audit, backup/restore and owner acceptance.
+
+Preserve owner-controlled branch promotion timing and the intentionally paused paid Nexus integration; neither is a blocker. No configuration code, policy data, scripts, workflows, tests, dependencies or secrets were modified in this monitoring pass.
