@@ -50,3 +50,16 @@ Local-first/zero-cost operation remains. Branch promotion timing is owner-contro
 5. Continue endpoint agent/device enrollment, authenticator/MFA recovery, signed policy distribution, package provenance/install/update/rollback, audit, backup/restore and owner acceptance.
 
 Preserve owner-controlled branch promotion timing and the intentionally paused paid Nexus integration; neither is a blocker. No configuration code, policy data, scripts, workflows, tests, dependencies or secrets were modified in this monitoring pass.
+
+
+
+## Monitoring pending-work update — 2026-12-04 08:38 IST
+
+1. Obtain explicit owner decisions for the current dependency approval findings; do not auto-approve or infer approval from schema validity.
+2. Reconcile `APPROVAL-2026-11-20-001` between `install-import-approvals.json` and `install-import-policy.json` (fields `what` and `why`).
+3. Add/verify the missing approval references `APR-INITIAL-DOCKER` and `APR-INITIAL-KEYCLOAK` for the approved Docker Desktop and Keycloak image entries.
+4. Record authorized changes to `policy/install-import-approvals.json`, `policy/approval-requests.json` and `identity/realm/asaa-realm.json` in the append-only history ledger with reasons and evidence.
+5. Obtain passing Organization Policy CI and Platform CI on an exact candidate SHA; Platform CI on current head `155fb99a8d70c9a345f3bf442f151f414e06acf5` is **NOT TESTED**.
+6. Continue endpoint/device enrollment, authenticator/MFA recovery, signed policy distribution, package provenance/install/update/rollback, audit integrity, backup/restore and owner acceptance.
+
+Run 47025775291 passed Configuration unit tests and schema validation but failed dependency approval. The drift check group reported PASS while three unrecorded-change warnings were emitted. Preserve local-first/zero-cost operation; branch promotion timing is owner-controlled, and paid Nexus is intentionally paused. Neither is a blocker. No configuration code, policy data, scripts, workflows, tests, dependencies or secrets were changed.
