@@ -38,3 +38,9 @@ Do not promote CFG-E02 to passing from stale evidence. Preserve approval and imm
 ## Epic scoring reconciliation — 2026-12-03
 
 The six-workstream weighted score remains **50.0%** (six partial/asset-present × 0.50). The current exact-head policy failure is a release/security gate, not a reason to inflate or erase implementation progress. Configuration unit tests and policy/schema validation passed; cross-repository dependency approval failed. No workstream is counted complete.
+
+
+
+## Epic scoring reconciliation — 2026-12-04 08:38 IST
+
+The six-workstream weighted score remains **50.0%** (six partial/asset-present × 0.50). No development classification changed. Exact `new` head `155fb99a8d70c9a345f3bf442f151f414e06acf5` failed Organization Policy CI run 47025775291 at dependency approval: one conflicting approval record and two missing approval references. Three unrecorded-change warnings remain; the drift check group itself passed. Configuration unit tests and policy/schema validations passed. Platform CI on this exact head is **NOT TESTED**. Release remains NO-GO.
