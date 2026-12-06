@@ -63,3 +63,15 @@ Preserve owner-controlled branch promotion timing and the intentionally paused p
 6. Continue endpoint/device enrollment, authenticator/MFA recovery, signed policy distribution, package provenance/install/update/rollback, audit integrity, backup/restore and owner acceptance.
 
 Run 47025775291 passed Configuration unit tests and schema validation but failed dependency approval. The drift check group reported PASS while three unrecorded-change warnings were emitted. Preserve local-first/zero-cost operation; branch promotion timing is owner-controlled, and paid Nexus is intentionally paused. Neither is a blocker. No configuration code, policy data, scripts, workflows, tests, dependencies or secrets were changed.
+
+
+## Monitoring pending-work update — 2026-12-06 08:36 IST
+
+1. Obtain explicit owner decisions for REQ-20261130-0CF59599 (pinned Node 22.23.5 Alpine image), REQ-20261201-3CE4C70B (`playwright-core 1.65.1`) and REQ-20261130-4F2ACBBF (`@vscode/test-electron 2.5.2`). Do not auto-approve.
+2. Reconcile `APPROVAL-2026-11-20-001` between `install-import-approvals.json` and `install-import-policy.json` (`what` and `why` differ).
+3. Add or verify the missing approval records `APR-INITIAL-DOCKER` and `APR-INITIAL-KEYCLOAK` for the Docker Desktop tool and pinned Keycloak image; preserve immutable image digests.
+4. Record the changes to `policy/install-import-approvals.json`, `policy/approval-requests.json` and `identity/realm/asaa-realm.json` against the appropriate ledger entries. The drift check group passed but emitted three unrecorded-change warnings.
+5. Run Platform CI on exact `new` head `9198278ec9e6867f7dd0cbe2caf071cd5ddb67db`; this is **NOT TESTED**. Rerun Organization Policy CI after owner/governance reconciliation on the resulting exact SHA.
+6. Complete physical Windows endpoint-agent/device enrollment, Google Authenticator/TOTP enrollment and recovery, per-device identity/session controls, signed policy distribution, package provenance/install/update/rollback, audit, backup/restore and operational acceptance.
+
+Keep local-first/zero-cost operation. Branch promotion timing remains owner-controlled, and paid Nexus remains intentionally paused; neither is a blocker. No policy, configuration, script, workflow, test, dependency or secret changes are made by this documentation update. See the [2026-12-06 organization monitoring report](https://github.com/ASAA1229/organization/blob/new/reports/ORGANIZATION_MONITORING_2026-12-06_0836IST.md).
