@@ -86,3 +86,13 @@ Keep local-first/zero-cost operation. Branch promotion timing remains owner-cont
 6. Complete physical Windows endpoint-agent/device enrollment, Google Authenticator/TOTP enrollment and recovery, per-device identity/session controls, signed policy distribution, package provenance/install/update/rollback, audit, backup/restore and operational acceptance.
 
 Keep local-first/zero-cost operation. Branch promotion timing remains owner-controlled, and paid Nexus remains intentionally paused; neither is a blocker. No policy, configuration, script, workflow, test, dependency or secret changes are authorized by this documentation update.
+
+## Final documentation-head pending-work update — 2026-12-07 08:53 IST
+
+1. Reconcile final docs-only head `2add8031028276e5cd9982d008602469e6677e06` policy run 47742507687 (job 146376743344): three pending dependency approvals, one conflicting approval record, two missing approval references, ASAA image occurrence count 5 vs snapshot 4, and three unrecorded-change warnings.
+2. Obtain owner decisions for REQ-20261130-0CF59599, REQ-20261201-3CE4C70B and REQ-20261130-4F2ACBBF; do not auto-approve.
+3. Reconcile `APPROVAL-2026-11-20-001`, `APR-INITIAL-DOCKER`, `APR-INITIAL-KEYCLOAK` and the ledger entries for approvals, requests and realm changes.
+4. Run Platform CI on the exact candidate SHA (**NOT TESTED**) and rerun Organization Policy CI only after owner/governance reconciliation.
+5. Complete physical Windows endpoint/device enrollment, Google Authenticator/TOTP recovery, per-device identity/session controls, signed policy distribution, package provenance/install/update/rollback, audit, backup/restore and owner acceptance.
+
+Preserve local-first/zero-cost operation. Branch promotion timing and paid Nexus remain non-blockers.
