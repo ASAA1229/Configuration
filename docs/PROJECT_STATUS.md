@@ -98,3 +98,7 @@ Platform CI on this exact head is **NOT TESTED**.
 - Three unrecorded-change warnings concern `policy/install-import-approvals.json`, `policy/approval-requests.json` and `identity/realm/asaa-realm.json` relative to ledger entries 15, 14 and 13; drift check group itself reported PASS.
 
 Platform CI on this exact head is **NOT TESTED**. Release remains **NO-GO / POLICY GATE NOT PASSED**. Do not auto-approve dependencies, weaken immutable image pins or silently refresh the approved snapshot.
+
+## Final documentation-head workflow poll — 2026-12-07 08:53 IST
+
+Final documentation-only `new` head: `2add8031028276e5cd9982d008602469e6677e06`. Organization Policy CI run [47742507687](https://github.com/ASAA1229/Configuration/actions/runs/47742507687) completed FAILURE; policy job 146376743344 failed the cross-repository policy check. The same three dependency approvals remain pending, approval `APPROVAL-2026-11-20-001` remains conflicting, Docker Desktop and Keycloak references remain missing, ASAA image occurrence count remains 5 versus 4 in the snapshot, and three unrecorded-change warnings remain. Platform CI is **NOT TESTED**. Weighted progress remains 50.0%; release remains NO-GO / POLICY GATE NOT PASSED.
