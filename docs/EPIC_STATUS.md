@@ -53,3 +53,7 @@ The six-workstream weighted score remains **50.0%** (six partial/asset-present �
 ## Epic scoring reconciliation — 2026-12-07 08:53 IST
 
 The six-workstream weighted score remains **50.0%** (six partial/asset-present × 0.50). Exact `new` head `8fc06eb5dcfe8a10a347922df417d6b1dcfc496c` failed Organization Policy CI run 47601842135 at dependency approval. Unit tests and policy/schema validation passed; three dependency approvals await owner decisions, one approval record conflicts, two approval references are missing, the ASAA image occurrence count changed 4 → 5, and three unrecorded-change warnings remain (drift check group PASS). Platform CI on this exact head is **NOT TESTED**. No workstream is counted complete; release remains **NO-GO**.
+
+## Final documentation-head evidence — 2026-12-07 08:53 IST
+
+Final documentation-only `new` head `2add8031028276e5cd9982d008602469e6677e06` failed Organization Policy CI run 47742507687, job 146376743344, at the cross-repository policy check. The three dependency approval decisions, approval-record conflict, two missing references, 4 → 5 ASAA image occurrence change and three unrecorded-change warnings persist. Platform CI is **NOT TESTED**. Six workstreams remain partial; score remains 50.0%. No workstream is counted complete; release remains NO-GO.
