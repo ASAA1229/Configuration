@@ -53,3 +53,9 @@ Release requires explicit owner decisions, reconciled approval references, autho
 Release remains withheld pending explicit owner decisions, consistent approval records and ledger history, immutable dependency/image policy, passing exact-head Organization Policy and Platform CI, endpoint/device and authenticator acceptance, package lifecycle/provenance, audit, backup/restore/rollback and owner acceptance. Do not bypass or weaken policy. Branch promotion timing is owner-controlled; paid Nexus remains intentionally paused and is not a blocker.
 
 See the [2026-12-06 organization monitoring report](https://github.com/ASAA1229/organization/blob/new/reports/ORGANIZATION_MONITORING_2026-12-06_0836IST.md).
+
+## Monitoring release-gate reconciliation — 2026-12-07 08:53 IST
+
+**Decision: NO-GO / POLICY GATE NOT PASSED.** Exact `new` head `8fc06eb5dcfe8a10a347922df417d6b1dcfc496c` failed Organization Policy CI run [47601842135](https://github.com/ASAA1229/Configuration/actions/runs/47601842135) at dependency approval. Configuration unit tests and policy/schema validation passed, but three dependency approvals await owner decisions; one approval record conflicts; Docker Desktop and Keycloak references are missing; the ASAA image occurrence count changed 4 → 5; and three unrecorded-change warnings remain. Platform CI on this exact head is **NOT TESTED**.
+
+Release remains withheld pending explicit owner decisions, consistent approval records and ledger history, immutable dependency/image policy, passing exact-head Organization Policy and Platform CI, endpoint/device and authenticator acceptance, package lifecycle/provenance, audit, backup/restore/rollback and owner acceptance. Do not bypass or weaken policy. Branch promotion timing is owner-controlled; paid Nexus remains intentionally paused and is not a blocker.
