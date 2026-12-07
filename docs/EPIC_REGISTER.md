@@ -20,3 +20,7 @@
 - Existing implementation is preserved; this register does not authorize code changes or provider activation.
 
 Current monitoring reference — 2026-12-02: project progress estimate 50.0%; Platform CI and Organization Policy CI failed at dependency approval on new; the other listed platform jobs passed. Do not weaken dependency policy. See [EPIC_STATUS](EPIC_STATUS.md), [PROJECT_STATUS](PROJECT_STATUS.md), [PENDING_WORK_REGISTER](PENDING_WORK_REGISTER.md), and the [organization monitoring report](https://github.com/ASAA1229/organization/blob/new/reports/ORGANIZATION_MONITORING_2026-12-02.md).
+
+## Monitoring reference — 2026-12-07
+
+Weighted workstream progress remains **50.0%** (six partial/asset-present × 0.50). Final documentation-only `new` head before this register refresh: `066804cbd632682dbacaa2c040868128b2275940`; Organization Policy CI run [47742943294](https://github.com/ASAA1229/Configuration/actions/runs/47742943294) failed dependency approval. Three dependency approvals await owner decisions; one approval record conflicts; two references are missing; the ASAA image occurrence count is 5 versus 4 in the snapshot; three unrecorded-change warnings remain. Platform CI is **NOT TESTED**. No workstream classification changed. See [EPIC_STATUS](EPIC_STATUS.md), [PROJECT_STATUS](PROJECT_STATUS.md), [PENDING_WORK_REGISTER](PENDING_WORK_REGISTER.md) and [RELEASE_READINESS](RELEASE_READINESS.md). Release remains NO-GO / POLICY GATE NOT PASSED.
