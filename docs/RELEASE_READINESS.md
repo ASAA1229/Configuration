@@ -37,14 +37,11 @@ Current organization-wide evidence: [ASAA1229 monitoring report](https://github.
 
 Release requires explicit review of the dependency/image deltas, consistent approval records, complete ledger history, passing Organization Policy and Platform CI on the exact candidate SHA, endpoint/MFA/device acceptance, signed policy/package lifecycle, recovery and owner acceptance. Do not weaken policy or image pinning.
 
-
-
 ## Monitoring release-gate reconciliation — 2026-12-04 08:38 IST
 
 **Decision: NO-GO / POLICY GATE NOT PASSED.** Exact `new` head `155fb99a8d70c9a345f3bf442f151f414e06acf5` failed [ASAA Organization Policy CI run 47025775291](https://github.com/ASAA1229/Configuration/actions/runs/47025775291). Unit tests and policy/schema validations passed; dependency approval failed because `APPROVAL-2026-11-20-001` conflicts between two policy files and approved Docker Desktop/Keycloak entries reference missing records `APR-INITIAL-DOCKER` and `APR-INITIAL-KEYCLOAK`. Three unrecorded-change warnings concern approval, approval-request and realm files; the drift check group itself passed. Platform CI on this exact head is **NOT TESTED**.
 
 Release requires explicit owner decisions, reconciled approval references, authorized append-only history entries, passing Organization Policy and Platform CI on the exact candidate SHA, endpoint/device enrollment, authenticator/MFA recovery, signed policy/package install-update-rollback evidence, audit integrity, backup/restore and owner acceptance. Preserve immutable image pins and dependency/data-locality policy; do not weaken or silently refresh the approved snapshot.
-
 
 ## Monitoring release-gate reconciliation — 2026-12-06 08:36 IST
 
@@ -88,3 +85,18 @@ Branch comparison `main` → `new`: `new` is 104 commits ahead and 3 behind; `ma
 Remaining work: obtain owner decisions for the three new dependency approvals; reconcile the conflicting approval and missing Docker/Keycloak references; reconcile the ASAA image occurrence change and record the three ledger changes; rerun Organization Policy CI and Platform CI after authorized reconciliation; complete endpoint/device enrollment, Google Authenticator/TOTP recovery, signed policy distribution, package provenance/install/update/rollback, audit, backup/restore and operational acceptance. Do not auto-approve dependencies, weaken immutable image pins or silently refresh the approved snapshot. Branch-promotion timing is owner-controlled; paid Nexus remains intentionally paused and is not a blocker.
 
 This monitoring reconciliation is documentation-only. No source, configuration, script, workflow, test, dependency, secret or other implementation file was modified by this update.
+
+## Cross-repository dependency approval update — 2026-12-11 08:16 IST
+
+The documentation-only candidate head `b40a48ea84f3049c18d739d14767f3a02e4ee0ce` was checked by [Organization Policy CI run 48701565291](https://github.com/ASAA1229/Configuration/actions/runs/48701565291), which completed **FAILURE** in cross-repository policy job 149702182233. Configuration unit tests passed; data locality, secret references and drift check passed; ledger chain remains intact (17 entries). Dependency approval failed with five items:
+- New pinned `node:22.23.5-alpine` image (REQ-20261130-0CF59599).
+- New `playwright-core 1.65.1` (REQ-20261201-3CE4C70B).
+- New JARVIS `@types/pg ^8.23.1`.
+- New `@vscode/test-electron 2.5.2` (REQ-20261130-4F2ACBBF).
+- JARVIS `mongodb` dependency specification differs from the approved spec.
+
+Additional findings: approval `APPROVAL-2026-11-20-001` conflicts in `what` and `why`; Docker Desktop and Keycloak approval references are missing; ASAA image occurrence count is 5 vs 4 in the approved snapshot; three unrecorded-change warnings remain for approvals, requests and identity realm. These findings require owner/governance reconciliation; no auto-approval is implied. Platform CI on this head is **NOT TESTED**.
+
+The JARVIS PostgreSQL increment introduced the new `@types/pg` dependency and changed MongoDB's declared version; this is recorded as a cross-repository policy change, not approved by the failing workflow. Configuration remains **50.0%** (six partial workstreams / six); release remains **NO-GO / POLICY GATE NOT PASSED**.
+
+Branch-promotion timing remains owner-controlled; paid Nexus remains intentionally paused and is not a blocker. No policy, source, configuration, script, workflow, test, dependency or secret was changed by this monitoring update.
