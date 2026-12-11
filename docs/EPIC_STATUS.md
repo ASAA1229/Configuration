@@ -57,3 +57,26 @@ The six-workstream weighted score remains **50.0%** (six partial/asset-present �
 ## Final documentation-head evidence — 2026-12-07 08:53 IST
 
 Final documentation-only `new` head `2add8031028276e5cd9982d008602469e6677e06` failed Organization Policy CI run 47742507687, job 146376743344, at the cross-repository policy check. The three dependency approval decisions, approval-record conflict, two missing references, 4 → 5 ASAA image occurrence change and three unrecorded-change warnings persist. Platform CI is **NOT TESTED**. Six workstreams remain partial; score remains 50.0%. No workstream is counted complete; release remains NO-GO.
+
+## Monitoring reconciliation — 2026-12-11 08:16 IST
+
+**Current branch:** `new`  
+**Exact current head:** `2f79bbbac75458205502816ccdc0484d9619c2e6` (2026-12-07 03:34:54 UTC; `docs(epics): refresh monitoring reference 2026-12-07`).
+
+**Exact-head Organization Policy CI:** [Run 47743360768](https://github.com/ASAA1229/Configuration/actions/runs/47743360768) completed **FAILURE**. Cross-repository policy job 146379474915:
+- Configuration unit tests: **PASS**.
+- Data locality: **PASS**; secret references: **PASS**; drift check: **PASS**; ledger chain intact (17 entries).
+- Dependency approval: **FAIL** — three new items await owner decisions: pinned `node:22.23.5-alpine` image (REQ-20261130-0CF59599), `playwright-core 1.65.1` (REQ-20261201-3CE4C70B), and `@vscode/test-electron 2.5.2` (REQ-20261130-4F2ACBBF).
+- Approval `APPROVAL-2026-11-20-001` conflicts between approval files in `what` and `why`.
+- Docker Desktop and Keycloak cite missing references `APR-INITIAL-DOCKER` and `APR-INITIAL-KEYCLOAK`.
+- ASAA image occurrence count is 5 versus 4 in the approved snapshot.
+- Three unrecorded-change warnings concern `policy/install-import-approvals.json`, `policy/approval-requests.json`, and `identity/realm/asaa-realm.json`.
+- Platform CI on this exact head: **NOT TESTED**.
+
+**Weighted workstream progress remains 50.0%**: six partial/asset-present workstreams × 0.50, divided by six; none is counted complete. Policy failure is a release gate, not a reason to inflate or erase implementation progress. **Release remains NO-GO / POLICY GATE NOT PASSED.**
+
+Branch comparison `main` → `new`: `new` is 104 commits ahead and 3 behind; `main` head `8e90c01cda16ca77edcb563540c45d87b1806c02`; `new` head `2f79bbbac75458205502816ccdc0484d9619c2e6`. No merge or promotion was performed.
+
+Remaining work: obtain owner decisions for the three new dependency approvals; reconcile the conflicting approval and missing Docker/Keycloak references; reconcile the ASAA image occurrence change and record the three ledger changes; rerun Organization Policy CI and Platform CI after authorized reconciliation; complete endpoint/device enrollment, Google Authenticator/TOTP recovery, signed policy distribution, package provenance/install/update/rollback, audit, backup/restore and operational acceptance. Do not auto-approve dependencies, weaken immutable image pins or silently refresh the approved snapshot. Branch-promotion timing is owner-controlled; paid Nexus remains intentionally paused and is not a blocker.
+
+This monitoring reconciliation is documentation-only. No source, configuration, script, workflow, test, dependency, secret or other implementation file was modified by this update.
