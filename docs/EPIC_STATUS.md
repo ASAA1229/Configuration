@@ -92,3 +92,9 @@ Additional findings: approval `APPROVAL-2026-11-20-001` conflicts in `what` and 
 The JARVIS PostgreSQL increment introduced the new `@types/pg` dependency and changed MongoDB's declared version; this is recorded as a cross-repository policy change, not approved by the failing workflow. Configuration remains **50.0%** (six partial workstreams / six); release remains **NO-GO / POLICY GATE NOT PASSED**.
 
 Branch-promotion timing remains owner-controlled; paid Nexus remains intentionally paused and is not a blocker. No policy, source, configuration, script, workflow, test, dependency or secret was changed by this monitoring update.
+
+## Final documentation-head policy poll — 2026-12-11 08:16 IST
+
+The final documentation-only head at this poll is `671e4190625a4b124be75d7d0d5e2eccca1f4c7a`. [Organization Policy CI run 48702006883](https://github.com/ASAA1229/Configuration/actions/runs/48702006883) completed **FAILURE** in cross-repository policy job 149703667170. Configuration unit tests, data-locality, secret-reference and drift checks passed; the 17-entry ledger chain is intact. Dependency approval remains failed with five items: new pinned Node 22.23.5 Alpine image, new `playwright-core 1.65.1`, new JARVIS `@types/pg ^8.23.1`, new `@vscode/test-electron 2.5.2`, and JARVIS MongoDB dependency specification changed from the approved spec. Approval `APPROVAL-2026-11-20-001` remains conflicting; Docker Desktop and Keycloak approval references are missing; ASAA image occurrence count remains 5 vs 4; three unrecorded-change warnings remain. Platform CI is **NOT TESTED**.
+
+This confirms that the JARVIS PostgreSQL persistence increment introduced cross-repository dependencies/spec changes that have not been approved. Do not auto-approve or weaken policy. Configuration remains **50.0%** (six partial workstreams / six); release remains **NO-GO / POLICY GATE NOT PASSED**.
