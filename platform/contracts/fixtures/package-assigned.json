@@ -1,0 +1,46 @@
+{
+  "note": "TEMPORARY / TEST DATA. item.manifest is canonicalized (sorted keys) and signed with Ed25519; the same signature is the X-Package-Signature download header.",
+  "serverSigningPublicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA+X7awCQ2We1KKK+DMdMc72T4n2lFPEJDCLOVM5jNryo=\n-----END PUBLIC KEY-----\n",
+  "manifestCanonical": "{\"createdAt\":\"2026-11-30T07:31:21.797Z\",\"expectedPublisher\":\"TEST Publisher\",\"installerType\":\"msi\",\"packageId\":\"d46264a4-c0ad-4411-b35b-1b1a9ed24b00\",\"sha256\":\"01a365be32338106e9b23b67480e4c998600bfdaf9e98aa66c301c3d4617b09f\",\"size\":54,\"version\":\"1.2.3\"}",
+  "item": {
+    "packageId": "d46264a4-c0ad-4411-b35b-1b1a9ed24b00",
+    "applicationId": "7ae5dc55-4a07-409d-9747-ea291433d65f",
+    "name": "Fixture App",
+    "version": "1.2.3",
+    "file": "fixture-app.msi",
+    "installerType": "msi",
+    "size": 54,
+    "sha256": "01a365be32338106e9b23b67480e4c998600bfdaf9e98aa66c301c3d4617b09f",
+    "required": true,
+    "silentInstallArgs": [
+      "/qn"
+    ],
+    "silentUninstallArgs": [],
+    "detection": {
+      "type": "registry",
+      "key": "HKLM\\SOFTWARE\\Fixture",
+      "value": "Version"
+    },
+    "expectedPublisher": "TEST Publisher",
+    "manifest": {
+      "packageId": "d46264a4-c0ad-4411-b35b-1b1a9ed24b00",
+      "version": "1.2.3",
+      "sha256": "01a365be32338106e9b23b67480e4c998600bfdaf9e98aa66c301c3d4617b09f",
+      "size": 54,
+      "installerType": "msi",
+      "createdAt": "2026-11-30T07:31:21.797Z",
+      "expectedPublisher": "TEST Publisher"
+    },
+    "signature": "b9vClu7ZdZrlqJQkgZ03JxxrKhG47LYzLikeKrEdjgNY+eon9VvcKySHIsjLdOON+QrtyG3RX6iR4aya1+hwDQ==",
+    "downloadUrl": "/api/v1/agent/packages/d46264a4-c0ad-4411-b35b-1b1a9ed24b00/download",
+    "silentArgs": "/qn",
+    "detectionName": "Fixture App",
+    "installMode": "required"
+  },
+  "artifactBase64": "VEVNUE9SQVJZIC8gVEVTVCBEQVRBIGNvbnRyYWN0IGZpeHR1cmUgaW5zdGFsbGVyIGJ5dGVz",
+  "download": {
+    "status": 200,
+    "x-package-sha256": "01a365be32338106e9b23b67480e4c998600bfdaf9e98aa66c301c3d4617b09f",
+    "x-package-signature": "b9vClu7ZdZrlqJQkgZ03JxxrKhG47LYzLikeKrEdjgNY+eon9VvcKySHIsjLdOON+QrtyG3RX6iR4aya1+hwDQ=="
+  }
+}

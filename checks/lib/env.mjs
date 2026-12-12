@@ -51,7 +51,7 @@ export function isLoopbackHost(value) {
 }
 
 // Walks a directory without entering dependency, build or VCS folders.
-const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", "dist-ssr", ".output", ".venv", "venv", "__pycache__", "coverage", "test-results", "playwright-report"]);
+const SKIP_DIRS = new Set(["node_modules", ".git", "_wt", ".local", ".jarvis-local-wakeword", "dist", "build", "dist-ssr", ".output", ".venv", "venv", "__pycache__", "coverage", "test-results", "playwright-report"]);
 
 export function walkFiles(root, predicate, out = []) {
   if (!existsSync(root)) return out;

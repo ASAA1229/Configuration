@@ -1,0 +1,12 @@
+{
+  "note": "TEMPORARY / TEST DATA. Signed request sample; PATH includes the query string. Signature is ECDSA P-256 SHA-256 in both IEEE P1363 and DER encodings.",
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEwM7w/jz1hFBk+qzdW30qp2qXsCC\nvC5f6an9nXbyM9KMqjqXLLFPVxGWTyV8fjowZBGRZquFEjKSY8YHCE5BHA==\n-----END PUBLIC KEY-----\n",
+  "method": "GET",
+  "path": "/api/v1/agent/policy?since=0",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "nonce": "0123456789abcdef0123456789abcdef",
+  "bodySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "stringToSign": "GET\n/api/v1/agent/policy?since=0\n2026-01-01T00:00:00.000Z\n0123456789abcdef0123456789abcdef\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "signatureP1363": "UhKNzf9fUV3GBbFN5PnB7QgxtYm4yh89g67hq4hn5rMWI6UnxdcRKKhwLBOT35+jnu9p0h31gBj2LBbGwx4L0Q==",
+  "signatureDer": "MEUCICF02k9V26ch2AjJ5wSlOdCaf3Yl001WF2Fh7to/3SFJAiEAsAWNNIJOufDbqgl2AxPcgd6IfaPT7Y+cWDtRi7esaWA="
+}

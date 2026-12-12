@@ -1,0 +1,97 @@
+// Fleet monitoring summaries and operational status.
+
+import { all, one, schemaVersion } from "../db.mjs";
+import { configSummary } from "../config.mjs";
+import { coreStatus } from "../core-adapter.mjs";
+
+export function createMonitoringService({ db, audit, config, devices, keycloak, asaa, startedAt }) {
+  function fleetSummary() {
+    const byStatus = Object.fromEntries(all(db, "SELECT status, COUNT(*) AS n FROM devices GROUP BY status").map((r) => [r.status, r.n]));
+    const rows = all(db, "SELECT * FROM devices WHERE status = 'approved'");
+    const conn = { online: 0, stale: 0, offline: 0, never_seen: 0 };
+    const sync = { in_sync: 0, out_of_date: 0, never_synced: 0 };
+    const comp = { compliant: 0, non_compliant: 0, unknown: 0 };
+    for (const r of rows) {
+      const h = devices.health(r);
+      conn[h.connectivity]++;
+      sync[h.syncStatus]++;
+      comp[h.compliance]++;
+    }
+    return {
+      generatedAt: new Date().toISOString(),
+      devices: { total: one(db, "SELECT COUNT(*) AS n FROM devices").n, byStatus },
+      approvedDevices: { connectivity: conn, syncStatus: sync, compliance: comp },
+      employees: Object.fromEntries(all(db, "SELECT status, COUNT(*) AS n FROM employees GROUP BY status").map((r) => [r.status, r.n])),
+      eventsLast24h: Object.fromEntries(all(db, "SELECT severity, COUNT(*) AS n FROM events WHERE received_at >= ? GROUP BY severity", new Date(Date.now() - 86400_000).toISOString()).map((r) => [r.severity, r.n])),
+      pendingIdentityActions: one(db, "SELECT COUNT(*) AS n FROM idp_actions WHERE status <> 'done'").n,
+    };
+  }
+
+  function nonCompliantDevices() {
+    return all(db, "SELECT d.id, d.hostname, d.employee_id AS employeeId, c.reported_at AS reportedAt, c.checks FROM devices d JOIN compliance c ON c.id = (SELECT MAX(id) FROM compliance WHERE device_id = d.id) WHERE d.status = 'approved' AND c.overall = 'non_compliant' ORDER BY c.reported_at DESC")
+      .map((r) => ({ ...r, failedChecks: JSON.parse(r.checks).filter((c) => !["pass", "passed", "ok", "compliant"].includes(c.status)), checks: undefined }));
+  }
+
+  // Detailed operational status for administrators. Reports booleans, never configuration values.
+  function operationalStatus() {
+    let dbOk = true;
+    try { one(db, "SELECT 1"); } catch { dbOk = false; }
+    const chain = audit.verify();
+    return {
+      status: dbOk && chain.ok ? "ok" : "degraded",
+      startedAt,
+      uptimeSeconds: Math.round((Date.now() - Date.parse(startedAt)) / 1000),
+      database: { ok: dbOk, schemaVersion: schemaVersion(db) },
+      auditChain: chain,
+      integrations: { ...configSummary(config), keycloakAdminActive: keycloak.configured, asaa: asaa.configured ? "enabled" : "disabled (NOT_YET_AVAILABLE)" },
+      core: coreStatus(),
+    };
+  }
+
+  function connectivity() {
+    const conn = { total: 0, online: 0, stale: 0, offline: 0 };
+    for (const r of all(db, "SELECT * FROM devices WHERE status = 'approved'")) {
+      const h = devices.health(r).connectivity;
+      conn.total++;
+      if (h === "online") conn.online++;
+      else if (h === "stale") conn.stale++;
+      else conn.offline++;
+    }
+    return conn;
+  }
+
+  function complianceSummary() {
+    const out = { total: 0, compliant: 0, nonCompliant: 0, unknown: 0, topIssues: [] };
+    const issues = new Map();
+    for (const r of all(db, "SELECT * FROM devices WHERE status = 'approved'")) {
+      const c = devices.health(r).compliance;
+      out.total++;
+      if (c === "compliant") out.compliant++;
+      else if (c === "non_compliant") out.nonCompliant++;
+      else out.unknown++;
+      const last = one(db, "SELECT checks FROM compliance WHERE device_id = ? ORDER BY id DESC LIMIT 1", r.id);
+      if (c === "non_compliant" && last) for (const k of JSON.parse(last.checks)) if (!["pass", "passed", "ok", "compliant"].includes(k.status)) issues.set(k.id, (issues.get(k.id) ?? 0) + 1);
+    }
+    out.topIssues = [...issues].map(([message, count]) => ({ message, count })).sort((a, b) => b.count - a.count);
+    return out;
+  }
+
+  function activity(auditLog, { limit, offset }) {
+    const r = auditLog.search({ limit, offset });
+    return { total: r.total, items: r.items.map((a) => ({ id: a.id, at: a.ts, kind: a.action, actor: a.actor_id, message: `${a.action}${a.target_type ? ` (${a.target_type} ${a.target_id ?? ""})` : ""}`.trim() })) };
+  }
+
+  function portalMe(employee) {
+    const dep = employee.department_id ? one(db, "SELECT name FROM departments WHERE id = ?", employee.department_id) : null;
+    return {
+      employee: { id: employee.id, name: employee.display_name, email: employee.email, department: dep?.name ?? null, status: employee.status },
+      devices: all(db, "SELECT * FROM devices WHERE employee_id = ? ORDER BY enrolled_at DESC", employee.id).map((d) => {
+        const h = devices.health(d);
+        const last = one(db, "SELECT checks FROM compliance WHERE device_id = ? ORDER BY id DESC LIMIT 1", d.id);
+        return { id: d.id, name: d.hostname, os: d.os_name, osVersion: d.os_version, status: d.status, compliance: h.compliance, lastCheckInAt: d.last_seen_at, complianceIssues: last ? JSON.parse(last.checks).filter((k) => !["pass", "passed", "ok", "compliant"].includes(k.status)).map((k) => ({ id: k.id, message: k.detail ?? k.id })) : [] };
+      }),
+    };
+  }
+
+  return { fleetSummary, nonCompliantDevices, operationalStatus, connectivity, complianceSummary, activity, portalMe };
+}
