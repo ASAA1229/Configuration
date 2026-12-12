@@ -1,0 +1,51 @@
+/* ASAA Configuration design tokens. Original palette; light and dark. */
+:root {
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace;
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef2f5;
+  --border: #d3dbe2;
+  --text: #14222f;
+  --muted: #546473;
+  --primary: #0b6e78;
+  --primary-hover: #095a63;
+  --on-primary: #ffffff;
+  --accent: #b86e00;
+  --ok: #17673a;
+  --ok-bg: #dff3e6;
+  --warn: #8a5a00;
+  --warn-bg: #fdf0d2;
+  --bad: #a52a2a;
+  --bad-bg: #fbe3e1;
+  --info: #1d4f91;
+  --info-bg: #e1ecfa;
+  --focus: #1a5fd0;
+  --nav-bg: #112536;
+  --nav-text: #d8e3ec;
+  --nav-active: #1c3d57;
+  --radius: 8px;
+  --shadow: 0 1px 2px rgb(0 0 0 / 8%), 0 4px 14px rgb(0 0 0 / 6%);
+  --gap: 16px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1a24; --surface: #15242f; --surface-2: #1b2e3b; --border: #2b4152;
+    --text: #e6eef4; --muted: #9db0bf; --primary: #3fb6c2; --primary-hover: #63c8d2; --on-primary: #06232a;
+    --accent: #f0b34a; --ok: #6fd596; --ok-bg: #153625; --warn: #f2c15f; --warn-bg: #3a2c0e;
+    --bad: #ff9a94; --bad-bg: #44191a; --info: #8dbcf5; --info-bg: #17304f; --focus: #7db0ff;
+    --nav-bg: #0a141c; --nav-text: #cddae4; --nav-active: #183446; --shadow: 0 1px 2px rgb(0 0 0 / 40%);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0e1a24; --surface: #15242f; --surface-2: #1b2e3b; --border: #2b4152;
+  --text: #e6eef4; --muted: #9db0bf; --primary: #3fb6c2; --primary-hover: #63c8d2; --on-primary: #06232a;
+  --accent: #f0b34a; --ok: #6fd596; --ok-bg: #153625; --warn: #f2c15f; --warn-bg: #3a2c0e;
+  --bad: #ff9a94; --bad-bg: #44191a; --info: #8dbcf5; --info-bg: #17304f; --focus: #7db0ff;
+  --nav-bg: #0a141c; --nav-text: #cddae4; --nav-active: #183446; --shadow: 0 1px 2px rgb(0 0 0 / 40%);
+  color-scheme: dark;
+}

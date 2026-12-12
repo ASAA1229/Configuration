@@ -1,0 +1,14 @@
+{
+  "name": "QR Code generator library (Project Nayuki)",
+  "license": "MIT",
+  "version": "v1.8.0",
+  "source": "https://github.com/nayuki/QR-Code-generator/blob/v1.8.0/typescript-javascript/qrcodegen.ts",
+  "originalSha256": "c4749095a91bf9696e3a303998b9905e467094f53041e64393e65e6d887737fd",
+  "vendoredFile": "qrcodegen.mjs",
+  "vendoredSha256": "de2518298a9c6b1f5423961ce83c246cdcd4d9d0f8d929f027a0c4a413b0d6fc",
+  "modification": "Mechanical TypeScript to ES module conversion (types erased with node:module stripTypeScriptTypes, namespaces flattened, constructor parameter properties expanded, default export added). No algorithm change.",
+  "purpose": "Render the TOTP enrollment otpauth URI as a QR code locally; no CDN (CSP script-src 'self').",
+  "runtime": "browser, client side only; no network access, no dependencies",
+  "approval": "Requested in policy/approval-requests.json (REQ-VENDOR-QRCODEGEN-1); owner approval pending. Remove this directory and platform/web/shared/qr.mjs (and its import in portal/security.mjs) to roll back.",
+  "cost": "free"
+}

@@ -45,3 +45,11 @@ Thumbs.db
 *.cdx.json
 customer-release-report.json
 policy-report.json
+
+# Configuration platform server runtime data (database, signing keys, package artifacts, backups)
+platform/server/.data/
+deploy/local/data/
+deploy/local/logs/
+deploy/local/.env
+identity/audit/
+.live2.log
