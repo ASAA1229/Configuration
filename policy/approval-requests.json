@@ -303,6 +303,31 @@
       "decidedBy": "owner",
       "decidedAt": "2026-12-12",
       "approvalId": "APPROVAL-2026-12-12-001"
+    },
+    {
+      "id": "REQ-20261212-1F29A374",
+      "status": "approved",
+      "createdAt": "2026-12-12T18:15:22.567Z",
+      "requestedBy": "claude-code",
+      "reason": "JARVIS PR #129 adds @modelcontextprotocol/sdk 1.32.2 (MCP client for the local WhatsApp integration)",
+      "items": [
+        {
+          "findingId": "DEP-NEW:b1127a79b3",
+          "code": "DEP-NEW",
+          "inventoryId": "dep-07f25a90f7e3",
+          "repo": "JARVIS",
+          "subject": "JARVIS package.json [dependencies]: @modelcontextprotocol/sdk",
+          "ownerAction": "approve-or-remove"
+        }
+      ],
+      "suggestedCovers": [
+        {
+          "inventoryId": "dep-07f25a90f7e3"
+        }
+      ],
+      "decidedBy": "owner",
+      "decidedAt": "2026-12-12",
+      "approvalId": "APPROVAL-2026-12-12-007"
     }
   ]
 }

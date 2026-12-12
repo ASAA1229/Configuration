@@ -140,6 +140,18 @@
       "approver": "owner",
       "what": "quay.io/keycloak/keycloak:26.8.1 digest-pinned image (record for the existing citation in install-import-policy.json)",
       "why": "Owner (ASAA1229) granted full approval authority on 2026-12-12; recorded by Claude Code as the owner's delegate to close discrepancy request REQ-20261122-8F2C2ECE."
+    },
+    {
+      "id": "APPROVAL-2026-12-12-007",
+      "date": "2026-12-12",
+      "approver": "owner",
+      "what": "JARVIS @modelcontextprotocol/sdk 1.32.2 (official MCP TypeScript SDK; stdio client for the local WhatsApp integration; npm audit 0 vulnerabilities)",
+      "why": "Owner (ASAA1229) granted full approval authority on 2026-12-12 and asked for the JARVIS WhatsApp integration to be committed in a PR (JARVIS #129); recorded by Claude Code as the owner's delegate.",
+      "covers": [
+        {
+          "inventoryId": "dep-07f25a90f7e3"
+        }
+      ]
     }
   ]
 }
