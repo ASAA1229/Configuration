@@ -81,7 +81,7 @@ try {
     }
     Invoke-KcApi -Token $token -Method PUT -Path "/admin/realms/asaa/users/$userId/reset-password" -Body @{ type = 'password'; value = $passwordPlain; temporary = $false } | Out-Null
     foreach ($group in $demoGroups) {
-        $groupRep = (Invoke-KcApi -Token $token -Method GET -Path "/admin/realms/asaa/groups?search=$group&exact=true")[0]
+        $groupRep = Invoke-KcApi -Token $token -Method GET -Path "/admin/realms/asaa/groups?search=$group&exact=true" | Select-Object -First 1
         if (-not $groupRep) { throw "Group $group was not found in realm asaa. Apply the realm first (apply-realm.ps1)." }
         Invoke-KcApi -Token $token -Method PUT -Path "/admin/realms/asaa/users/$userId/groups/$($groupRep.id)" | Out-Null
     }
