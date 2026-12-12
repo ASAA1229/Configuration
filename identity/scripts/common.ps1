@@ -80,10 +80,16 @@ function Invoke-KcApi {
     )
     $headers = @{ Authorization = "Bearer $Token" }
     $uri = "$script:KeycloakBase$Path"
-    if ($null -ne $Body) {
-        return Invoke-RestMethod -Method $Method -Uri $uri -Headers $headers -ContentType 'application/json' -Body ($Body | ConvertTo-Json -Depth 20 -Compress) -TimeoutSec 30
+    $response = if ($null -ne $Body) {
+        # -InputObject keeps a one-item list as a JSON array; piping it would send a bare object.
+        Invoke-RestMethod -Method $Method -Uri $uri -Headers $headers -ContentType 'application/json' -Body (ConvertTo-Json -InputObject $Body -Depth 20 -Compress) -TimeoutSec 30
+    } else {
+        Invoke-RestMethod -Method $Method -Uri $uri -Headers $headers -TimeoutSec 30
     }
-    return Invoke-RestMethod -Method $Method -Uri $uri -Headers $headers -TimeoutSec 30
+    # Emit a JSON array as its items. Invoke-RestMethod can hand back the whole array as one object, which made
+    # @(Invoke-KcApi ...) a one-item list holding the array: Count was 1 even for an empty result, [1] was out of
+    # range and properties could not be set on the "item". Callers wrap list lookups in @() to get a list back.
+    $response | ForEach-Object { $_ }
 }
 
 # Waits until the realm's OIDC discovery document answers on loopback. Returns $true when ready, $false on timeout.
