@@ -141,12 +141,24 @@ Write-Host "OK   required actions reconciled ($($repo.requiredActions.Count))"
 # Authentication flows. The tree below asaa-browser is brought in line with the repo in place (no unbinding, so the
 # browser flow never falls back to a weaker built-in flow): obsolete children are removed, missing ones are added
 # in order, requirements and authenticator configs are set. The order of already-matching children is not changed.
+# Optional fields (authenticatorFlow, authenticatorConfig, authenticationConfig, ...) are often absent from the realm
+# file and from Keycloak replies; under StrictMode a plain property read of an absent field throws.
+function Get-Optional($Object, [string]$Name) {
+    $prop = $Object.PSObject.Properties[$Name]
+    if ($prop) { return $prop.Value }
+    return $null
+}
+# A realm-file execution that points at a sub-flow. Keycloak exports both "authenticatorFlow" and its legacy
+# misspelling "autheticatorFlow"; some entries carry only the legacy key, and Keycloak accepts either.
+function Test-SubFlow($Wanted) {
+    return [bool]((Get-Optional $Wanted 'authenticatorFlow') -or (Get-Optional $Wanted 'autheticatorFlow'))
+}
 function Get-LiveKey($Child) {
-    if ($Child.authenticationFlow) { return "flow:$($Child.displayName)" }
+    if (Get-Optional $Child 'authenticationFlow') { return "flow:$($Child.displayName)" }
     return "auth:$($Child.providerId)"
 }
 function Get-WantedKey($Wanted) {
-    if ($Wanted.authenticatorFlow) { return "flow:$($Wanted.flowAlias)" }
+    if (Test-SubFlow $Wanted) { return "flow:$($Wanted.flowAlias)" }
     return "auth:$($Wanted.authenticator)"
 }
 function Get-FlowChildren([string]$Alias) {
@@ -168,7 +180,7 @@ function Sync-Flow([string]$Alias) {
     foreach ($w in $wanted) {
         $key = Get-WantedKey $w
         if ($keep.ContainsKey($key)) { continue }
-        if ($w.authenticatorFlow) {
+        if (Test-SubFlow $w) {
             $sub = @($repo.authenticationFlows | Where-Object { $_.alias -eq $w.flowAlias })[0]
             Invoke-KcApi -Token $token -Method POST -Path "$base/authentication/flows/$enc/executions/flow" -Body @{ alias = $w.flowAlias; type = 'basic-flow'; provider = 'registration-page-form'; description = $sub.description } | Out-Null
         } else {
@@ -185,10 +197,10 @@ function Sync-Flow([string]$Alias) {
             Invoke-KcApi -Token $token -Method PUT -Path "$base/authentication/flows/$enc/executions" -Body $child | Out-Null
             $script:changes++
         }
-        if ($w.authenticatorConfig) {
+        if (Get-Optional $w 'authenticatorConfig') {
             $cfg = @($repo.authenticatorConfig | Where-Object { $_.alias -eq $w.authenticatorConfig })[0]
             $body = @{ alias = $cfg.alias; config = $cfg.config }
-            if ($child.authenticationConfig) {
+            if (Get-Optional $child 'authenticationConfig') {
                 $body['id'] = $child.authenticationConfig
                 Invoke-KcApi -Token $token -Method PUT -Path "$base/authentication/config/$($child.authenticationConfig)" -Body $body | Out-Null
             } else {
@@ -196,7 +208,7 @@ function Sync-Flow([string]$Alias) {
                 $script:changes++
             }
         }
-        if ($w.authenticatorFlow) { Sync-Flow $w.flowAlias }
+        if (Test-SubFlow $w) { Sync-Flow $w.flowAlias }
     }
 }
 $topFlow = $repo.authenticationFlows | Where-Object { $_.topLevel } | Select-Object -First 1

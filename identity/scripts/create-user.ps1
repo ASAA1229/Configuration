@@ -92,7 +92,7 @@ try {
     Invoke-KcApi -Token $token -Method POST -Path '/admin/realms/asaa/users' -Body $body | Out-Null
     $created = (Invoke-KcApi -Token $token -Method GET -Path "/admin/realms/asaa/users?username=$Username&exact=true")[0].id
     Invoke-KcApi -Token $token -Method PUT -Path "/admin/realms/asaa/users/$created/reset-password" -Body @{ type = 'password'; value = $tempPlain; temporary = $true } | Out-Null
-    $groupRep = (Invoke-KcApi -Token $token -Method GET -Path "/admin/realms/asaa/groups?search=$Group&exact=true")[0]
+    $groupRep = Invoke-KcApi -Token $token -Method GET -Path "/admin/realms/asaa/groups?search=$Group&exact=true" | Select-Object -First 1
     if (-not $groupRep) { throw "Group $Group was not found in realm asaa." }
     Invoke-KcApi -Token $token -Method PUT -Path "/admin/realms/asaa/users/$created/groups/$($groupRep.id)" | Out-Null
     Write-Host "OK   created '$Username' in group '$Group'. First login: change password, then enrol an authenticator app."
