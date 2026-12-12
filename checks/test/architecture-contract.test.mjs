@@ -41,11 +41,20 @@ test("enforcement defaults to audit and real application is NOT_YET_AVAILABLE", 
   for (const k of ["applocker", "wdac", "registry"]) assert.equal(c.enforcement.realApplication[k], "NOT_YET_AVAILABLE");
 });
 
-test("architecture document exists and names every bounded context", () => {
-  const p = join(root, "docs/ARCHITECTURE-endpoint.md");
-  assert.ok(existsSync(p));
-  const doc = readFileSync(p, "utf8").toLowerCase();
-  for (const k of Object.keys(c.contexts)) assert.ok(doc.includes(k), k);
+// The Markdown narrative (docs/ARCHITECTURE-endpoint.md) was removed by decision; the JSON
+// contract is the authoritative architecture record, so each bounded context must describe itself.
+test("every bounded context declares an owner, a responsibility and its exclusions", () => {
+  const names = Object.keys(c.contexts);
+  assert.deepEqual(names.sort(), ["application", "audit", "device", "identity", "policy"]);
+  for (const [name, ctx] of Object.entries(c.contexts)) {
+    assert.ok(typeof ctx.owner === "string" && ctx.owner.trim(), `${name}.owner`);
+    assert.ok(typeof ctx.responsibility === "string" && ctx.responsibility.trim(), `${name}.responsibility`);
+    assert.ok(Array.isArray(ctx.doesNotDo), `${name}.doesNotDo`);
+  }
+  // Owners that cite a repository file must point at a file that exists.
+  for (const [name, ctx] of Object.entries(c.contexts)) {
+    for (const m of ctx.owner.matchAll(/\(([\w./-]+\.\w+)\)/g)) assert.ok(existsSync(join(root, m[1])), `${name} -> ${m[1]}`);
+  }
 });
 
 test("contract contains no secret-looking material", () => {

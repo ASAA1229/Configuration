@@ -1,5 +1,5 @@
 {
-  "$comment": "Machine-readable architecture contract for the endpoint security platform. Human narrative: docs/ARCHITECTURE-endpoint.md. HTTP surface: platform/contracts/openapi.v1.json (backend lane). Validated by checks/test/architecture-contract.test.mjs.",
+  "$comment": "Machine-readable architecture contract for the endpoint security platform. HTTP surface: platform/contracts/openapi.v1.json (backend lane). Validated by checks/test/architecture-contract.test.mjs.",
   "contractVersion": "1.0.0",
   "product": "ASAA endpoint platform: employee laptop and application security",
   "scope": {
