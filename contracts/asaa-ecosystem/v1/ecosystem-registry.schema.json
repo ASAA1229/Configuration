@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "asaa.ecosystem/v1/ecosystem-registry.schema.json",
+  "title": "ASAA ecosystem registry v1",
+  "description": "Shape of ecosystem-registry.json: every ASAA1229 project, its repository and its services. Every project vendors an identical copy and checks it against this schema. Schemas are written inline (no $ref) so the minimal validators used by the projects can check them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "orgId", "projects", "contracts"],
+  "properties": {
+    "schema": { "const": "asaa.ecosystem-registry.v1" },
+    "orgId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "projects": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "repository", "classification", "services"],
+        "properties": {
+          "code": {
+            "enum": ["ASAA", "JARVIS", "TEMPLATES", "PORTFOLIO", "CONFIGURATION", "CLOUD"]
+          },
+          "repository": {
+            "type": "string",
+            "pattern": "^https://github\\.com/ASAA1229/[A-Za-z0-9._-]+$"
+          },
+          "classification": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Optional one-line purpose of the project in the ecosystem"
+          },
+          "services": {
+            "type": "array",
+            "description": "HTTP services of the project. A project without an HTTP service lists an empty array.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["service"],
+              "properties": {
+                "service": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                },
+                "localProdBaseUrl": {
+                  "type": "string",
+                  "pattern": "^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?$"
+                },
+                "devBaseUrl": {
+                  "type": "string",
+                  "pattern": "^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?$"
+                },
+                "manifestPath": { "const": "/.well-known/asaa-service" },
+                "healthPath": {
+                  "type": "string",
+                  "pattern": "^/[A-Za-z0-9._~/-]*$"
+                },
+                "healthNote": { "type": "string", "maxLength": 500 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "contracts": {
+      "type": "object",
+      "required": ["serviceManifest", "eventEnvelope", "correlationHeader"],
+      "properties": {
+        "serviceManifest": { "type": "string", "pattern": "^v[0-9]+$" },
+        "eventEnvelope": { "type": "string", "pattern": "^v[0-9]+$" },
+        "aiGateway": { "type": "string", "maxLength": 200 },
+        "correlationHeader": { "const": "X-Request-ID" }
+      },
+      "additionalProperties": { "type": "string" }
+    }
+  }
+}

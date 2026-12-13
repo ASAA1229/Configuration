@@ -11,6 +11,7 @@
 // event producers are refused on these routes by ASAA; use a dedicated reader client.
 
 import { ApiError, notYetAvailable } from "./errors.mjs";
+import { currentRequestId } from "./request-context.mjs";
 
 export const ASAA_API_VERSION = "v1";
 const EMPLOYEE_PAGE = 200;
@@ -47,12 +48,18 @@ export function createAsaaClient({ baseUrl, serviceToken }, fetchImpl = fetch) {
   const configured = Boolean(baseUrl && serviceToken);
   const root = configured ? `${baseUrl.replace(/\/$/, "")}/api/${ASAA_API_VERSION}` : "";
 
+  // The ecosystem correlation id of the request being served (if any) is forwarded to ASAA.
+  const requestHeaders = () => {
+    const requestId = currentRequestId();
+    return { accept: "application/json", authorization: `Bearer ${serviceToken}`, ...(requestId ? { "x-request-id": requestId } : {}) };
+  };
+
   async function get(path, query = {}) {
     if (!configured) throw notYetAvailable("ASAA integration (ASAA_API_BASE_URL / ASAA_SERVICE_TOKEN)");
     const qs = new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== null)).toString();
     let res;
     try {
-      res = await fetchImpl(`${root}${path}${qs ? `?${qs}` : ""}`, { method: "GET", headers: { accept: "application/json", authorization: `Bearer ${serviceToken}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      res = await fetchImpl(`${root}${path}${qs ? `?${qs}` : ""}`, { method: "GET", headers: requestHeaders(), signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch (err) {
       if (err?.name === "TimeoutError" || err?.name === "AbortError") throw new ApiError(504, "ASAA_TIMEOUT", "ASAA API did not answer in time");
       throw new ApiError(502, "ASAA_UNREACHABLE", "ASAA API could not be reached");
