@@ -2,12 +2,11 @@
 // authentication (user JWT / signed device) and error rendering. Business logic lives in services/*.
 
 import { createServer } from "node:http";
-import { randomUUID } from "node:crypto";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { loadConfig } from "./config.mjs";
-import { migrate, openDb } from "./db.mjs";
+import { migrate, one, openDb } from "./db.mjs";
 import { createAudit } from "./audit.mjs";
 import { createLogger } from "./logger.mjs";
 import { createJwtVerifier } from "./jwt.mjs";
@@ -16,6 +15,8 @@ import { createKeycloakAdmin } from "./keycloak.mjs";
 import { createAsaaClient } from "./asaa-client.mjs";
 import { ApiError, conflict, forbidden, unauthenticated } from "./errors.mjs";
 import { routes } from "./routes.mjs";
+import { REQUEST_ID_HEADER, resolveRequestId, runWithRequestId } from "./request-context.mjs";
+import { buildManifest } from "./manifest.mjs";
 import { createEmployeeService } from "./services/employees.mjs";
 import { createDeviceService } from "./services/devices.mjs";
 import { createPolicyService } from "./services/policies.mjs";
@@ -170,8 +171,7 @@ export function createApp(configOverrides = {}, deps = {}) {
     res.end(payload);
   }
 
-  async function handle(req, res) {
-    const requestId = randomUUID();
+  async function handle(req, res, requestId) {
     const started = process.hrtime.bigint();
     const ip = req.socket.remoteAddress ?? null;
     res.setHeader("x-request-id", requestId);
@@ -191,7 +191,7 @@ export function createApp(configOverrides = {}, deps = {}) {
       if (req.method === "OPTIONS") {
         if (!originAllowed) throw new ApiError(403, "CORS_ORIGIN_DENIED", "Origin is not allowed");
         res.setHeader("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-        res.setHeader("access-control-allow-headers", "Authorization, Content-Type");
+        res.setHeader("access-control-allow-headers", "Authorization, Content-Type, X-Request-Id");
         res.setHeader("access-control-max-age", "600");
         status = 204;
         return send(res, 204);
@@ -210,6 +210,15 @@ export function createApp(configOverrides = {}, deps = {}) {
           await pipeline(createReadStream(t.file), res);
           return;
         }
+      }
+      if (path === "/.well-known/asaa-service") {
+        if (req.method !== "GET" && req.method !== "HEAD") { res.setHeader("allow", "GET, HEAD"); throw new ApiError(405, "METHOD_NOT_ALLOWED", "Method not allowed for this path"); }
+        let dbOk = true;
+        try { one(db, "SELECT 1"); } catch { dbOk = false; }
+        status = 200;
+        const manifest = JSON.stringify(buildManifest({ config, dbOk, now: now() }));
+        res.writeHead(200, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(manifest) });
+        return res.end(req.method === "HEAD" ? undefined : manifest);
       }
       const { route, params, pathMatched } = match(req.method, path);
       if (!route) throw pathMatched ? new ApiError(405, "METHOD_NOT_ALLOWED", "Method not allowed for this path") : new ApiError(404, "NOT_FOUND", "No such endpoint");
@@ -263,7 +272,9 @@ export function createApp(configOverrides = {}, deps = {}) {
     }
   }
 
-  const server = createServer((req, res) => { handle(req, res).catch((err) => { logger.error("handler crashed", { error: err?.message }); res.destroy(); }); });
+  // Ecosystem correlation: reuse a valid incoming X-Request-ID, otherwise generate one. The id is echoed, logged, written to
+  // audit records and, through the async request context, forwarded on outbound ASAA calls.
+  const server = createServer((req, res) => { const requestId = resolveRequestId(req.headers[REQUEST_ID_HEADER]); runWithRequestId(requestId, () => handle(req, res, requestId)).catch((err) => { logger.error("handler crashed", { error: err?.message }); res.destroy(); }); });
   server.headersTimeout = 20_000;
   server.requestTimeout = 10 * 60_000;
 
