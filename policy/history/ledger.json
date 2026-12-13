@@ -532,6 +532,37 @@
       },
       "prevEntryHash": "80da4efcfeabde0c2790393ca75b262d87404fa143ff58afd99241a6fa06f82b",
       "entryHash": "537288f2e6f0ebd033881ebbc8f8a67cb479835ca61a1fbc3cd1ceeea142e742"
+    },
+    {
+      "seq": 43,
+      "file": "policy/approval-requests.json",
+      "sha256": "cc4ba72de368ee4a6177733363e40b057a303fed10048317fc868d6fdefed18f",
+      "action": "request",
+      "reason": "approval request REQ-20261213-103EDD88 created",
+      "approvalId": null,
+      "actor": "claude-code",
+      "recordedAt": "2026-12-13T11:41:55.849Z",
+      "prevEntryHash": "537288f2e6f0ebd033881ebbc8f8a67cb479835ca61a1fbc3cd1ceeea142e742",
+      "entryHash": "28d0540dc717d23ac9acc837902655804dbc7023306b459e0c561f49008be4cc"
+    },
+    {
+      "seq": 44,
+      "file": "policy/approved-dependencies.json",
+      "sha256": "99fa9dac1faa34133174b3272a83a423af861becd2cdd413b5a0269553cd8f1c",
+      "action": "snapshot",
+      "reason": "dependency snapshot refreshed",
+      "approvalId": "APPROVAL-2026-12-13-001",
+      "actor": "owner",
+      "recordedAt": "2026-12-13T11:42:21.588Z",
+      "details": {
+        "added": 1,
+        "removed": 0,
+        "specChanged": 0,
+        "occurrenceChanged": 0,
+        "entries": 208
+      },
+      "prevEntryHash": "28d0540dc717d23ac9acc837902655804dbc7023306b459e0c561f49008be4cc",
+      "entryHash": "35c43f3304ab39495120b7a06fac40370e6a58275730de6b2f1d0740be1c0a47"
     }
   ]
 }

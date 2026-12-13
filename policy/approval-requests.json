@@ -328,6 +328,31 @@
       "decidedBy": "owner",
       "decidedAt": "2026-12-12",
       "approvalId": "APPROVAL-2026-12-12-007"
+    },
+    {
+      "id": "REQ-20261213-103EDD88",
+      "status": "approved",
+      "createdAt": "2026-12-13T11:41:55.696Z",
+      "requestedBy": "claude-code",
+      "reason": "dependency or image changes detected by check-dependency-approval",
+      "items": [
+        {
+          "findingId": "DEP-NEW:a70f8fc303",
+          "code": "DEP-NEW",
+          "inventoryId": "dep-5c8d3628e0c6",
+          "repo": "JARVIS",
+          "subject": "JARVIS package.json [dependencies]: telegram",
+          "ownerAction": "approve-or-remove"
+        }
+      ],
+      "suggestedCovers": [
+        {
+          "inventoryId": "dep-5c8d3628e0c6"
+        }
+      ],
+      "decidedBy": "owner",
+      "decidedAt": "2026-12-13",
+      "approvalId": "APPROVAL-2026-12-13-001"
     }
   ]
 }

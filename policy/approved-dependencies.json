@@ -2,10 +2,10 @@
   "schema": "asaa.configuration.approved-dependencies.v2",
   "description": "Owner-approved baseline of every npm, Python and Docker dependency in the ASAA project repositories at the time of this snapshot. Any later addition or change fails checks/check-dependency-approval.mjs until the owner approves it (policy/install-import-policy.json) and the snapshot is refreshed.",
   "generatedBy": "checks/check-dependency-approval.mjs --snapshot --approval-id",
-  "approvalId": "APPROVAL-2026-12-12-007",
+  "approvalId": "APPROVAL-2026-12-13-001",
   "counts": {
     "docker": 17,
-    "npm": 185,
+    "npm": 186,
     "python": 5
   },
   "dependencies": [
@@ -393,6 +393,14 @@
       "section": "dependencies",
       "name": "qrcode",
       "spec": "1.5.4"
+    },
+    {
+      "repo": "JARVIS",
+      "ecosystem": "npm",
+      "manifest": "package.json",
+      "section": "dependencies",
+      "name": "telegram",
+      "spec": "2.26.22"
     },
     {
       "repo": "JARVIS",
