@@ -1,37 +1,64 @@
 # Configuration — Enterprise Endpoint and Workstation Control Platform — Project Status
 
-**Last documentation review:** 2026-12-13  
-**Working branch:** `new`  
-**Scope:** Documentation and epic files only; no implementation or non-documentation files changed.
+**Review date:** 2026-12-14  
+**Reporting window:** 2026-12-13 00:00–23:59 Asia/Kolkata  
+**Working branch:** new  
+**Code evidence head before this documentation update:** a0ca4cb335b10cbaaf10be91aa5c7a5435196b4d
 
 ## Purpose
 
-An enterprise-managed endpoint/workstation access and restriction platform. The intended experience provides approved applications through a company portal, verifies user login with authenticator-style approval using Google Authenticator, and applies global protection before normal system access is granted.
+Configuration is a coding project for enterprise-managed endpoint/workstation access and restriction. Its target behavior includes approved apps through a company portal, identity verification, Google Authenticator-compatible TOTP approval, and global protection before normal system access.
 
-## Progress baseline
+## Progress
 
-- Previous recorded estimate: **12% (historical estimate dated 2026-11-20; not a current measurement)**.
-- Current percentage: **Not recalculated.** The prior figure is historical and must not be represented as a current verified measurement.
-- Current status: **Documentation baseline established; implementation and operational status require evidence-based revalidation.**
+**Current evidence-based progress: 54.2%** across six registered epics.
 
-## Workstream status
+Scoring: VERIFIED COMPLETE = 1.00; IMPLEMENTED BUT NOT VERIFIED = 0.75; PARTIALLY COMPLETE = 0.50; NOT STARTED = 0; BLOCKED = 0. Each registered epic is equally weighted. Progress is not release readiness.
 
-| Workstream | Status | Evidence required |
+Calculation: (3 × 0.75 + 2 × 0.50 + 0) / 6 = 54.2%. The historical 12% estimate is not comparable.
+
+## Component status
+
+| Epic | State | Evidence / remaining acceptance |
 |---|---|---|
-| Requirements and scope | Revalidation required | Approved requirements and acceptance criteria |
-| Development / content delivery | Not re-assessed | Traceability from epics to delivered capability or published content |
-| Testing / quality | Not re-assessed | Relevant automated/manual validation evidence |
-| DevOps / publishing | Not re-assessed | CI, artifact or publishing records where applicable |
-| Operations / maintenance | Not re-assessed | Ownership, monitoring, support and recovery guidance |
-| Release readiness | Not assessed | Mandatory gates and approval evidence |
+| CFG-EPIC-01 — Identity and strong authentication | IMPLEMENTED BUT NOT VERIFIED | Live disposable Keycloak tests cover TOTP, recovery, PKCE clients and backend JWT validation; physical Google Authenticator/device acceptance remains. |
+| CFG-EPIC-02 — Global protection and policy enforcement | PARTIALLY COMPLETE | Cross-repository policy CI passes; actual endpoint fail-closed enforcement on managed Windows devices is not verified. |
+| CFG-EPIC-03 — Managed application portal | PARTIALLY COMPLETE | Web tests pass; real portal app availability, installation restriction and update behavior on enrolled endpoints remain. |
+| CFG-EPIC-04 — Configuration and policy lifecycle | IMPLEMENTED BUT NOT VERIFIED | Policy schemas, approval inventory, pinned image checks and ledger chain pass; live drift and rollout acceptance remain. |
+| CFG-EPIC-05 — Approval, history and recovery | IMPLEMENTED BUT NOT VERIFIED | Owner-delegated GramJS approval recorded; ledger and backup/restore tests pass; full production rollback acceptance remains. |
+| CFG-EPIC-06 — Monitoring and enterprise rollout | NOT STARTED | No production endpoint rollout or operational monitoring acceptance was evidenced. |
 
-## Next review
+## Previous-day activity — 13 December
 
-1. Reconcile this baseline with the current repository contents and approved requirements.
-2. Update epic and pending-work status with evidence, owners and dependencies.
-3. Calculate progress only from verifiable acceptance criteria.
-4. Record test, CI and release outcomes with links and timestamps.
+- PR #56 merged ecosystem registry integration and request tracing; merge commit 9850f430e8648a4a26cf2983e0f21ea5389e6c6c.
+- PR #57 merged Configuration server healthcheck alignment to /api/v1/health; merge commit d9acece96b8ed6e6ae228a35f4a6a8132d446b9b.
+- PR #58 recorded owner-delegated approval for JARVIS telegram 2.26.22; merge commit a0ca4cb335b10cbaaf10be91aa5c7a5435196b4d at 17:26:27 IST.
+- PRs #49–#55 also included branch/baseline synchronization. PR #53 change-control run 49023244041 failed because owner-authorized-promotion was absent and the PR body was incomplete.
+- No open issues or PRs remain in the current snapshot.
 
-## Change control
+## CI evidence
 
-Documentation updates are made on `new`. Promotion follows `new → dev → main` through pull requests; do not skip stages or merge automatically.
+- Platform CI run 49106525854 — PASS on code head a0ca4cb335b10cbaaf10be91aa5c7a5435196b4d. Core/web tests, dependency approvals, digest-pinned image checks, migrations, backup/restore, identity realm tests, deployment-file validation, employee E2E, static analysis and backend tests passed.
+- Cross-repository policy CI run 49106525839 — PASS; cross-project policy checks passed after the JARVIS Telegram dependency approval was recorded.
+- Live Keycloak run 49023243822 — PASS on earlier new-head 246625de6193790cbb576714562eca090402aaba. The live job tested TOTP valid/expired/wrong/replayed cases, recovery/reset/brute force, real PKCE clients and backend JWT validation. This does not prove Google Authenticator on a physical managed device.
+- Reporting-window Actions query: 44 runs, 35 success and 9 failure. Earlier failures include change-control failures on promotion PRs; current new-head Platform and policy runs pass.
+
+## Current-state snapshot
+
+- Repository: public, unarchived; default branch main.
+- Standard branches present: fix, test, new, dev, main.
+- Current heads: main 81056f1da27f759ac80bcfbb77b5bc3cd38abdc7; dev 46e2a900d314e13c584e81189dfa2648bcd4018b; new a0ca4cb335b10cbaaf10be91aa5c7a5435196b4d; fix and test both e220fa1083e03c767da3053fdbe81981874923b9.
+- Open issues: 0. Open PRs: 0. GitHub releases: none.
+- Detailed branch rules/review enforcement: NOT VERIFIED.
+- Jenkins execution: NOT VERIFIED; no connected Jenkins evidence.
+- No deployment or release recorded.
+
+## Highest-impact remaining work
+
+1. Test Google Authenticator-compatible TOTP enrollment and approval on a physical device and real managed endpoint.
+2. Verify global protection fail-closed behavior before the workstation becomes usable.
+3. Test approved application portal install/update/deny behavior on enrolled endpoints.
+4. Complete policy drift, approval, audit history and rollback acceptance.
+5. Add monitoring, compliance evidence and staged enterprise rollout controls.
+
+Owner-controlled branch promotion timing is not a blocker. Paid Nexus integration remains intentionally paused and is not a blocker. No promotion, merge, deployment, setting change or implementation change was performed by this monitoring update.
