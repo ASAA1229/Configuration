@@ -1,24 +1,18 @@
 # Epic Status — Configuration — Enterprise Endpoint and Workstation Control Platform
 
-**Review date:** 2026-12-13  
-**Branch:** `new`
+**Review date:** 2026-12-14  
+**Reporting window:** 2026-12-13 Asia/Kolkata  
+**Evidence head:** new / a0ca4cb335b10cbaaf10be91aa5c7a5435196b4d
 
-Epic states are planning/revalidation states, not claims of completed implementation.
+| Epic | State | Score | Evidence / next acceptance |
+|---|---|---:|---|
+| CFG-EPIC-01 — Identity and strong authentication | IMPLEMENTED BUT NOT VERIFIED | 0.75 | Live Keycloak TOTP/PKCE/JWT tests pass in 49023243822; physical Google Authenticator device flow NOT TESTED. |
+| CFG-EPIC-02 — Global protection and policy enforcement | PARTIALLY COMPLETE | 0.50 | Cross-repository policy run 49106525839 passes; endpoint fail-closed behavior NOT TESTED on physical devices. |
+| CFG-EPIC-03 — Managed application portal | PARTIALLY COMPLETE | 0.50 | Platform web tests pass in 49106525854; live app install/update restriction not verified. |
+| CFG-EPIC-04 — Configuration and policy lifecycle | IMPLEMENTED BUT NOT VERIFIED | 0.75 | Policy schemas, dependency approvals, image pinning and ledger checks pass; live drift/rollback acceptance open. |
+| CFG-EPIC-05 — Approval, history and recovery | IMPLEMENTED BUT NOT VERIFIED | 0.75 | PR #58 approval record and Platform CI backup/restore pass; live endpoint rollback not verified. |
+| CFG-EPIC-06 — Monitoring and enterprise rollout | NOT STARTED | 0.00 | No production rollout or monitoring acceptance evidence. |
 
-| Epic | Name | Status | Exit evidence |
-|---|---|---|---|
-| CFG-EPIC-01 | Identity and strong authentication | Planned / revalidation required | Approved scope, acceptance criteria, traceability and quality evidence |
-| CFG-EPIC-02 | Global protection and policy enforcement | Planned / revalidation required | Approved scope, acceptance criteria, traceability and quality evidence |
-| CFG-EPIC-03 | Managed application portal | Planned / revalidation required | Approved scope, acceptance criteria, traceability and quality evidence |
-| CFG-EPIC-04 | Configuration and policy lifecycle | Planned / revalidation required | Approved scope, acceptance criteria, traceability and quality evidence |
-| CFG-EPIC-05 | Approval, history and recovery | Planned / revalidation required | Approved scope, acceptance criteria, traceability and quality evidence |
-| CFG-EPIC-06 | Monitoring and enterprise rollout | Planned / revalidation required | Approved scope, acceptance criteria, traceability and quality evidence |
+**Overall:** 54.2% = (0.75 + 0.50 + 0.50 + 0.75 + 0.75 + 0) / 6.
 
-## Status rules
-
-- **Planned:** accepted scope exists; delivery is not yet verified.
-- **In progress:** work is known, but acceptance evidence is incomplete or unverified.
-- **Blocked:** a documented dependency prevents progress; record the dependency and owner.
-- **Complete:** every approved acceptance criterion is verified and evidence is linked.
-
-No epic is marked complete by this documentation pass.
+Current new-head Platform and cross-repository policy CI pass. Physical endpoint and production acceptance remain separate release gates.
