@@ -47,7 +47,7 @@ Calculation: (3 × 0.75 + 2 × 0.50 + 0) / 6 = 54.2%. The historical 12% estimat
 
 - Repository: public, unarchived; default branch main.
 - Standard branches present: fix, test, new, dev, main.
-- Current heads: main 81056f1da27f759ac80bcfbb77b5bc3cd38abdc7; dev 46e2a900d314e13c584e81189dfa2648bcd4018b; new a0ca4cb335b10cbaaf10be91aa5c7a5435196b4d; fix and test both e220fa1083e03c767da3053fdbe81981874923b9.
+- Branch heads at code-evidence snapshot before this documentation-only update: main 81056f1da27f759ac80bcfbb77b5bc3cd38abdc7; dev 46e2a900d314e13c584e81189dfa2648bcd4018b; new a0ca4cb335b10cbaaf10be91aa5c7a5435196b4d; fix and test both e220fa1083e03c767da3053fdbe81981874923b9.
 - Open issues: 0. Open PRs: 0. GitHub releases: none.
 - Detailed branch rules/review enforcement: NOT VERIFIED.
 - Jenkins execution: NOT VERIFIED; no connected Jenkins evidence.
