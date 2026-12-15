@@ -19,3 +19,9 @@
 ## Change-control note
 
 PR #53 change-control run 49023244041 failed because the new-to-dev promotion lacked owner-authorized-promotion and required PR body sections. No promotion was performed by this monitor. Nexus is paused and is not a blocker.
+
+
+## Monitoring addendum — 2026-12-15
+
+- **PR #59 hosting configuration:** `fix-vercel-config` → `new`, commit `87fa5e320c14d69f9913eba202ef3ced34efbe5b`; Platform CI 49339136128, policy CI 49339136117 and Organization gates 49339136785 passed. PR remains open; actual deployment and runtime are NOT VERIFIED.
+- Critical endpoint work remains: physical Google Authenticator-compatible enrollment/approval; prove fail-closed global protection before workstation access; validate company-portal app install/update/deny on managed Windows endpoints; complete drift, audit and rollback acceptance; define monitoring and staged enterprise rollout. Jenkins and alert-dashboard state remain NOT VERIFIED.
