@@ -21,3 +21,8 @@
 ## Release decision
 
 Do not release to managed endpoints. Complete physical Google Authenticator testing, fail-closed endpoint enforcement, app portal restrictions, policy drift/rollback, monitoring and staged rollout, then obtain owner approval. No deployment or release tag was recorded. Branch promotion remains owner-controlled; paid Nexus is paused and is not a blocker.
+
+
+## Monitoring addendum — 2026-12-15
+
+**Decision remains NO-GO for managed-endpoint release.** PR #59 static Vercel config passed Platform CI 49339136128, Organization Policy CI 49339136117 and Organization gates 49339136785, but is unmerged and does not prove deployment. Physical Google Authenticator/device flow, fail-closed global protection, app restrictions on enrolled Windows devices, policy drift/rollback, monitoring, staged rollout and owner approval remain NOT VERIFIED.
