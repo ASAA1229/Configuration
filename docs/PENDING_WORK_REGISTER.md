@@ -25,3 +25,9 @@ PR #53 change-control run 49023244041 failed because the new-to-dev promotion la
 
 - **PR #59 hosting configuration:** `fix-vercel-config` → `new`, commit `87fa5e320c14d69f9913eba202ef3ced34efbe5b`; Platform CI 49339136128, policy CI 49339136117 and Organization gates 49339136785 passed. PR remains open; actual deployment and runtime are NOT VERIFIED.
 - Critical endpoint work remains: physical Google Authenticator-compatible enrollment/approval; prove fail-closed global protection before workstation access; validate company-portal app install/update/deny on managed Windows endpoints; complete drift, audit and rollback acceptance; define monitoring and staged enterprise rollout. Jenkins and alert-dashboard state remain NOT VERIFIED.
+
+## Monitoring addendum — 2026-12-16
+
+- Organization Policy CI run 49450554679 passed at 08:23–08:24 IST, including Configuration unit tests and cross-repository policy checks. This verifies the policy test scope only; no endpoint code or configuration was changed.
+- PR #59 remains open and was not updated during 2026-12-15. Its earlier Platform CI 49339136128, policy CI 49339136117 and Organization gates 49339136785 passed on 2026-12-14; actual hosting/deployment remains NOT VERIFIED.
+- Critical endpoint work remains: verify Google Authenticator-compatible enrollment and approval on a physical device; prove fail-closed protection before workstation access; test approved app listing/install/update/deny on managed Windows endpoints; complete drift detection, history and rollback; define monitoring and staged rollout. Jenkins and GitHub alert-dashboard access remain NOT VERIFIED.
