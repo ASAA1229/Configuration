@@ -1,24 +1,33 @@
 # Pending Work Register — Configuration — Enterprise Endpoint and Workstation Control Platform
 
-**Review date:** 2026-12-13  
-**Branch:** `new`
+**Review date:** 2026-12-14  
+**Reporting window:** 2026-12-13 Asia/Kolkata  
+**Evidence head:** new / a0ca4cb335b10cbaaf10be91aa5c7a5435196b4d
 
-Items remain **to be verified** until reviewed against repository evidence. This prevents unsupported completion or failure claims.
+| ID | Priority | Area | Pending work | State | Evidence / acceptance required |
+|---|---|---|---|---|---|
+| CFG-PW-01 | Critical | Identity | Verify Google Authenticator-compatible enrollment and approval on a physical managed device. | IMPLEMENTED BUT NOT VERIFIED | Live Keycloak TOTP/PKCE/JWT tests pass in 49023243822; physical device NOT TESTED. |
+| CFG-PW-02 | Critical | Global protection | Prove workstation startup remains blocked until identity and global protection checks pass. | PARTIALLY COMPLETE | Policy CI 49106525839 passes; real endpoint fail-closed behavior NOT TESTED. |
+| CFG-PW-03 | High | App portal | Test approved app listing, install, update, deny and rollback on enrolled Windows endpoints. | PARTIALLY COMPLETE | Platform web tests pass; endpoint runtime acceptance absent. |
+| CFG-PW-04 | High | Policy lifecycle | Verify signed policy distribution, drift detection, history and safe rollback. | IMPLEMENTED BUT NOT VERIFIED | Policy schema/ledger checks pass; live endpoint drift/rollback not evidenced. |
+| CFG-PW-05 | High | Approvals / recovery | Reconcile owner approval records and test approval audit plus endpoint recovery. | IMPLEMENTED BUT NOT VERIFIED | PR #58 recorded owner-delegated approval; backup/restore tests pass in 49106525854. |
+| CFG-PW-06 | High | Monitoring / rollout | Define compliance telemetry, monitoring, support, staged enrollment and incident response. | NOT STARTED | No production rollout evidence. |
+| CFG-PW-07 | Medium | Security | Verify GitHub dependency/code-scanning alert dashboard independently of policy CI. | NOT VERIFIED | Current dependency approval/image pin checks pass; alert dashboard access unavailable. |
+| CFG-PW-08 | Medium | DevOps | Verify Jenkins pipeline execution and deployment credentials without exposing secrets. | NOT VERIFIED | No connected Jenkins evidence. |
+| CFG-PW-09 | High | Release | Complete physical endpoint acceptance, fail-closed validation, rollback drill and owner release approval. | NOT STARTED | No release tag or deployment recorded. |
 
-| ID | Area | Pending work | Status |
-|---|---|---|---|
-| PW-01 | Requirements | Reconcile approved requirements, scope and acceptance criteria with current repository contents. | To be verified |
-| PW-02 | Delivery | Reconcile requirements with current source and architecture. | To be verified |
-| PW-03 | Delivery | Map epics and stories to delivered, partial and missing outcomes. | To be verified |
-| PW-04 | Quality | Inventory relevant automated/manual validation and record passed, failed and skipped results separately. | To be verified |
-| PW-05 | DevOps / Publishing | Review CI, artifact, publishing and deployment evidence where applicable. | To be verified |
-| PW-06 | Security / Operations | Review access, secrets, monitoring, ownership and recovery evidence where applicable. | To be verified |
-| PW-07 | Release / Governance | Prepare applicable readiness gates, approval record and rollback or publication-recovery guidance. | To be verified |
+## Change-control note
 
-## Detailed review focus
+PR #53 change-control run 49023244041 failed because the new-to-dev promotion lacked owner-authorized-promotion and required PR body sections. No promotion was performed by this monitor. Nexus is paused and is not a blocker.
 
-Reconcile requirements with current source and architecture; define identity and Google Authenticator integration boundaries; specify global protection fail-closed behavior; verify portal and application policy scope; inventory policy templates, environment configuration and drift detection; define approval/history/rollback flows; assess secrets and monitoring integration; inventory tests, CI, deployment and recovery evidence.
 
-## Evidence policy
+## Monitoring addendum — 2026-12-15
 
-Record the exact file, issue, pull request, test run or CI run that proves each status. Do not mark skipped tests as passed. Do not modify code, scripts, workflows, tests, configuration or dependencies within this documentation-only scope.
+- **PR #59 hosting configuration:** `fix-vercel-config` → `new`, commit `87fa5e320c14d69f9913eba202ef3ced34efbe5b`; Platform CI 49339136128, policy CI 49339136117 and Organization gates 49339136785 passed. PR remains open; actual deployment and runtime are NOT VERIFIED.
+- Critical endpoint work remains: physical Google Authenticator-compatible enrollment/approval; prove fail-closed global protection before workstation access; validate company-portal app install/update/deny on managed Windows endpoints; complete drift, audit and rollback acceptance; define monitoring and staged enterprise rollout. Jenkins and alert-dashboard state remain NOT VERIFIED.
+
+## Monitoring addendum — 2026-12-16
+
+- Organization Policy CI run 49450554679 passed at 08:23–08:24 IST, including Configuration unit tests and cross-repository policy checks. This verifies the policy test scope only; no endpoint code or configuration was changed.
+- PR #59 remains open and was not updated during 2026-12-15. Its earlier Platform CI 49339136128, policy CI 49339136117 and Organization gates 49339136785 passed on 2026-12-14; actual hosting/deployment remains NOT VERIFIED.
+- Critical endpoint work remains: verify Google Authenticator-compatible enrollment and approval on a physical device; prove fail-closed protection before workstation access; test approved app listing/install/update/deny on managed Windows endpoints; complete drift detection, history and rollback; define monitoring and staged rollout. Jenkins and GitHub alert-dashboard access remain NOT VERIFIED.
