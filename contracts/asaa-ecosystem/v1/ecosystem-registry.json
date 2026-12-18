@@ -1,0 +1,103 @@
+{
+  "schema": "asaa.ecosystem-registry.v1",
+  "orgId": "asaa",
+  "projects": [
+    {
+      "code": "ASAA",
+      "repository": "https://github.com/ASAA1229/ASAA",
+      "classification": "Professional",
+      "services": [
+        {
+          "service": "asaa-api",
+          "localProdBaseUrl": "http://127.0.0.1:8101",
+          "devBaseUrl": "http://127.0.0.1:8001",
+          "manifestPath": "/.well-known/asaa-service"
+        },
+        { "service": "asaa-portal", "localProdBaseUrl": "http://127.0.0.1:8100", "devBaseUrl": "http://127.0.0.1:5173" }
+      ]
+    },
+    {
+      "code": "JARVIS",
+      "repository": "https://github.com/ASAA1229/JARVIS",
+      "classification": "Professional",
+      "services": [
+        { "service": "jarvis", "devBaseUrl": "http://127.0.0.1:3000", "manifestPath": "/.well-known/asaa-service" },
+        {
+          "service": "jarvis-ai-gateway",
+          "devBaseUrl": "http://127.0.0.1:3100",
+          "healthPath": "/v1/health",
+          "healthNote": "Liveness only (not a service manifest). Port is whatever JARVIS_SITE_GATEWAY_PORT is set to; 3100 is the ecosystem convention, not a built-in default."
+        }
+      ]
+    },
+    {
+      "code": "TEMPLATES",
+      "repository": "https://github.com/ASAA1229/Templates",
+      "classification": "Professional",
+      "services": [
+        {
+          "service": "templates-api",
+          "localProdBaseUrl": "http://127.0.0.1:8201",
+          "devBaseUrl": "http://127.0.0.1:4000",
+          "manifestPath": "/.well-known/asaa-service"
+        },
+        {
+          "service": "templates-web",
+          "localProdBaseUrl": "http://127.0.0.1:8200",
+          "devBaseUrl": "http://127.0.0.1:5000"
+        }
+      ]
+    },
+    {
+      "code": "PORTFOLIO",
+      "repository": "https://github.com/ASAA1229/Portfolio",
+      "classification": "Professional",
+      "services": [
+        {
+          "service": "portfolio",
+          "localProdBaseUrl": "http://127.0.0.1:8300",
+          "manifestPath": "/.well-known/asaa-service"
+        }
+      ]
+    },
+    {
+      "code": "CONFIGURATION",
+      "repository": "https://github.com/ASAA1229/Configuration",
+      "classification": "Professional",
+      "role": "Configuration governance (policy checks, environments, dependency approvals), the device and employee configuration platform, and the ASAA Keycloak realm",
+      "services": [
+        {
+          "service": "config-server",
+          "localProdBaseUrl": "http://127.0.0.1:8090",
+          "devBaseUrl": "http://127.0.0.1:8443",
+          "manifestPath": "/.well-known/asaa-service"
+        },
+        {
+          "service": "asaa-configuration",
+          "devBaseUrl": "http://127.0.0.1:8290",
+          "manifestPath": "/.well-known/asaa-service"
+        }
+      ]
+    },
+    {
+      "code": "CLOUD",
+      "repository": "https://github.com/ASAA1229/cloud",
+      "classification": "Professional",
+      "role": "ASAA Cloud control-plane console (identity, tenancy and audit foundation)",
+      "services": [
+        {
+          "service": "asaa-cloud-console",
+          "localProdBaseUrl": "http://127.0.0.1:8080",
+          "devBaseUrl": "http://127.0.0.1:8080",
+          "manifestPath": "/.well-known/asaa-service"
+        }
+      ]
+    }
+  ],
+  "contracts": {
+    "serviceManifest": "v1",
+    "eventEnvelope": "v1",
+    "aiGateway": "openai-chat-completions-subset (JARVIS /v1)",
+    "correlationHeader": "X-Request-ID"
+  }
+}

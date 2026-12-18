@@ -1,8 +1,13 @@
 // Configuration service: a read-only, loopback-only HTTP API over the Configuration checks. Standard library only.
 // Contract: api/config-service.openapi.json. Usage: node checks/service.mjs [--port 8290]
 // Only GET is served. Secret references are never resolved; no secret values are read or returned.
+// Ecosystem integration: GET /.well-known/asaa-service serves the ASAA service manifest
+// (contracts/asaa-ecosystem/v1/service-manifest.schema.json) and every response carries X-Request-ID (a valid incoming
+// value is reused, otherwise a new UUID), which is also written to the one-line JSON request log.
 
 import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONFIG_ROOT, readJson } from "./lib/env.mjs";
 import { runAll } from "./check-all.mjs";
@@ -16,8 +21,38 @@ export const DEFAULT_PORT = 8290;
 export const HOST = "127.0.0.1";
 const ENV_NAME = /^[a-z][a-z0-9-]*$/;
 const OPENAPI_PATH = join(CONFIG_ROOT, "api", "config-service.openapi.json");
+export const SERVICE_ID = "asaa-configuration";
+export const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{8,64}$/;
+const COMMIT = /^[0-9a-f]{7,40}$/;
+const ENVIRONMENTS = new Set(["development", "test", "staging", "production", "local-prod"]);
+
+export const resolveRequestId = (header) => (typeof header === "string" && REQUEST_ID_PATTERN.test(header) ? header : randomUUID());
+
+function releaseVersion() {
+  try { return readFileSync(join(CONFIG_ROOT, "deploy", "release", "VERSION"), "utf8").trim().slice(0, 64) || "0.0.0"; } catch { return "0.0.0"; }
+}
+
+export function buildManifest(env = process.env, now = new Date()) {
+  const version = configurationVersion();
+  const commit = typeof version?.commit === "string" && COMMIT.test(version.commit) ? version.commit : null;
+  const ledgerOk = version?.ledger?.chainOk === true;
+  return {
+    schema: "asaa.service-manifest.v1",
+    service: SERVICE_ID,
+    project: "CONFIGURATION",
+    version: releaseVersion(),
+    commit,
+    environment: ENVIRONMENTS.has(env.CONFIG_ENVIRONMENT) ? env.CONFIG_ENVIRONMENT : "development",
+    status: ledgerOk ? "ok" : "degraded",
+    checkedAt: now.toISOString(),
+    checks: { historyLedger: ledgerOk ? "ok" : "degraded" },
+    capabilities: ["configuration.policy-checks", "configuration.environments", "configuration.inventory"],
+    contracts: { serviceManifest: "v1" },
+  };
+}
 
 const routes = {
+  "/.well-known/asaa-service": () => [200, buildManifest()],
   "/v1/health": () => [200, { status: "ok", service: "asaa-configuration", configurationVersion: configurationVersion() }],
   "/v1/openapi.json": () => [200, readJson(OPENAPI_PATH)],
   "/v1/environments": () => [200, { environments: listEnvironments(), default: defaultEnvironmentName() }],
@@ -61,11 +96,16 @@ export function handle(method, rawUrl) {
   }
 }
 
-export function createService() {
+// log: receives one JSON line per request (default stdout); pass () => {} to silence it.
+export function createService({ log = (line) => process.stdout.write(line + "\n") } = {}) {
   return createServer((req, res) => {
+    const requestId = resolveRequestId(req.headers["x-request-id"]);
     const { status, body, headers } = handle(req.method, req.url ?? "/");
-    res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", ...headers });
+    res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "x-request-id": requestId, ...headers });
     res.end(JSON.stringify(body));
+    let path = "/";
+    try { path = new URL(req.url ?? "/", `http://${HOST}`).pathname; } catch { /* malformed URL: logged as / */ }
+    log(JSON.stringify({ ts: new Date().toISOString(), level: "info", msg: "request", service: SERVICE_ID, requestId, method: req.method, path, status }));
   });
 }
 

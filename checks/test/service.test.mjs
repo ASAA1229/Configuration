@@ -61,7 +61,7 @@ test("non-GET methods and unknown paths are refused", () => {
 });
 
 test("service listens on loopback and answers over HTTP", async () => {
-  const server = createService();
+  const server = createService({ log: () => {} });
   await new Promise((r) => server.listen(0, HOST, r));
   try {
     const base = `http://${HOST}:${server.address().port}`;

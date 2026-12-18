@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "asaa.ecosystem/v1/event-envelope.schema.json",
+  "title": "ASAA ecosystem event envelope v1",
+  "description": "Envelope for events POSTed to ASAA at /api/v1/integration/events. `id` is the idempotency key: re-delivery of the same id must be accepted without creating a duplicate.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["specversion", "id", "source", "type", "time", "orgId", "project", "data"],
+  "properties": {
+    "specversion": { "const": "asaa.event.v1" },
+    "id": { "type": "string", "format": "uuid" },
+    "source": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,39}$",
+      "description": "Producing service id (same as service-manifest.service)"
+    },
+    "type": {
+      "type": "string",
+      "pattern": "^(asaa|jarvis|templates|portfolio|configuration|cloud|ci)\\.[a-z0-9-]+(\\.[a-z0-9-]+){1,3}$",
+      "description": "Dotted event type, producer-prefixed, e.g. templates.generation.completed, templates.release.published, jarvis.task.completed, jarvis.security.alert, configuration.policy.checked, ci.build.completed"
+    },
+    "time": { "type": "string", "format": "date-time" },
+    "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "description": "ASAA org_id the event belongs to" },
+    "project": { "enum": ["ASAA", "JARVIS", "TEMPLATES", "PORTFOLIO", "CONFIGURATION", "CLOUD"] },
+    "subject": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9._:/-]{1,200}$",
+      "description": "Resource the event is about, producer-scoped id, e.g. generation/<uuid>"
+    },
+    "correlationId": { "type": "string", "pattern": "^[A-Za-z0-9._-]{8,64}$" },
+    "severity": { "enum": ["info", "warning", "critical"], "default": "info" },
+    "data": {
+      "type": "object",
+      "description": "Type-specific payload. MUST NOT contain secrets, credentials, tokens, raw personal data or file contents. Max 16 KiB serialized."
+    }
+  }
+}

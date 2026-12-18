@@ -152,6 +152,18 @@
           "inventoryId": "dep-07f25a90f7e3"
         }
       ]
+    },
+    {
+      "id": "APPROVAL-2026-12-13-001",
+      "date": "2026-12-13",
+      "approver": "owner",
+      "what": "JARVIS telegram 2.26.22 (GramJS, MTProto client for owner-account Telegram sign-in by phone number + login code; npm audit 0 vulnerabilities). Its transitive install scripts stay disabled via package.json allowScripts=false: bufferutil 4.2.0 and utf-8-validate 5.0.10 (optional native speed-ups with pure-JS fallbacks) and es5-ext 0.10.64 (postinstall notice only).",
+      "why": "Owner (ASAA1229) delegated all approvals except payments and credentials on 2026-12-13 and asked for Telegram phone-number sign-in; recorded by Claude Code as the owner's delegate.",
+      "covers": [
+        {
+          "inventoryId": "dep-5c8d3628e0c6"
+        }
+      ]
     }
   ]
 }

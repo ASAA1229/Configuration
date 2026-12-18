@@ -1,20 +1,32 @@
 # Release Readiness — Configuration — Enterprise Endpoint and Workstation Control Platform
 
-**Review date:** 2026-12-13  
-**Branch:** `new`  
-**Overall assessment:** **Not assessed — evidence collection required.**
+**Review date:** 2026-12-14  
+**Evidence head:** new / a0ca4cb335b10cbaaf10be91aa5c7a5435196b4d  
+**Overall assessment:** **NO-GO — automated platform/policy checks pass, but physical endpoint and enterprise rollout acceptance remain open.**
 
-| Gate | Required evidence | Status |
+| Gate | State | Evidence |
 |---|---|---|
-| Scope | Approved scope, exclusions and acceptance criteria | Not assessed |
-| Delivery | Epics mapped to delivered outcomes | Not assessed |
-| Quality | Relevant validation complete; failures and skips resolved or accepted | Not assessed |
-| CI / Publishing | Required CI jobs pass and artifacts/content are traceable | Not assessed |
-| Security / Governance | Access, privacy, policy and approval review complete | Not assessed |
-| Operations | Ownership, monitoring, support and recovery procedures documented | Not assessed |
-| Rollback / Recovery | Tested recovery or publication rollback procedure | Not assessed |
-| Approval | Designated reviewers approve the exact release/publishing candidate | Not assessed |
+| Requirements and endpoint scope | PARTIALLY COMPLETE | Six epics tracked; full managed-device acceptance not complete. |
+| Core/platform tests | VERIFIED COMPLETE for current CI scope | Platform CI 49106525854 passed core/web/backend tests, migrations, E2E and deployment-file validation. |
+| Dependency and image policy | VERIFIED COMPLETE for current CI scope | Dependency approvals and digest-pinned image checks passed in 49106525854. |
+| Cross-repository policy | VERIFIED COMPLETE for current CI scope | Policy CI 49106525839 passed. |
+| Live identity/MFA | IMPLEMENTED BUT NOT VERIFIED | Live Keycloak TOTP/PKCE/JWT tests passed in 49023243822; physical Google Authenticator/device flow NOT TESTED. |
+| Global protection | PARTIALLY COMPLETE | Policy checks pass; real endpoint fail-closed behavior not tested. |
+| App portal | PARTIALLY COMPLETE | Web tests pass; endpoint app restriction/install behavior not verified. |
+| Backup / restore | VERIFIED COMPLETE for CI scope | Migration and backup/restore checks passed in 49106525854; production recovery targets remain. |
+| Monitoring / enterprise rollout | NOT STARTED | No production enrollment/monitoring evidence. |
+| Owner approval | NOT STARTED | No exact release-candidate approval. |
+| Jenkins | NOT VERIFIED | No connected Jenkins execution evidence. |
 
 ## Release decision
 
-This document does not approve a release. Mark ready only after applicable gates have evidence and the designated approvers accept the candidate. Promotion follows `new → dev → main` through pull requests. For the organization knowledge repository, treat publication and document review as the release process; software deployment gates are not applicable.
+Do not release to managed endpoints. Complete physical Google Authenticator testing, fail-closed endpoint enforcement, app portal restrictions, policy drift/rollback, monitoring and staged rollout, then obtain owner approval. No deployment or release tag was recorded. Branch promotion remains owner-controlled; paid Nexus is paused and is not a blocker.
+
+
+## Monitoring addendum — 2026-12-15
+
+**Decision remains NO-GO for managed-endpoint release.** PR #59 static Vercel config passed Platform CI 49339136128, Organization Policy CI 49339136117 and Organization gates 49339136785, but is unmerged and does not prove deployment. Physical Google Authenticator/device flow, fail-closed global protection, app restrictions on enrolled Windows devices, policy drift/rollback, monitoring, staged rollout and owner approval remain NOT VERIFIED.
+
+## Monitoring addendum — 2026-12-16
+
+**Decision remains NO-GO for managed-endpoint release.** Organization Policy CI 49450554679 passed Configuration unit tests and cross-repository policy checks, but no physical endpoint acceptance occurred. PR #59 remains open; its earlier Platform CI 49339136128, policy CI 49339136117 and Organization gates 49339136785 passed outside this reporting window and do not prove deployment. Physical Google Authenticator/device flow, fail-closed global protection, app restrictions, policy drift/rollback, monitoring, staged rollout, production runtime and owner approval remain NOT VERIFIED.

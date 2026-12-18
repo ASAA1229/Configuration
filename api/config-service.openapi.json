@@ -7,6 +7,13 @@
   },
   "servers": [{ "url": "http://127.0.0.1:8290" }],
   "paths": {
+    "/.well-known/asaa-service": {
+      "get": {
+        "operationId": "getServiceManifest",
+        "summary": "ASAA ecosystem service manifest (contracts/asaa-ecosystem/v1/service-manifest.schema.json)",
+        "responses": { "200": { "description": "Service manifest", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ServiceManifest" } } } } }
+      }
+    },
     "/v1/health": {
       "get": {
         "operationId": "getHealth",
@@ -84,6 +91,7 @@
     },
     "schemas": {
       "Error": { "type": "object", "required": ["error"], "properties": { "error": { "type": "string" } }, "additionalProperties": false },
+      "ServiceManifest": { "type": "object", "required": ["schema", "service", "project", "version", "status", "checkedAt", "checks", "capabilities"], "properties": { "schema": { "const": "asaa.service-manifest.v1" }, "service": { "const": "asaa-configuration" }, "project": { "const": "CONFIGURATION" }, "version": { "type": "string" }, "commit": { "type": ["string", "null"] }, "environment": { "type": "string" }, "status": { "enum": ["ok", "degraded", "down"] }, "checkedAt": { "type": "string" }, "checks": { "type": "object" }, "capabilities": { "type": "array", "items": { "type": "string" } }, "contracts": { "type": "object" } } },
       "Health": { "type": "object", "required": ["status", "service"], "properties": { "status": { "const": "ok" }, "service": { "type": "string" }, "configurationVersion": {} } },
       "EnvironmentList": { "type": "object", "required": ["environments", "default"], "properties": { "environments": { "type": "array", "items": { "type": "string" } }, "default": { "type": "string" } } },
       "ResolvedEnvironment": { "type": "object", "required": ["ok", "chain", "errors"], "properties": { "ok": { "type": "boolean" }, "profile": { "type": ["object", "null"] }, "chain": { "type": "array", "items": { "type": "string" } }, "errors": { "type": "array", "items": { "type": "string" } } } },

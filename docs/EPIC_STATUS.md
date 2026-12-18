@@ -1,24 +1,27 @@
 # Epic Status — Configuration — Enterprise Endpoint and Workstation Control Platform
 
-**Review date:** 2026-12-13  
-**Branch:** `new`
+**Review date:** 2026-12-14  
+**Reporting window:** 2026-12-13 Asia/Kolkata  
+**Evidence head:** new / a0ca4cb335b10cbaaf10be91aa5c7a5435196b4d
 
-Epic states are planning/revalidation states, not claims of completed implementation.
+| Epic | State | Score | Evidence / next acceptance |
+|---|---|---:|---|
+| CFG-EPIC-01 — Identity and strong authentication | IMPLEMENTED BUT NOT VERIFIED | 0.75 | Live Keycloak TOTP/PKCE/JWT tests pass in 49023243822; physical Google Authenticator device flow NOT TESTED. |
+| CFG-EPIC-02 — Global protection and policy enforcement | PARTIALLY COMPLETE | 0.50 | Cross-repository policy run 49106525839 passes; endpoint fail-closed behavior NOT TESTED on physical devices. |
+| CFG-EPIC-03 — Managed application portal | PARTIALLY COMPLETE | 0.50 | Platform web tests pass in 49106525854; live app install/update restriction not verified. |
+| CFG-EPIC-04 — Configuration and policy lifecycle | IMPLEMENTED BUT NOT VERIFIED | 0.75 | Policy schemas, dependency approvals, image pinning and ledger checks pass; live drift/rollback acceptance open. |
+| CFG-EPIC-05 — Approval, history and recovery | IMPLEMENTED BUT NOT VERIFIED | 0.75 | PR #58 approval record and Platform CI backup/restore pass; live endpoint rollback not verified. |
+| CFG-EPIC-06 — Monitoring and enterprise rollout | NOT STARTED | 0.00 | No production rollout or monitoring acceptance evidence. |
 
-| Epic | Name | Status | Exit evidence |
-|---|---|---|---|
-| CFG-EPIC-01 | Identity and strong authentication | Planned / revalidation required | Approved scope, acceptance criteria, traceability and quality evidence |
-| CFG-EPIC-02 | Global protection and policy enforcement | Planned / revalidation required | Approved scope, acceptance criteria, traceability and quality evidence |
-| CFG-EPIC-03 | Managed application portal | Planned / revalidation required | Approved scope, acceptance criteria, traceability and quality evidence |
-| CFG-EPIC-04 | Configuration and policy lifecycle | Planned / revalidation required | Approved scope, acceptance criteria, traceability and quality evidence |
-| CFG-EPIC-05 | Approval, history and recovery | Planned / revalidation required | Approved scope, acceptance criteria, traceability and quality evidence |
-| CFG-EPIC-06 | Monitoring and enterprise rollout | Planned / revalidation required | Approved scope, acceptance criteria, traceability and quality evidence |
+**Overall:** 54.2% = (0.75 + 0.50 + 0.50 + 0.75 + 0.75 + 0) / 6.
 
-## Status rules
+Current new-head Platform and cross-repository policy CI pass. Physical endpoint and production acceptance remain separate release gates.
 
-- **Planned:** accepted scope exists; delivery is not yet verified.
-- **In progress:** work is known, but acceptance evidence is incomplete or unverified.
-- **Blocked:** a documented dependency prevents progress; record the dependency and owner.
-- **Complete:** every approved acceptance criterion is verified and evidence is linked.
 
-No epic is marked complete by this documentation pass.
+## Monitoring addendum — 2026-12-15
+
+**Overall remains 54.2%**: CFG-EPIC-01/04/05 IMPLEMENTED BUT NOT VERIFIED; CFG-EPIC-02/03 PARTIALLY COMPLETE; CFG-EPIC-06 NOT STARTED. PR #59's static web-host configuration passed Platform CI 49339136128, Organization Policy CI 49339136117 and gates 49339136785. It does not verify device identity, endpoint enforcement or enterprise rollout, so no epic state changes.
+
+## Monitoring addendum — 2026-12-16
+
+No 2026-12-15 evidence crossed an epic acceptance threshold. Overall remains **54.2%**: CFG-EPIC-01, 04 and 05 IMPLEMENTED BUT NOT VERIFIED; CFG-EPIC-02 and 03 PARTIALLY COMPLETE; CFG-EPIC-06 NOT STARTED. Organization Policy CI 49450554679 passed Configuration unit tests and cross-repository policy checks. No physical endpoint, authenticator-device, managed-app restriction or rollout acceptance was produced; PR #59 remains open and no epic state changes.
