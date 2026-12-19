@@ -40,7 +40,7 @@ export async function createPkce(c = globalThis.crypto) {
   return { verifier, challenge: await pkceChallenge(verifier, c), method: "S256" };
 }
 
-export function buildAuthUrl({ authorizationEndpoint, clientId, redirectUri, scope, state, nonce, challenge, prompt }) {
+export function buildAuthUrl({ authorizationEndpoint, clientId, redirectUri, scope, state, nonce, challenge, prompt, audience }) {
   const u = new URL(authorizationEndpoint);
   u.searchParams.set("response_type", "code");
   u.searchParams.set("client_id", clientId);
@@ -51,6 +51,8 @@ export function buildAuthUrl({ authorizationEndpoint, clientId, redirectUri, sco
   u.searchParams.set("code_challenge", challenge);
   u.searchParams.set("code_challenge_method", "S256");
   if (prompt) u.searchParams.set("prompt", prompt);
+  // Auth0 returns a JWT access token for an API only when the API audience is requested; Keycloak needs no audience.
+  if (audience) u.searchParams.set("audience", audience);
   return u.toString();
 }
 
@@ -117,9 +119,10 @@ export const trimIssuer = (iss) => String(iss ?? "").replace(/\/+$/, "");
 const DISCOVERY_TIMEOUT_MS = 15_000;
 
 export class OidcClient {
-  constructor({ issuer, clientId, redirectUri, postLogoutRedirectUri, scope = "openid profile email", storage, fetchImpl, crypto: c, location, history, now }) {
+  constructor({ issuer, clientId, audience, redirectUri, postLogoutRedirectUri, scope = "openid profile email", storage, fetchImpl, crypto: c, location, history, now }) {
     this.issuer = trimIssuer(issuer);
     this.clientId = clientId;
+    this.audience = audience || "";
     this.redirectUri = redirectUri;
     this.postLogoutRedirectUri = postLogoutRedirectUri ?? redirectUri;
     this.scope = scope;
@@ -176,7 +179,7 @@ export class OidcClient {
     const state = randomString(24, this.crypto);
     const nonce = randomString(24, this.crypto);
     this._set(PENDING_KEY, JSON.stringify({ state, nonce, verifier: pkce.verifier, silent, returnTo: returnTo ?? this.location.hash ?? "" }));
-    this.location.assign(buildAuthUrl({ authorizationEndpoint: meta.authorization_endpoint, clientId: this.clientId, redirectUri: this.redirectUri, scope: this.scope, state, nonce, challenge: pkce.challenge, prompt }));
+    this.location.assign(buildAuthUrl({ authorizationEndpoint: meta.authorization_endpoint, clientId: this.clientId, redirectUri: this.redirectUri, scope: this.scope, state, nonce, challenge: pkce.challenge, prompt, audience: this.audience }));
   }
 
   async _handleCallback(cb) {

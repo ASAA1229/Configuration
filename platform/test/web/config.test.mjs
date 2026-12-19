@@ -28,6 +28,11 @@ test("committed config.json: Keycloak at top level (LAN proxy rewrites it), Auth
     assert.equal(pub.issuer, "https://dev-w6xjx46hg3jssm5m.us.auth0.com/");
     assert.equal(pub.clientId, a0);
     assert.match(pub.issuer, /^https:\/\//);
+    // Auth0 returns a JWT access token for the Configuration API only for this audience; the server checks the same
+    // audience (OIDC_AUDIENCE) and reads roles from the same claim (OIDC_ROLES_CLAIM).
+    assert.equal(pub.audience, "https://asaa-api.asaa1229");
+    assert.equal(pub.rolesClaim, "https://asaa1229/roles");
+    assert.equal(selectConfig(raw, "127.0.0.1").audience, undefined, "Keycloak (local) requests no audience");
   }
 });
 

@@ -5,6 +5,8 @@
   "hosted": {
     "issuer": "https://dev-w6xjx46hg3jssm5m.us.auth0.com/",
     "clientId": "7NnO2pvEmFWfckE6GS63qa2ClQx5tlxH",
-    "apiBase": "/api/v1"
+    "apiBase": "/api/v1",
+    "audience": "https://asaa-api.asaa1229",
+    "rolesClaim": "https://asaa1229/roles"
   }
 }
