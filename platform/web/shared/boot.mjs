@@ -31,7 +31,7 @@ export async function boot({ root, subtitle, title, requiredAction, deniedMessag
     return new Promise(() => {});
   }
   const base = location.origin + location.pathname;
-  const oidc = new OidcClient({ issuer: config.issuer, clientId: config.clientId, redirectUri: base, postLogoutRedirectUri: base });
+  const oidc = new OidcClient({ issuer: config.issuer, clientId: config.clientId, audience: config.audience, redirectUri: base, postLogoutRedirectUri: base });
   const signInScreen = (message) => showSignIn(root, { title, subtitle, message, onSignIn: () => oidc.login("") });
   let status;
   try { status = await oidc.start(); } catch (e) {

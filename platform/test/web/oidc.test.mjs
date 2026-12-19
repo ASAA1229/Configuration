@@ -277,3 +277,16 @@ test("logout still signs out locally when discovery fails", async () => {
   assert.equal(h.store.has(MARKER_KEY), false);
   assert.equal(h.loc.assigned.at(-1), "https://app.test/admin/");
 });
+
+test("audience: sent on the authorize request only when configured (Auth0 API audience)", async () => {
+  const base = { authorizationEndpoint: `${ISS}/auth`, clientId: AUD, redirectUri: "https://app.test/admin/", scope: "openid", state: "s", nonce: "n", challenge: "c" };
+  assert.equal(new URL(buildAuthUrl(base)).searchParams.has("audience"), false);
+  assert.equal(new URL(buildAuthUrl({ ...base, audience: "https://asaa-api.asaa1229" })).searchParams.get("audience"), "https://asaa-api.asaa1229");
+  const loc = { search: "", hash: "", pathname: "/admin/", assigned: [], assign(u) { this.assigned.push(u); } };
+  const store = new Map();
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ issuer: ISS, authorization_endpoint: `${ISS}/auth`, token_endpoint: `${ISS}/token`, jwks_uri: `${ISS}/certs` }) });
+  const client = new OidcClient({ issuer: ISS, clientId: AUD, audience: "https://asaa-api.asaa1229", redirectUri: "https://app.test/admin/", storage, fetchImpl, location: loc, history: { replaceState() {} }, now: () => NOW });
+  await client.login("");
+  assert.equal(new URL(loc.assigned.at(-1)).searchParams.get("audience"), "https://asaa-api.asaa1229");
+});
