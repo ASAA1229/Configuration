@@ -48,7 +48,7 @@ Every later request carries `X-Device-Id`, `X-Timestamp`, `X-Nonce`, `X-Signatur
 
 ## Agent and enforcement
 
-The agent syncs policy, runs local compliance checks, monitors installs, self-updates with rollback, detects tampering, and queues events while offline, flushing on reconnect. Offline, the agent enforces the last verified policy from its local cache (re-verified on every load); the backend treats a compliance report older than the policy's `maxReportAgeHours` as non-compliant. Enforcement defaults to audit; blocking needs policy "enforce", no valid emergency override and no local recovery mode. Local recovery is time-limited (24 h max) and audited. Company access requires an approved device, a passing compliance report, a fresh heartbeat and a TOTP-backed session.
+The agent syncs policy, runs local compliance checks, monitors installs, self-updates with rollback, detects tampering, and queues events while offline, flushing on reconnect. Offline, the agent enforces the last verified policy from its local cache (re-verified on every load); for access decisions the backend evaluates the latest report against the merged policy (every required check present and passing) and treats a report older than the policy's `maxReportAgeHours` (24 h when no policy sets one) as non-compliant; the decision lists the failures in `complianceFailures`. The monitoring non-compliant report still lists only devices whose agent reported a failure. Enforcement defaults to audit; blocking needs policy "enforce", no valid emergency override and no local recovery mode. Local recovery is time-limited (24 h max) and audited. Company access requires an approved device, a passing compliance report, a fresh heartbeat and a TOTP-backed session.
 
 ## Data and operations
 

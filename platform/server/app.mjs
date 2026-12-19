@@ -120,7 +120,7 @@ export function createApp(configOverrides = {}, deps = {}) {
   const monitoring = createMonitoringService({ db, audit, config, devices, keycloak, asaa, startedAt });
   const mfa = createMfaService({ db, audit, signingKey, now });
   const lifecycle = createLifecycleService({ db, audit, employees, devices, mfa });
-  const access = createAccessService({ db, audit, policies });
+  const access = createAccessService({ db, audit, policies, now });
   const backups = createBackupService({ db, audit, config, now });
   const svc = { signingKeys: signingKey, mfa, lifecycle, employees, devices, policies, packages, monitoring, access, backups, audit, asaa, asaaSync: createAsaaSync({ db, audit, asaa, now }) };
 
