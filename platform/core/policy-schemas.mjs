@@ -1,10 +1,11 @@
 // JSON schemas and validators for policy documents and assignments. Reuses the repository's schema validator
 // (checks/lib/schema.mjs) so there is one validation approach across the project.
 import { validate } from "../../checks/lib/schema.mjs";
+import { REGISTRY_HIVES, REGISTRY_KINDS, validateRegistrySettings } from "./registry.mjs";
 
-export const POLICY_TYPES = ["securityBaseline", "applicationRestrictions", "applicationAccess", "update", "complianceRules"];
+export const POLICY_TYPES = ["securityBaseline", "applicationRestrictions", "applicationAccess", "update", "complianceRules", "registrySettings"];
 export const TARGET_LEVELS = ["organization", "department", "role", "employee", "device"]; // ascending specificity
-export const COMPLIANCE_CHECK_IDS = ["disk-encryption", "defender-realtime", "firewall", "os-min-version", "screen-lock", "local-admin"];
+export const COMPLIANCE_CHECK_IDS = ["disk-encryption", "defender-realtime", "firewall", "os-min-version", "screen-lock", "local-admin", "registry-baseline"];
 export const MODES = ["audit", "enforce"];
 
 const strArr = { type: "array", items: { type: "string", minLength: 1 }, uniqueItems: true };
@@ -56,6 +57,19 @@ export const POLICY_SCHEMAS = {
     type: "object", additionalProperties: false,
     properties: { requiredChecks: { type: "array", items: { type: "string", minLength: 1 }, uniqueItems: true }, maxReportAgeHours: { type: "integer", minimum: 1 } },
   }),
+  // Windows registry values under Group Policy roots (see registry.mjs for the lock-out safety rules).
+  registrySettings: base("registrySettings", {
+    type: "object", additionalProperties: false, required: ["values"],
+    properties: {
+      values: {
+        type: "array", minItems: 1, maxItems: 200,
+        items: {
+          type: "object", required: ["hive", "path", "name", "type", "data"], additionalProperties: false,
+          properties: { hive: { enum: REGISTRY_HIVES }, path: { type: "string", minLength: 1, maxLength: 255 }, name: { type: "string", minLength: 1, maxLength: 255 }, type: { enum: REGISTRY_KINDS }, data: { type: ["integer", "string"] } },
+        },
+      },
+    },
+  }),
 };
 
 export const ASSIGNMENT_SCHEMA = {
@@ -82,6 +96,7 @@ export function validatePolicy(policy) {
   const schema = POLICY_SCHEMAS[policy?.type];
   if (!schema) return { valid: false, errors: [{ path: "$.type", message: `type must be one of ${POLICY_TYPES.join(", ")}` }] };
   const errors = validate(schema, policy);
+  if (errors.length === 0 && policy.type === "registrySettings") errors.push(...validateRegistrySettings(policy.settings));
   return { valid: errors.length === 0, errors };
 }
 

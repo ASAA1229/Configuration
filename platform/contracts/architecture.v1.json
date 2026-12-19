@@ -63,7 +63,7 @@
   "enforcement": {
     "defaultMode": "audit",
     "enforceRequires": ["policy says enforce", "no valid emergency override", "no active local recovery mode"],
-    "realApplication": { "applocker": "NOT_YET_AVAILABLE", "wdac": "NOT_YET_AVAILABLE", "registry": "NOT_YET_AVAILABLE", "reason": "pending a dedicated Windows 11 test laptop; development machine is never modified" },
+    "realApplication": { "applocker": "NOT_YET_AVAILABLE", "wdac": "NOT_YET_AVAILABLE", "registry": "IMPLEMENTED_AUDIT_VERIFIED: registrySettings policy (HKLM Group Policy roots only, sign-in surfaces refused); read-only drift audit run on a real Windows 11 laptop; enforcing writes tested only against an in-memory registry", "reason": "pending a dedicated Windows 11 test laptop; development machine is never modified" },
     "verification": "dry-run decisions and mock-based tests only"
   },
   "companyAccessGate": ["valid OIDC session with TOTP", "device status approved", "latest compliance report passes policy", "agent heartbeat within policy window"],
