@@ -15,6 +15,17 @@ const targetFor = (r, deviceId, employeeId) => (r.target_type === "all" || r.tar
 // An OS target is organization-wide for precedence purposes; the device match itself happens in targeting.mjs.
 const CORE_LEVEL = { os: "organization", all: "organization", employee: "employee", department: "department", role: "role", device: "device" };
 
+// Settings that are stored, versioned and signed but NOT delivered to or enforced on endpoints yet. Reported as
+// warnings so an admin is never told a setting is in force when it is not (see docs/CAPABILITY-REGISTER.md).
+export function enforcementWarnings(document) {
+  const w = [];
+  const s = document?.settings ?? {};
+  if (document?.type === "update") w.push({ path: "$.type", message: "update policies are stored and versioned but not delivered to endpoints: Windows Update settings are NOT enforced" });
+  if (document?.type === "applicationRestrictions" && "approvedChannels" in s) w.push({ path: "$.settings.approvedChannels", message: "approvedChannels is not delivered to the agent and is NOT enforced" });
+  if (document?.type === "securityBaseline" && "screenLock" in s) w.push({ path: "$.settings.screenLock", message: "screenLock (boolean) is not delivered to the agent; use screenLockMinutes, which the agent checks" });
+  return w;
+}
+
 const toVersion = (r) => r && { name: r.name, version: r.version, description: r.description, document: JSON.parse(r.content), contentHash: r.content_hash, note: r.note, rolledBackFrom: r.rolled_back_from, createdBy: r.created_by, createdAt: r.created_at };
 
 export function createPolicyService({ db, audit, signingKey, now = () => new Date() }) {
@@ -59,7 +70,7 @@ export function createPolicyService({ db, audit, signingKey, now = () => new Dat
       checkDocument(body.document);
       const version = tx(db, () => insertVersion(name, body.document, str(body, "note", { required: false, max: 500 }), actor));
       audit.append({ ...actor, action: "policy.create", targetType: "policy", targetId: name, detail: { version } });
-      return policies.version(name, version);
+      return { ...policies.version(name, version), warnings: enforcementWarnings(body.document) };
     },
     publish(name, body, actor) {
       object(body);
@@ -68,7 +79,7 @@ export function createPolicyService({ db, audit, signingKey, now = () => new Dat
       checkDocument(body.document);
       const version = tx(db, () => insertVersion(name, body.document, str(body, "note", { required: false, max: 500 }), actor));
       audit.append({ ...actor, action: "policy.publish", targetType: "policy", targetId: name, detail: { version } });
-      return policies.version(name, version);
+      return { ...policies.version(name, version), warnings: enforcementWarnings(body.document) };
     },
     diff(name, from, to) {
       return { name, from: Number(from), to: Number(to), changes: core.diffPolicies(policies.version(name, from).document, policies.version(name, to).document) };
@@ -198,7 +209,7 @@ export function createPolicyService({ db, audit, signingKey, now = () => new Dat
   function validateDocument(body) {
     object(body);
     const v = core.validatePolicy(body.document ?? body.content ?? {});
-    return { valid: v.valid, errors: v.errors, warnings: [] };
+    return { valid: v.valid, errors: v.errors, warnings: v.valid ? enforcementWarnings(body.document ?? body.content) : [] };
   }
 
   // Conflicts the proposed content would create among everything currently assigned (synthetic subject matching all targets).
