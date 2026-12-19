@@ -78,3 +78,20 @@ Owner-controlled branch promotion timing is not a blocker. Paid Nexus integratio
 PR #59 remains open in the current snapshot but was created on 2026-12-14 and was not updated during this reporting window. Its earlier Platform CI 49339136128, Organization Policy CI 49339136117 and Organization gates 49339136785 passed outside this reporting window. The 54.2% score and six epic states remain unchanged.
 
 **Current-state snapshot (2026-12-16 08:50 IST):** No GitHub release or deployment is recorded. Physical Google Authenticator enrollment, fail-closed workstation protection, managed-app restrictions, policy drift/rollback and enterprise rollout remain NOT VERIFIED. Jenkins and detailed branch-rule enforcement remain NOT VERIFIED.
+
+
+## Monitoring addendum — 2026-12-19 (reporting window 2026-12-18)
+
+- Previous-day activity: PR #60 (`new → dev`) opened at 23:58 IST; no commit, issue change, merge or release occurred within 2026-12-18. Platform CI #39 / run 50360759641 and Organization Policy CI #204 / run 50360759682 passed; Organization gates #64 / run 50360760610 failed for missing owner authorization/body sections. PR #60 merged on 2026-12-19 at 00:46 IST, outside the reporting window.
+- Current snapshot: PR #61 (`dev → main`) was created at 01:06 IST and merged at 01:32 IST; Organization gates #65 / run 50373072640 failed, and its current labels are empty. On dev SHA `b674c476`, Platform CI #40 / run 50373071943 and Organization Policy CI #205 / run 50373072082 passed. Main SHA `fbe35795` has no Actions run on that exact commit.
+- Vercel preview `dpl_Fz2FyfProERhmnUhE6kSxUvRGzCk` is READY on dev at 00:46 IST; production `dpl_6i5E8pYJGYAbwiRKuh1Bf42RLAWM` is READY on main at 01:32 IST. This is a static admin UI redirecting `/` to `/admin/`, not evidence of managed-endpoint enforcement. The build warns that package `engines.node >=24` can auto-upgrade; pin an explicit supported major before release.
+- Overall remains 54.2%. Physical Google Authenticator/device flow, fail-closed workstation protection, approved app restrictions, policy drift/rollback, monitoring, staged endpoint rollout and owner release approval remain NOT VERIFIED. PR #60/#61 promotions had no owner label and failed gates; detailed classic branch rules remain NOT VERIFIED.
+
+## Documentation sync — 2026-12-19
+
+Documentation was checked against the code on `new` after the owner lifted the documentation freeze. Progress (54.2%) and epic states are unchanged.
+
+- The latest application-code change on `new` is PR #59 (`platform/web/vercel.json`), merged on 2026-12-17 at 01:53 IST as `326f8f6`. Commits after it are documentation-only. The 2026-12-15 and 2026-12-16 addenda describe PR #59 as open; that was true when written.
+- `README.md`, `deploy/README.md` and `docs/ARCHITECTURE-endpoint.md`, removed during the freeze, are restored and updated to the current code (commands, environment variables, ports, endpoints, CI workflows). `platform/contracts/architecture.v1.json` remains the authoritative architecture record.
+- The repository has no Jenkinsfile; "Jenkins execution NOT VERIFIED" refers to the organization-level Jenkins setup, not a pipeline defined here.
+- Runtime versions differ: `platform/package.json` declares `engines.node >=24` and CI uses Node 24, but `platform/server/Dockerfile` builds on `node:22.23.5-alpine`. This is recorded here and not yet resolved.
