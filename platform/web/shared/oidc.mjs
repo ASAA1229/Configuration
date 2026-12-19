@@ -1,4 +1,4 @@
-// OIDC Authorization Code + PKCE (S256) client for a public Keycloak client.
+// OIDC Authorization Code + PKCE (S256) client for a public OIDC client (Keycloak on the laptop/LAN, Auth0 when hosted).
 // - The access and ID tokens live in memory only. Nothing token-like is ever written to storage.
 // - sessionStorage holds only the short-lived login transaction (state, nonce, PKCE verifier) and a
 //   "signed in" marker used to attempt silent re-authentication (prompt=none) after a reload.
@@ -110,9 +110,15 @@ export function safeEqual(a, b) {
   return d === 0;
 }
 
+// Issuers are compared without trailing slashes when matching config to discovery. Keycloak's issuer has none,
+// Auth0's ends in "/". The ID token "iss" is then checked against the exact issuer string from discovery.
+export const trimIssuer = (iss) => String(iss ?? "").replace(/\/+$/, "");
+
+const DISCOVERY_TIMEOUT_MS = 15_000;
+
 export class OidcClient {
   constructor({ issuer, clientId, redirectUri, postLogoutRedirectUri, scope = "openid profile email", storage, fetchImpl, crypto: c, location, history, now }) {
-    this.issuer = issuer.replace(/\/+$/, "");
+    this.issuer = trimIssuer(issuer);
     this.clientId = clientId;
     this.redirectUri = redirectUri;
     this.postLogoutRedirectUri = postLogoutRedirectUri ?? redirectUri;
@@ -137,10 +143,16 @@ export class OidcClient {
 
   async discover() {
     if (this.meta) return this.meta;
-    const res = await this.fetchImpl(`${this.issuer}/.well-known/openid-configuration`);
-    if (!res.ok) throw new OidcError("discovery_failed", "Could not reach the sign-in service.");
-    const meta = await res.json();
-    if (meta.issuer !== this.issuer) throw new OidcError("bad_issuer", "The sign-in service issuer does not match.");
+    let res, meta;
+    try {
+      const signal = globalThis.AbortSignal?.timeout ? AbortSignal.timeout(DISCOVERY_TIMEOUT_MS) : undefined;
+      res = await this.fetchImpl(`${this.issuer}/.well-known/openid-configuration`, signal ? { signal } : undefined);
+    } catch {
+      throw new OidcError("discovery_failed", `Could not reach the sign-in service at ${this.issuer}. Check your connection and try again.`);
+    }
+    if (!res.ok) throw new OidcError("discovery_failed", `Could not reach the sign-in service at ${this.issuer}. Check your connection and try again.`);
+    try { meta = await res.json(); } catch { throw new OidcError("discovery_failed", "The sign-in service sent an unreadable response."); }
+    if (!meta || typeof meta.issuer !== "string" || trimIssuer(meta.issuer) !== this.issuer) throw new OidcError("bad_issuer", "The sign-in service issuer does not match.");
     for (const k of ["authorization_endpoint", "token_endpoint", "jwks_uri"]) if (!meta[k]) throw new OidcError("discovery_failed", "The sign-in service configuration is incomplete.");
     this.meta = meta;
     return meta;
@@ -158,6 +170,7 @@ export class OidcClient {
   async login(returnTo) { await this._redirect({ returnTo }); }
 
   async _redirect({ prompt, silent = false, returnTo } = {}) {
+    if (!this.crypto?.subtle) throw new OidcError("insecure_context", "Sign-in needs a secure (HTTPS) connection. Open this page over https:// and try again.");
     const meta = await this.discover();
     const pkce = await createPkce(this.crypto);
     const state = randomString(24, this.crypto);
@@ -181,17 +194,21 @@ export class OidcClient {
       throw new OidcError(cb.error, cb.errorDescription || "Sign-in was not completed.");
     }
     const meta = await this.discover();
-    const res = await this.fetchImpl(meta.token_endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-      body: new URLSearchParams({ grant_type: "authorization_code", code: cb.code, redirect_uri: this.redirectUri, client_id: this.clientId, code_verifier: pending.verifier }).toString(),
-    });
+    let res;
+    try {
+      res = await this.fetchImpl(meta.token_endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+        body: new URLSearchParams({ grant_type: "authorization_code", code: cb.code, redirect_uri: this.redirectUri, client_id: this.clientId, code_verifier: pending.verifier }).toString(),
+      });
+    } catch { res = { ok: false }; }
     if (!res.ok) { this._del(MARKER_KEY); throw new OidcError("token_exchange_failed", "Sign-in could not be completed. Please try again."); }
     const tok = await res.json();
     if (!tok.id_token || !tok.access_token) throw new OidcError("token_exchange_failed", "The sign-in service returned an incomplete response.");
-    const jwksRes = await this.fetchImpl(meta.jwks_uri);
+    let jwksRes;
+    try { jwksRes = await this.fetchImpl(meta.jwks_uri); } catch { jwksRes = { ok: false }; }
     if (!jwksRes.ok) throw new OidcError("jwks_failed", "Could not load the sign-in service keys.");
-    const claims = await validateIdToken(tok.id_token, { jwks: await jwksRes.json(), issuer: this.issuer, audience: this.clientId, nonce: pending.nonce, now: this.now(), crypto: this.crypto });
+    const claims = await validateIdToken(tok.id_token, { jwks: await jwksRes.json(), issuer: meta.issuer, audience: this.clientId, nonce: pending.nonce, now: this.now(), crypto: this.crypto });
     this.accessToken = tok.access_token;
     this.idToken = tok.id_token;
     this.claims = claims;
@@ -219,8 +236,9 @@ export class OidcClient {
     const idTokenHint = this.idToken;
     this.accessToken = null; this.idToken = null; this.claims = null; this.expiresAt = 0;
     this._del(MARKER_KEY); this._del(PENDING_KEY);
-    const meta = await this.discover();
-    if (!meta.end_session_endpoint) { this.location.assign(this.postLogoutRedirectUri); return; }
+    let meta = null;
+    try { meta = await this.discover(); } catch { /* still signed out locally */ }
+    if (!meta?.end_session_endpoint) { this.location.assign(this.postLogoutRedirectUri); return; }
     const u = new URL(meta.end_session_endpoint);
     u.searchParams.set("client_id", this.clientId);
     u.searchParams.set("post_logout_redirect_uri", this.postLogoutRedirectUri);
