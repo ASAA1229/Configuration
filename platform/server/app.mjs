@@ -113,7 +113,7 @@ export function createApp(configOverrides = {}, deps = {}) {
   // Identity-provider origins the served web apps may call (discovery, token, JWKS): CSP connect-src.
   const idpOrigins = [...new Set([config.keycloak.issuer, config.oidc?.issuer].filter(Boolean).map((u) => new URL(u).origin))].join(" ");
 
-  const policies = createPolicyService({ db, audit, signingKey, now });
+  const policies = createPolicyService({ db, audit, signingKey, config, now });
   const devices = createDeviceService({ db, audit, config, signingKey, policyRevision: policies.revision, now });
   const employees = createEmployeeService({ db, audit, keycloak, sessionIdleMinutes: config.sessionIdleMinutes, now });
   const packages = createPackageService({ db, audit, config, signingKey, now });

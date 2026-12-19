@@ -8,6 +8,7 @@ import * as core from "../core-adapter.mjs";
 import { intsOnly } from "../crypto.mjs";
 import { PLATFORMS, matches, subjectFor } from "./targeting.mjs";
 import { object, oneOf, str } from "../validate.mjs";
+import { createPolicyChangeService } from "./policy-changes.mjs";
 
 const NAME = /^[a-z0-9][a-z0-9._-]{1,63}$/;
 const TARGETS = ["all", "employee", "department", "role", "device", "os"];
@@ -17,7 +18,7 @@ const CORE_LEVEL = { os: "organization", all: "organization", employee: "employe
 
 const toVersion = (r) => r && { name: r.name, version: r.version, description: r.description, document: JSON.parse(r.content), contentHash: r.content_hash, note: r.note, rolledBackFrom: r.rolled_back_from, createdBy: r.created_by, createdAt: r.created_at };
 
-export function createPolicyService({ db, audit, signingKey, now = () => new Date() }) {
+export function createPolicyService({ db, audit, signingKey, config = {}, now = () => new Date() }) {
   const ts = () => now().toISOString();
 
   const revision = () => Number(one(db, "SELECT value FROM meta WHERE key = 'policy_revision'").value);
@@ -216,5 +217,8 @@ export function createPolicyService({ db, audit, signingKey, now = () => new Dat
     return { conflicts: core.effectivePolicy({ id: "preview" }, { id: "preview", department: "__matched__", role: "__matched__" }, list).conflicts };
   }
 
-  return { policies, assignments, overrides, bundleFor, effectiveFor, validateDocument, conflictsFor, revision };
+  // Four-eyes change control (POLICY_APPROVAL_REQUIRED=true routes every create/publish/rollback through it).
+  const changes = createPolicyChangeService({ db, audit, policies, checkDocument, namePattern: NAME, now });
+
+  return { policies, assignments, overrides, changes, approvalRequired: Boolean(config.policyApprovalRequired), bundleFor, effectiveFor, validateDocument, conflictsFor, revision };
 }

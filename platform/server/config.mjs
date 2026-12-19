@@ -61,6 +61,8 @@ export function loadConfig(env = process.env, overrides = {}) {
     portalUrl: env.PORTAL_URL || "",
     autoSuspendOnTamper: env.AUTO_SUSPEND_ON_TAMPER === "true",
     uninstallUnassigned: env.UNINSTALL_UNASSIGNED === "true",
+    // Four-eyes policy change control: create/publish/rollback become change requests that a different admin approves.
+    policyApprovalRequired: env.POLICY_APPROVAL_REQUIRED === "true",
     webRoot: p(env.WEB_ROOT, resolve(SERVER_DIR, "..", "web")),
     asaa: { baseUrl: env.ASAA_API_BASE_URL || "", serviceToken: env.ASAA_SERVICE_TOKEN || "" },
   };

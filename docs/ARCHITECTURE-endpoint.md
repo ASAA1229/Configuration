@@ -22,7 +22,7 @@ An employee laptop and application security platform: company login, Google Auth
 
 - identity: Keycloak authenticates people, enforces TOTP, issues short-lived tokens and holds roles. It makes no device or app decisions.
 - device: the backend owns enrollment, the device public key, status, health and revocation. It never authenticates people.
-- policy: versioned, signed policies with targeting, rollout rings, diff, rollback and a signed emergency override.
+- policy: versioned, signed policies with targeting, rollout rings, diff, rollback and a signed emergency override. Optional four-eyes change control (`POLICY_APPROVAL_REQUIRED=true`): create, publish and rollback become change requests (`/admin/policy-changes`) that a different `config-admin` approves; self-approval is refused, a request filed against an older active version is refused as stale, and every request/decision is in the audit chain. Default off, because a one-admin deployment could not change policies with it on.
 - application: catalog, per-employee assignment, package versions with signed manifests, install history. The agent executes installs; the backend never does.
 - audit: append-only hash-chained log, verifiable through the API.
 
