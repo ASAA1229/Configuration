@@ -165,6 +165,9 @@ export function createPolicyService({ db, audit, signingKey, now = () => new Dat
     const ids = { "disk-encryption": "requireDiskEncryption", "defender-realtime": "requireDefender", firewall: "requireFirewall" };
     for (const id of E.complianceRules?.settings?.requiredChecks ?? []) if (ids[id]) compliance[ids[id]] = true;
     const out = { apps, compliance, packages: { uninstallUnassigned: Boolean(config.uninstallUnassigned) }, session: {} };
+    // Registry values (Group Policy roots only; see platform/core/registry.mjs). The agent audits drift and only
+    // writes when this mode is "enforce" and no emergency override or local recovery is active.
+    if (E.registrySettings) out.registry = { mode: E.registrySettings.mode === "enforce" ? "enforce" : "audit", values: E.registrySettings.settings.values ?? [] };
     if (config.portalUrl?.startsWith("https://")) out.session.portalUrl = config.portalUrl;
     const ov = overrides.activeFor(device.id);
     if (ov) out.override = { token: JSON.parse(ov.payload), signature: ov.signature };
