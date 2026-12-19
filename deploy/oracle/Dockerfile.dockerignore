@@ -6,6 +6,7 @@
 !platform/contracts/**
 !platform/server/**
 !platform/web/**
+!checks/lib/schema.mjs
 !deploy/ops/backup-lib.mjs
 !deploy/oracle/sqlite-backup.mjs
 **/.data

@@ -4,7 +4,7 @@ This kit runs the Configuration server (`platform/server`, Node standard library
 
 The shared edge from the cloud repo (Caddy on the docker network `asaa-edge`) terminates TLS for `https://config.<ip-with-dashes>.sslip.io` and forwards to the service `configuration` on port 8443 over plain HTTP inside the network. This kit publishes no host port, so only containers on `asaa-edge` can reach the server.
 
-The VM does not exist yet. Nothing here has run on Oracle; it was built and health-checked locally with Docker Desktop (linux/amd64 and linux/arm64 builds).
+The VM does not exist yet, so nothing here has run on Oracle. The image was built locally with Docker Desktop for linux/amd64 and for linux/arm64 (under emulation). For both builds the server was started inside the image, and `/api/v1/health` returned 200 and `/admin/` was served. The compose file passes `docker compose config`, but `docker compose up` has not been tried end to end, because Docker Desktop on the build machine could not start containers.
 
 ## Files
 

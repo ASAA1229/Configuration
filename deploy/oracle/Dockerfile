@@ -21,6 +21,8 @@ COPY platform/core platform/core
 COPY platform/contracts platform/contracts
 COPY platform/server platform/server
 COPY platform/web platform/web
+# platform/core validates with the shared schema validator from checks/ (no other file from checks/ is needed).
+COPY checks/lib/schema.mjs checks/lib/schema.mjs
 COPY deploy/ops/backup-lib.mjs deploy/ops/backup-lib.mjs
 COPY deploy/oracle/sqlite-backup.mjs deploy/oracle/sqlite-backup.mjs
 # Runtime data lives in volumes, never in the image: /data (database, packages, signing key) and /backups.

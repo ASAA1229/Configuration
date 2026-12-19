@@ -28,8 +28,29 @@ describe("deploy/oracle files", () => {
     assert.match(dockerfile, /^HEALTHCHECK [\s\S]*\/api\/v1\/health/m);
     assert.match(dockerfile, /^COPY platform\/web platform\/web$/m, "serves the web apps on the same origin");
     assert.doesNotMatch(dockerfile, /^RUN .*\bnpm\b/m);
-    // Every file the backup tool imports is copied into the image.
-    for (const f of ["deploy/ops/backup-lib.mjs", "deploy/oracle/sqlite-backup.mjs"]) assert.match(dockerfile, new RegExp(`^COPY ${f} ${f}$`, "m"));
+  });
+
+  test("Dockerfile copies every module the server and the backup tool import (and the ignore file lets them through)", () => {
+    const copies = [...dockerfile.matchAll(/^COPY (\S+) (\S+)$/gm)].map((m) => m[1]);
+    const ignore = read("deploy/oracle/Dockerfile.dockerignore").split("\n").filter((l) => l.startsWith("!")).map((l) => l.slice(1).replace(/\/\*\*$/, ""));
+    const inside = (rel, list) => list.some((c) => rel === c || rel.startsWith(c + "/"));
+    const seen = new Set();
+    const visit = (rel) => {
+      if (seen.has(rel)) return;
+      seen.add(rel);
+      const text = read(rel);
+      for (const m of text.matchAll(/(?:^|\s)(?:import|export)[^"'`]*?from\s+["'](\.{1,2}\/[^"']+)["']|import\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/gm)) {
+        const spec = m[1] ?? m[2];
+        visit(new URL(spec, new URL(rel, ROOT)).pathname.slice(new URL(ROOT).pathname.length));
+      }
+    };
+    visit("platform/server/index.mjs");
+    visit("deploy/oracle/sqlite-backup.mjs");
+    assert.ok(seen.size > 20);
+    for (const rel of seen) {
+      assert.ok(inside(rel, copies), `${rel} is imported but not copied into the image`);
+      assert.ok(inside(rel, ignore), `${rel} is excluded by Dockerfile.dockerignore`);
+    }
   });
 
   test("compose: service configuration on the external asaa-edge network, no published port, named volumes", () => {

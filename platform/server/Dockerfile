@@ -9,6 +9,8 @@ COPY platform/core platform/core
 COPY platform/contracts platform/contracts
 COPY platform/server platform/server
 COPY platform/web platform/web
+# platform/core imports the shared schema validator from checks/
+COPY checks/lib/schema.mjs checks/lib/schema.mjs
 # Runtime data (database, packages, signing key) lives in the /data volume, never in the image.
 RUN mkdir -p /data && chown -R node:node /data
 USER node
