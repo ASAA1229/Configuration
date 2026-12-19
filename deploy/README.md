@@ -9,6 +9,8 @@ Local, zero-cost deployment of the Configuration platform. Every published port 
 - Backend: http://127.0.0.1:8090 (API `/api/v1`, health `/api/v1/health`, admin UI `/admin/`, portal `/portal/`)
 - Keycloak: http://127.0.0.1:8280/realms/asaa
 
+Public deployment on the Oracle Always Free VM (behind the shared Caddy edge, Auth0 sign-in): see [deploy/oracle/README.md](oracle/README.md) and [docs/deploy/AUTH0.md](../docs/deploy/AUTH0.md).
+
 ## Provision
 
 PowerShell 7 is required.

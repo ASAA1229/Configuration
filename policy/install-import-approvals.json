@@ -164,6 +164,18 @@
           "inventoryId": "dep-5c8d3628e0c6"
         }
       ]
+    },
+    {
+      "id": "APPROVAL-2026-12-19-001",
+      "date": "2026-12-19",
+      "approver": "owner",
+      "what": "Configuration deploy/oracle/Dockerfile base image node:22.23.5-alpine (same digest-pinned, already approved image as platform/server/Dockerfile; multi-arch index incl. linux/arm64) for the Oracle Always Free VM deployment",
+      "why": "Owner (ASAA1229) delegated all approvals except payments and credentials (2026-12-13) and asked for the Oracle deployment kit; recorded by Claude Code as the owner's delegate.",
+      "covers": [
+        {
+          "inventoryId": "dep-4ef07553ff12"
+        }
+      ]
     }
   ]
 }
