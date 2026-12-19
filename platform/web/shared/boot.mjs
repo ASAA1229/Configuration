@@ -2,15 +2,25 @@
 import { OidcClient } from "./oidc.mjs";
 import { createApi } from "./api.mjs";
 import { extractRoles, can } from "./roles.mjs";
-import { showSignIn } from "./ui.mjs";
+import { showSignIn, brand } from "./ui.mjs";
 import { h, replaceChildren } from "./dom.mjs";
+import { selectConfig, probeApi, displayName } from "./config.mjs";
 
 async function loadConfig() {
   const res = await fetch("config.json", { cache: "no-store" });
   if (!res.ok) throw new Error("Could not load config.json");
-  const cfg = await res.json();
-  if (!cfg.issuer || !cfg.clientId) throw new Error("config.json needs issuer and clientId");
-  return { apiBase: "/api/v1", ...cfg };
+  return selectConfig(await res.json(), location.hostname);
+}
+
+// Signed in, but the Configuration server does not answer (for example the hosted site before the server is online).
+function showServerOffline(root, { subtitle, claims, oidc }) {
+  replaceChildren(root, h("main", { class: "signin" }, h("div", { class: "card" }, brand(subtitle),
+    h("h1", {}, "Signed in"),
+    h("p", {}, `Signed in as ${displayName(claims)}.`),
+    h("div", { class: "alert warn", role: "status" }, "The Configuration server is not online yet, so there is nothing to show here. Your sign-in worked; please try again later."),
+    h("div", { class: "row" },
+      h("button", { type: "button", class: "btn primary", onclick: () => location.reload() }, "Try again"),
+      h("button", { type: "button", class: "btn", onclick: () => oidc.logout() }, "Sign out")))));
 }
 
 // Resolves with { oidc, api, roles, claims, config } when signed in with the required permission; otherwise renders a screen and never resolves.
@@ -30,7 +40,11 @@ export async function boot({ root, subtitle, title, requiredAction, deniedMessag
   }
   if (status === "redirecting") return new Promise(() => {});
   if (status === "signed-out") { signInScreen(); return new Promise(() => {}); }
-  const roles = extractRoles(oidc.claims, config.clientId);
+  if (!config.mock && !(await probeApi(config.apiBase))) {
+    showServerOffline(root, { subtitle, claims: oidc.claims, oidc });
+    return new Promise(() => {});
+  }
+  const roles = extractRoles(oidc.claims, config.clientId, config.rolesClaim);
   if (!can(roles, requiredAction)) {
     replaceChildren(root, h("main", { class: "signin" }, h("div", { class: "card" }, h("h1", {}, "No access"), h("p", {}, deniedMessage),
       h("button", { type: "button", class: "btn", onclick: () => oidc.logout() }, "Sign out"))));
