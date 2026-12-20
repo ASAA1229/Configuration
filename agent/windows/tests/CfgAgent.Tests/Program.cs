@@ -4,6 +4,7 @@ if (args.Length > 0 && args[0] == "e2e") return await E2eDriver.Run(args);
 UnitTests.Register();
 IntegrationTests.Register();
 RolloverTests.Register();
+RegistryTests.Register();
 int pass = 0, fail = 0;
 foreach (var (name, body) in T.All)
 {

@@ -233,10 +233,23 @@ export function initTheme(button) {
 }
 
 // Shared sign-in / error screens.
+// The button shows progress while the sign-in service is contacted, and any failure appears on the card (never silently).
 export function showSignIn(root, { title, subtitle, message, onSignIn }) {
-  replaceChildren(root, h("main", { class: "signin" }, h("div", { class: "card" }, brand(subtitle),
-    h("h1", {}, title), message ? h("div", { class: "alert warn", role: "alert" }, message) : h("p", { class: "muted" }, "Sign in with your company account. You may be asked for a one-time code."),
-    h("button", { type: "button", class: "btn primary", onclick: onSignIn }, "Sign in"))));
+  const note = message ? h("div", { class: "alert warn", role: "alert" }, message) : h("p", { class: "muted" }, "Sign in with your company account. You may be asked for a one-time code.");
+  const status = h("div", { role: "status", "aria-live": "polite" });
+  const button = h("button", { type: "button", class: "btn primary" }, "Sign in");
+  button.addEventListener("click", async () => {
+    if (button.disabled) return;
+    button.disabled = true; button.textContent = "Opening sign-in…";
+    replaceChildren(status);
+    try {
+      await onSignIn(); // navigates away on success
+    } catch (e) {
+      replaceChildren(status, h("div", { class: "alert bad", role: "alert" }, e?.message ? String(e.message) : "Sign-in could not be started. Please try again."));
+      button.disabled = false; button.textContent = "Sign in";
+    }
+  });
+  replaceChildren(root, h("main", { class: "signin" }, h("div", { class: "card" }, brand(subtitle), h("h1", {}, title), note, status, button)));
 }
 
 export async function copyText(text) {

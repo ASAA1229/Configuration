@@ -51,6 +51,8 @@ public sealed class AgentState
     public string? ServiceConfigBaseline { get; set; }
     public DateTimeOffset? LastUpdateCheck { get; set; }
     public string? LastComplianceJson { get; set; }
+    /// <summary>Registry values the agent changed, with their prior state, so `CfgAgent registry-restore` can undo them.</summary>
+    public Dictionary<string, Cfg.Agent.Settings.RegistryJournalEntry> RegistryJournal { get; set; } = new();
 }
 
 public interface IProtector { byte[] Protect(byte[] d); byte[] Unprotect(byte[] d); }

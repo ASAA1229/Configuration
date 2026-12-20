@@ -22,14 +22,16 @@ export const ACTIONS = Object.freeze({
   "portal.view": [ROLE_EMPLOYEE],
 });
 
-// Reads roles from Keycloak-style claims: realm_access.roles, resource_access[clientId].roles and a flat "roles" claim.
-export function extractRoles(claims, clientId) {
+// Reads roles from Keycloak-style claims: realm_access.roles, resource_access[clientId].roles and a flat "roles" claim,
+// plus an optional named claim (rolesClaim, e.g. a namespaced Auth0 claim set by an Auth0 Action).
+export function extractRoles(claims, clientId, rolesClaim) {
   const out = new Set();
   const add = (list) => { if (Array.isArray(list)) for (const r of list) if (typeof r === "string") out.add(r); };
   if (!claims || typeof claims !== "object") return [];
   add(claims.realm_access?.roles);
   if (clientId) add(claims.resource_access?.[clientId]?.roles);
   add(claims.roles);
+  if (rolesClaim) add(claims[rolesClaim]);
   return [...out];
 }
 

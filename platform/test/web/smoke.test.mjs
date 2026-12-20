@@ -193,3 +193,36 @@ test("responsive and theme: mobile menu opens, dark mode toggles", { skip, timeo
   assert.equal(await page.getAttribute("html", "data-theme"), "dark");
   await ctx.close();
 });
+
+test("server not online: after sign-in the page says who is signed in and that the server is not online (no hang)", { skip, timeout: 60_000 }, async () => {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  // Same mock identity, but without "mock": the page then checks the real API, which here answers like a static host's 404.
+  await page.route("**/admin/config.json", async (r) => {
+    const cfg = await (await r.fetch()).json(); delete cfg.mock;
+    await r.fulfill({ contentType: "application/json", body: JSON.stringify(cfg) });
+  });
+  await page.route("**/api/v1/health", (r) => r.fulfill({ status: 404, contentType: "text/plain", body: "The page could not be found" }));
+  await page.goto(`${srv.origin}/admin/`);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.selectOption("#user", "admin");
+  await page.fill("#mfa", "000000");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForSelector('h1:text-is("Signed in")');
+  assert.match(await page.locator("main").innerText(), /Signed in as .+\.[\s\S]*The Configuration server is not online yet/);
+  assert.equal(await page.getByRole("button", { name: "Sign out" }).count(), 1);
+  await ctx.close();
+});
+
+test("sign-in button: an unreachable sign-in service shows an error on the card and re-enables the button", { skip, timeout: 60_000 }, async () => {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.route("**/admin/config.json", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ issuer: "http://127.0.0.1:1/realms/asaa", clientId: "config-admin", mock: true }) }));
+  await page.goto(`${srv.origin}/admin/`);
+  const btn = page.getByRole("button", { name: "Sign in" });
+  await btn.click();
+  await page.waitForSelector(".alert.bad");
+  assert.match(await page.locator(".alert.bad").innerText(), /Could not reach the sign-in service/);
+  assert.equal(await btn.isEnabled(), true);
+  await ctx.close();
+});

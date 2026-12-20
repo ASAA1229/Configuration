@@ -72,6 +72,7 @@ The server reads the process environment only (no `.env` loading). `platform/ser
 | `KEYCLOAK_ADMIN_CLIENT_ID`, `KEYCLOAK_ADMIN_CLIENT_SECRET` | Optional; without them employee suspend/deactivate is recorded as queued identity actions |
 | `MFA_SOURCE`, `REQUIRE_PLATFORM_MFA`, `SESSION_IDLE_MINUTES` | `platform` (own TOTP) or `keycloak` (trust the token `amr`); `false`; `480` |
 | `PORTAL_URL`, `UNINSTALL_UNASSIGNED`, `AUTO_SUSPEND_ON_TAMPER`, `WEB_ROOT` | Agent policy hints and static web root |
+| `POLICY_APPROVAL_REQUIRED` | `false`. When `true`, policy create/publish/rollback answer 202 with a change request that a different `config-admin` must approve (`/admin/policy-changes`); needs at least two admins |
 | `ASAA_API_BASE_URL`, `ASAA_SERVICE_TOKEN` | Read-only ASAA HR employee/department integration; reports not available when unset |
 | `CONFIG_ENVIRONMENT`, `CONFIG_BUILD_COMMIT` | Reported in the `/.well-known/asaa-service` manifest |
 

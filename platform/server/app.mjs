@@ -5,11 +5,12 @@ import { createServer } from "node:http";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { loadConfig } from "./config.mjs";
+import { loadConfig, resolveUserAuth } from "./config.mjs";
 import { migrate, one, openDb } from "./db.mjs";
 import { createAudit } from "./audit.mjs";
 import { createLogger } from "./logger.mjs";
 import { createJwtVerifier } from "./jwt.mjs";
+import { createProxyTrust } from "./proxy.mjs";
 import { createSigningKeys } from "./signing-keys.mjs";
 import { createKeycloakAdmin } from "./keycloak.mjs";
 import { createAsaaClient } from "./asaa-client.mjs";
@@ -106,16 +107,20 @@ export function createApp(configOverrides = {}, deps = {}) {
   const signingKey = createSigningKeys({ path: config.signingKeyPath, nextPath: config.signingNextKeyPath, nextActivatesAt: config.signingNextActivatesAt, now, log: logger });
   const keycloak = createKeycloakAdmin(config.keycloak, deps.fetchImpl);
   const asaa = createAsaaClient(config.asaa, deps.fetchImpl);
-  const jwt = createJwtVerifier({ issuer: config.keycloak.issuer, jwksUrl: config.keycloak.jwksUrl, allowedClients: config.keycloak.allowedClients, fetchImpl: deps.fetchImpl ?? fetch, now: () => now().getTime() });
+  const userAuth = resolveUserAuth(config);
+  const jwt = createJwtVerifier({ ...userAuth, fetchImpl: deps.fetchImpl ?? fetch, now: () => now().getTime() });
+  const proxies = createProxyTrust(config.trustedProxies ?? []);
+  // Identity-provider origins the served web apps may call (discovery, token, JWKS): CSP connect-src.
+  const idpOrigins = [...new Set([config.keycloak.issuer, config.oidc?.issuer].filter(Boolean).map((u) => new URL(u).origin))].join(" ");
 
-  const policies = createPolicyService({ db, audit, signingKey, now });
+  const policies = createPolicyService({ db, audit, signingKey, config, now });
   const devices = createDeviceService({ db, audit, config, signingKey, policyRevision: policies.revision, now });
   const employees = createEmployeeService({ db, audit, keycloak, sessionIdleMinutes: config.sessionIdleMinutes, now });
   const packages = createPackageService({ db, audit, config, signingKey, now });
   const monitoring = createMonitoringService({ db, audit, config, devices, keycloak, asaa, startedAt });
   const mfa = createMfaService({ db, audit, signingKey, now });
   const lifecycle = createLifecycleService({ db, audit, employees, devices, mfa });
-  const access = createAccessService({ db, audit, policies });
+  const access = createAccessService({ db, audit, policies, now });
   const backups = createBackupService({ db, audit, config, now });
   const svc = { signingKeys: signingKey, mfa, lifecycle, employees, devices, policies, packages, monitoring, access, backups, audit, asaa, asaaSync: createAsaaSync({ db, audit, asaa, now }) };
 
@@ -132,7 +137,7 @@ export function createApp(configOverrides = {}, deps = {}) {
   async function authenticateUser(req, route, base) {
     const header = req.headers.authorization ?? "";
     const m = /^Bearer\s+(\S+)$/i.exec(header);
-    if (!m) throw unauthenticated("A Keycloak bearer token is required");
+    if (!m) throw unauthenticated(userAuth.provider === "oidc" ? "A bearer token is required" : "A Keycloak bearer token is required");
     const principal = await jwt.verify(m[1]);
     if (employees.sessions.isRevoked(principal.sid)) throw unauthenticated("This session has been revoked");
     if (employees.sessions.isExpired(principal)) throw unauthenticated("This session expired after being idle; sign in again");
@@ -173,7 +178,7 @@ export function createApp(configOverrides = {}, deps = {}) {
 
   async function handle(req, res, requestId) {
     const started = process.hrtime.bigint();
-    const ip = req.socket.remoteAddress ?? null;
+    const ip = proxies.clientIp(req);
     res.setHeader("x-request-id", requestId);
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -201,8 +206,7 @@ export function createApp(configOverrides = {}, deps = {}) {
         if (t) {
           if (!t.file) throw new ApiError(t.status, t.status === 400 ? "bad_request" : "not_found", "No such file");
           if (!url.pathname.endsWith("/") && path === "/" + path.split("/")[1]) { status = 301; res.writeHead(301, { location: path + "/" }); return res.end(); }
-          const issuer = config.keycloak.issuer ? new URL(config.keycloak.issuer).origin : "";
-          res.setHeader("content-security-policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' " + issuer + "; frame-ancestors 'none'; base-uri 'none'");
+          res.setHeader("content-security-policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' " + idpOrigins + "; frame-ancestors 'none'; base-uri 'none'");
           res.setHeader("cache-control", "no-cache");
           status = 200;
           res.writeHead(200, { "content-type": t.type, "content-length": statSync(t.file).size });

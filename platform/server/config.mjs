@@ -40,6 +40,18 @@ export function loadConfig(env = process.env, overrides = {}) {
       adminClientId: env.KEYCLOAK_ADMIN_CLIENT_ID || "",
       adminClientSecret: env.KEYCLOAK_ADMIN_CLIENT_SECRET || "",
     },
+    // Provider-neutral user-token verification (for example Auth0). Used instead of the Keycloak settings only when
+    // OIDC_ISSUER is set; Keycloak stays the default. See resolveUserAuth().
+    oidc: {
+      issuer: env.OIDC_ISSUER || "",
+      audiences: list(env.OIDC_AUDIENCE),
+      jwksUrl: env.OIDC_JWKS_URL || "",
+      allowedClients: list(env.OIDC_ALLOWED_CLIENTS),
+      rolesClaim: env.OIDC_ROLES_CLAIM || "",
+      claimNamespace: env.OIDC_CLAIM_NAMESPACE || "",
+    },
+    // Reverse proxies (IPs or CIDR ranges) whose X-Forwarded-For header is believed. Empty: the header is ignored.
+    trustedProxies: list(env.TRUSTED_PROXIES),
     sessionIdleMinutes: int(env.SESSION_IDLE_MINUTES, 480),
     requireMfa: env.REQUIRE_PLATFORM_MFA === "true",
     // Single source of truth for the second factor. "keycloak": the company login (realm flow asaa-browser, password + TOTP, which
@@ -49,6 +61,8 @@ export function loadConfig(env = process.env, overrides = {}) {
     portalUrl: env.PORTAL_URL || "",
     autoSuspendOnTamper: env.AUTO_SUSPEND_ON_TAMPER === "true",
     uninstallUnassigned: env.UNINSTALL_UNASSIGNED === "true",
+    // Four-eyes policy change control: create/publish/rollback become change requests that a different admin approves.
+    policyApprovalRequired: env.POLICY_APPROVAL_REQUIRED === "true",
     webRoot: p(env.WEB_ROOT, resolve(SERVER_DIR, "..", "web")),
     asaa: { baseUrl: env.ASAA_API_BASE_URL || "", serviceToken: env.ASAA_SERVICE_TOKEN || "" },
   };
@@ -63,10 +77,31 @@ function deepMerge(base, extra) {
   return out;
 }
 
+// The settings the user-token verifier runs with. OIDC_ISSUER selects the provider-neutral mode (issuer, audience,
+// JWKS from OIDC_JWKS_URL or discovery, roles from OIDC_ROLES_CLAIM). Otherwise the Keycloak settings apply unchanged:
+// JWKS at {issuer}/protocol/openid-connect/certs, roles from realm_access.roles, token issued to an allowed client.
+export function resolveUserAuth(cfg) {
+  const o = cfg.oidc ?? {};
+  if (o.issuer) {
+    return {
+      provider: "oidc",
+      issuer: o.issuer,
+      jwksUrl: o.jwksUrl || "",
+      discovery: !o.jwksUrl,
+      audiences: o.audiences ?? [],
+      allowedClients: o.allowedClients ?? [],
+      rolesClaim: o.rolesClaim || "",
+      claimNamespace: o.claimNamespace || "",
+    };
+  }
+  const k = cfg.keycloak ?? {};
+  return { provider: "keycloak", issuer: k.issuer || "", jwksUrl: k.jwksUrl || "", discovery: false, audiences: [], allowedClients: k.allowedClients ?? [], rolesClaim: "", claimNamespace: "" };
+}
+
 // Safe view of the configuration for status endpoints: booleans only, never values.
 export function configSummary(cfg) {
   return {
-    keycloakJwtVerification: Boolean(cfg.keycloak.issuer),
+    keycloakJwtVerification: Boolean(resolveUserAuth(cfg).issuer),
     keycloakAdmin: Boolean(cfg.keycloak.adminClientId && cfg.keycloak.adminClientSecret && cfg.keycloak.issuer),
     asaaIntegration: Boolean(cfg.asaa.baseUrl && cfg.asaa.serviceToken),
     corsOrigins: cfg.corsAllowedOrigins.length,

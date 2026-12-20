@@ -174,8 +174,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - name: Compose files validate (docker compose config, no containers started)
         run: |
-          touch identity/.env deploy/local/.env
-          for f in identity/docker-compose.yml deploy/local/compose.yml; do
+          touch identity/.env deploy/local/.env deploy/oracle/.env
+          for f in identity/docker-compose.yml deploy/local/compose.yml deploy/oracle/compose.yaml; do
             [ -f "$f" ] || continue
             KC_BOOTSTRAP_ADMIN_PASSWORD=ci-placeholder docker compose -f "$f" config --quiet
           done

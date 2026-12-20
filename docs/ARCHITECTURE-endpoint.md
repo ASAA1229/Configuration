@@ -16,13 +16,14 @@ An employee laptop and application security platform: company login, Google Auth
                               | signed device requests (ECDSA P-256)
                       Windows agent (agent/windows, .NET service)
                               | dry-run first
-                      Enforcement layer (AppLocker policy generated in audit mode only, never applied; WDAC/registry: not implemented)
+                      Enforcement layer (AppLocker policy generated in audit mode only, never applied; registry: registrySettings
+                                         policy, drift audit always, remediation only in enforce mode; WDAC: not implemented)
 
 ## Boundaries
 
 - identity: Keycloak authenticates people, enforces TOTP, issues short-lived tokens and holds roles. It makes no device or app decisions.
 - device: the backend owns enrollment, the device public key, status, health and revocation. It never authenticates people.
-- policy: versioned, signed policies with targeting, rollout rings, diff, rollback and a signed emergency override.
+- policy: versioned, signed policies with targeting, rollout rings, diff, rollback and a signed emergency override. Optional four-eyes change control (`POLICY_APPROVAL_REQUIRED=true`): create, publish and rollback become change requests (`/admin/policy-changes`) that a different `config-admin` approves; self-approval is refused, a request filed against an older active version is refused as stale, and every request/decision is in the audit chain. Default off, because a one-admin deployment could not change policies with it on.
 - application: catalog, per-employee assignment, package versions with signed manifests, install history. The agent executes installs; the backend never does.
 - audit: append-only hash-chained log, verifiable through the API.
 
@@ -48,7 +49,11 @@ Every later request carries `X-Device-Id`, `X-Timestamp`, `X-Nonce`, `X-Signatur
 
 ## Agent and enforcement
 
-The agent syncs policy, runs local compliance checks, monitors installs, self-updates with rollback, detects tampering, and queues events while offline, flushing on reconnect. Offline, the agent enforces the last verified policy from its local cache (re-verified on every load); the backend treats a compliance report older than the policy's `maxReportAgeHours` as non-compliant. Enforcement defaults to audit; blocking needs policy "enforce", no valid emergency override and no local recovery mode. Local recovery is time-limited (24 h max) and audited. Company access requires an approved device, a passing compliance report, a fresh heartbeat and a TOTP-backed session.
+The agent syncs policy, runs local compliance checks, monitors installs, self-updates with rollback, detects tampering, and queues events while offline, flushing on reconnect. Offline, the agent enforces the last verified policy from its local cache (re-verified on every load); for access decisions the backend evaluates the latest report against the merged policy (every required check present and passing) and treats a report older than the policy's `maxReportAgeHours` (24 h when no policy sets one) as non-compliant; the decision lists the failures in `complianceFailures`. The monitoring non-compliant report still lists only devices whose agent reported a failure. Enforcement defaults to audit; blocking needs policy "enforce", no valid emergency override and no local recovery mode. Local recovery is time-limited (24 h max) and audited. Company access requires an approved device, a passing compliance report, a fresh heartbeat and a TOTP-backed session.
+
+## Registry policy (registrySettings)
+
+Policy type `registrySettings` lists HKLM values (dword, qword, string). Lock-out protection is applied twice, by the server validator (`platform/core/registry.mjs`) and again by the agent (`agent/windows/src/CfgAgent/Settings/RegistrySettings.cs`): only paths under `SOFTWARE\Policies\` and `SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\` are accepted, and credential providers, Windows Hello/PIN (PassportForWork), biometrics, Winlogon, LSA and UAC (`EnableLUA`) are refused. Policies merge per value (the most specific target wins; conflicts are reported per value). The agent reads the values every cycle and reports the `registry-baseline` compliance check plus `registry.drift` events. It writes (remediates) only when the merged registry policy is in enforce mode and no emergency override or local recovery mode is active; the prior value is journaled in the protected agent state and `CfgAgent.exe registry-restore` (administrator) puts it back. `CfgAgent.exe registry-audit --policy <file>` is a read-only evaluation of a policy file against the local machine. Verified: read-only audit on a real Windows 11 laptop (2026-12-20). Not verified: enforcing writes on a real device (tested only against an in-memory registry).
 
 ## Data and operations
 
