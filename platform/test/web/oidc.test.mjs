@@ -212,3 +212,81 @@ test("discovery with a mismatching issuer is refused", async () => {
   h.client.fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ issuer: "https://evil.test", authorization_endpoint: "a", token_endpoint: "b", jwks_uri: "c" }) });
   await assert.rejects(h.client.discover(), (e) => e.code === "bad_issuer");
 });
+
+// ---- Auth0-style issuer: discovery and the ID token "iss" end with "/" ----
+test("trailing-slash issuer (Auth0): discovery matches with or without the slash in config, ID token iss is checked exactly", async () => {
+  const A0 = "https://tenant.example.test/";
+  const key = await makeKey();
+  for (const configured of [A0, A0.replace(/\/$/, "")]) {
+    const store = new Map();
+    const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+    const loc = { search: "", hash: "", pathname: "/admin/", assigned: [], assign(u) { this.assigned.push(u); } };
+    const seen = {};
+    let tokenIss = A0;
+    const fetchImpl = async (url, init) => {
+      const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+      if (url === `${A0}.well-known/openid-configuration`) return ok({ issuer: A0, authorization_endpoint: `${A0}authorize`, token_endpoint: `${A0}oauth/token`, jwks_uri: `${A0}.well-known/jwks.json`, end_session_endpoint: `${A0}oidc/logout` });
+      if (url === `${A0}.well-known/jwks.json`) return ok(key.jwks);
+      if (url === `${A0}oauth/token`) return ok({ access_token: "OPAQUE", id_token: await signJwt(key, claims({ iss: tokenIss, nonce: seen.nonce })), expires_in: 86400 });
+      throw new Error(`unexpected ${url} ${init ? "" : ""}`);
+    };
+    const client = new OidcClient({ issuer: configured, clientId: AUD, redirectUri: "https://app.test/admin/", storage, fetchImpl, location: loc, history: { replaceState() {} }, now: () => NOW });
+    await client.login("");
+    const p = new URL(loc.assigned.at(-1)).searchParams;
+    assert.equal(new URL(loc.assigned.at(-1)).origin + new URL(loc.assigned.at(-1)).pathname, `${A0}authorize`);
+    seen.nonce = p.get("nonce");
+    loc.search = `?code=abc&state=${p.get("state")}`;
+    assert.equal(await client.start(), "signed-in", `configured ${configured}`);
+    assert.equal(client.claims.iss, A0);
+
+    // An ID token whose iss differs from discovery (slash dropped) is refused.
+    const c2 = new OidcClient({ issuer: configured, clientId: AUD, redirectUri: "https://app.test/admin/", storage, fetchImpl, location: loc, history: { replaceState() {} }, now: () => NOW });
+    tokenIss = A0.replace(/\/$/, "");
+    loc.search = ""; await c2.login("");
+    const p2 = new URL(loc.assigned.at(-1)).searchParams; seen.nonce = p2.get("nonce");
+    loc.search = `?code=abc&state=${p2.get("state")}`;
+    await assert.rejects(c2.start(), (e) => e.code === "bad_issuer");
+    tokenIss = A0;
+
+    // Logout goes to the discovered end-session endpoint.
+    await client.logout();
+    const u = new URL(loc.assigned.at(-1));
+    assert.equal(`${u.origin}${u.pathname}`, `${A0}oidc/logout`);
+    assert.equal(u.searchParams.get("client_id"), AUD);
+    assert.equal(u.searchParams.get("post_logout_redirect_uri"), "https://app.test/admin/");
+  }
+});
+
+test("unreachable sign-in service gives a visible discovery_failed error, not a hang or raw TypeError", async () => {
+  const key = await makeKey();
+  const h = harness(key);
+  h.client.fetchImpl = async () => { throw new TypeError("Failed to fetch"); };
+  await assert.rejects(h.client.login(""), (e) => e.code === "discovery_failed" && /Could not reach the sign-in service/.test(e.message));
+  h.client.meta = null;
+  h.client.fetchImpl = async () => ({ ok: false, status: 404, json: async () => ({}) });
+  await assert.rejects(h.client.login(""), (e) => e.code === "discovery_failed");
+});
+
+test("logout still signs out locally when discovery fails", async () => {
+  const key = await makeKey();
+  const h = harness(key);
+  h.client.accessToken = "T"; h.store.set(MARKER_KEY, "1");
+  h.client.fetchImpl = async () => { throw new TypeError("Failed to fetch"); };
+  await h.client.logout();
+  assert.equal(h.client.accessToken, null);
+  assert.equal(h.store.has(MARKER_KEY), false);
+  assert.equal(h.loc.assigned.at(-1), "https://app.test/admin/");
+});
+
+test("audience: sent on the authorize request only when configured (Auth0 API audience)", async () => {
+  const base = { authorizationEndpoint: `${ISS}/auth`, clientId: AUD, redirectUri: "https://app.test/admin/", scope: "openid", state: "s", nonce: "n", challenge: "c" };
+  assert.equal(new URL(buildAuthUrl(base)).searchParams.has("audience"), false);
+  assert.equal(new URL(buildAuthUrl({ ...base, audience: "https://asaa-api.asaa1229" })).searchParams.get("audience"), "https://asaa-api.asaa1229");
+  const loc = { search: "", hash: "", pathname: "/admin/", assigned: [], assign(u) { this.assigned.push(u); } };
+  const store = new Map();
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ issuer: ISS, authorization_endpoint: `${ISS}/auth`, token_endpoint: `${ISS}/token`, jwks_uri: `${ISS}/certs` }) });
+  const client = new OidcClient({ issuer: ISS, clientId: AUD, audience: "https://asaa-api.asaa1229", redirectUri: "https://app.test/admin/", storage, fetchImpl, location: loc, history: { replaceState() {} }, now: () => NOW });
+  await client.login("");
+  assert.equal(new URL(loc.assigned.at(-1)).searchParams.get("audience"), "https://asaa-api.asaa1229");
+});

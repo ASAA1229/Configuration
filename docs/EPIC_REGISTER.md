@@ -46,6 +46,10 @@
 - **Evidence:** No production rollout/monitoring acceptance found.
 - **Remaining:** Define monitoring, compliance, support, staged enrollment and incident handling.
 
+## Capability-level register
+
+Per-capability evidence, enforcement level (Enforced / Audit-only / Generated-only / UI-demo / None) and the verified completion percentage are in [CAPABILITY-REGISTER.md](CAPABILITY-REGISTER.md) (assessed 2026-12-20).
+
 ## Completion rule
 
 Use the five evidence states in PROJECT_STATUS.md. Disposable Keycloak CI is not a substitute for physical-device acceptance.

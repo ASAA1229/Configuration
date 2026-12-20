@@ -563,6 +563,61 @@
       },
       "prevEntryHash": "28d0540dc717d23ac9acc837902655804dbc7023306b459e0c561f49008be4cc",
       "entryHash": "35c43f3304ab39495120b7a06fac40370e6a58275730de6b2f1d0740be1c0a47"
+    },
+    {
+      "seq": 45,
+      "file": "policy/approval-requests.json",
+      "sha256": "0c9eb3ef6e414b538ac05fc3744c7385dcb8a54c61c94c74984226ed5af83493",
+      "action": "request",
+      "reason": "approval request REQ-20261219-557A1820 created",
+      "approvalId": null,
+      "actor": "claude-code",
+      "recordedAt": "2026-12-19T14:47:53.768Z",
+      "prevEntryHash": "35c43f3304ab39495120b7a06fac40370e6a58275730de6b2f1d0740be1c0a47",
+      "entryHash": "accbbf283de572ea49ed57d54bbe68265193b3e7c4d5f0560c561f10ae992d3c"
+    },
+    {
+      "seq": 46,
+      "file": "policy/install-import-approvals.json",
+      "sha256": "7095709163930576f6b652ab3d8c8eea1b10d3ba4f5b63861df69f57920b42fa",
+      "action": "approval",
+      "reason": "approval APPROVAL-2026-12-19-001 recorded",
+      "approvalId": "APPROVAL-2026-12-19-001",
+      "actor": "owner",
+      "recordedAt": "2026-12-19T14:48:02.062Z",
+      "prevEntryHash": "accbbf283de572ea49ed57d54bbe68265193b3e7c4d5f0560c561f10ae992d3c",
+      "entryHash": "525254a4feb47d302443df056002755a8e13db32e072c5b19f68bb261949092d"
+    },
+    {
+      "seq": 47,
+      "file": "policy/approval-requests.json",
+      "sha256": "bfd9efc5d290572b6bf3b8ec1bff152607210263ee1ff171e9342212e10a76aa",
+      "action": "approval",
+      "reason": "request REQ-20261219-557A1820 approved by APPROVAL-2026-12-19-001",
+      "approvalId": "APPROVAL-2026-12-19-001",
+      "actor": "owner",
+      "recordedAt": "2026-12-19T14:48:02.075Z",
+      "prevEntryHash": "525254a4feb47d302443df056002755a8e13db32e072c5b19f68bb261949092d",
+      "entryHash": "3b63faee4a4142cf4f36a08bfbc6ad83fcb766100b78332df18d0d1b12d1fa6f"
+    },
+    {
+      "seq": 48,
+      "file": "policy/approved-dependencies.json",
+      "sha256": "adbb6d07ac02b227f8c148c377be2c815f18c97f67ac6d0d12f9791ec69f596a",
+      "action": "snapshot",
+      "reason": "dependency snapshot refreshed",
+      "approvalId": "APPROVAL-2026-12-19-001",
+      "actor": "owner",
+      "recordedAt": "2026-12-19T14:48:06.943Z",
+      "details": {
+        "added": 1,
+        "removed": 0,
+        "specChanged": 0,
+        "occurrenceChanged": 0,
+        "entries": 209
+      },
+      "prevEntryHash": "3b63faee4a4142cf4f36a08bfbc6ad83fcb766100b78332df18d0d1b12d1fa6f",
+      "entryHash": "dbc5634da9e29cbb2464d8376c8731ad0802bf37be420831974a1934c3d9e253"
     }
   ]
 }

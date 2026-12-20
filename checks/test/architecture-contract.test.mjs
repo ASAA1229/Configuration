@@ -38,7 +38,9 @@ test("device protocol signs method, path, timestamp, nonce and body hash", () =>
 
 test("enforcement defaults to audit and real application is NOT_YET_AVAILABLE", () => {
   assert.equal(c.enforcement.defaultMode, "audit");
-  for (const k of ["applocker", "wdac", "registry"]) assert.equal(c.enforcement.realApplication[k], "NOT_YET_AVAILABLE");
+  for (const k of ["applocker", "wdac"]) assert.equal(c.enforcement.realApplication[k], "NOT_YET_AVAILABLE");
+  // Registry policy exists; enforcing writes on a real device are still unverified, and the contract must say so.
+  assert.match(c.enforcement.realApplication.registry, /^IMPLEMENTED_AUDIT_VERIFIED: .*in-memory registry/);
 });
 
 // The Markdown narrative (docs/ARCHITECTURE-endpoint.md) was removed by decision; the JSON

@@ -2,6 +2,11 @@
 // Combines hard trust conditions (active employee, approved device) with the merged applicationAccess policy from
 // platform/core. Hard conditions are never relaxed by audit mode; only policy rule violations are (audit mode logs
 // the violation, enforce mode denies). Every decision is written to the audit log.
+//
+// Device compliance for access is NOT the agent's self-reported verdict alone: the latest report must also satisfy the
+// merged policy (every required check present and passing, via platform/core evaluateCompliance) and be fresh. A report
+// older than the policy's complianceRules.maxReportAgeHours (default DEFAULT_MAX_REPORT_AGE_HOURS) counts as
+// non-compliant, so a device whose agent stopped reporting cannot keep using an old "compliant" result.
 
 import { one, all } from "../db.mjs";
 import { ApiError, notFound } from "../errors.mjs";
@@ -9,7 +14,26 @@ import * as core from "../core-adapter.mjs";
 import { subjectFor } from "./targeting.mjs";
 import { object, str } from "../validate.mjs";
 
-export function createAccessService({ db, audit, policies }) {
+export const DEFAULT_MAX_REPORT_AGE_HOURS = 24;
+
+/**
+ * Compliance of a device for access decisions: latest report, evaluated against the effective policy, with a freshness limit.
+ * @returns {{compliant: boolean, reportedAt: string|null, failures: Array<{id: string, reason: string, detail?: string}>}}
+ */
+export function deviceCompliance(db, eff, deviceId, now = new Date()) {
+  const row = one(db, "SELECT reported_at, overall, checks FROM compliance WHERE device_id = ? ORDER BY id DESC LIMIT 1", deviceId);
+  if (!row) return { compliant: false, reportedAt: null, failures: [{ id: "report", reason: "no-report" }] };
+  const checks = JSON.parse(row.checks ?? "[]");
+  const rules = eff.policy.complianceRules;
+  // Always apply a freshness limit, even when no policy sets one.
+  const withAge = rules?.settings?.maxReportAgeHours ? eff : { ...eff, policy: { ...eff.policy, complianceRules: { mode: rules?.mode ?? "audit", settings: { ...(rules?.settings ?? {}), maxReportAgeHours: DEFAULT_MAX_REPORT_AGE_HOURS } } } };
+  const ev = core.evaluateCompliance(withAge, { reportedAt: row.reported_at, checks }, { now });
+  const failures = [...ev.failures];
+  if (row.overall !== "compliant" && !failures.length) failures.push({ id: "report", reason: `agent-reported-${row.overall}` });
+  return { compliant: failures.length === 0, reportedAt: row.reported_at, failures };
+}
+
+export function createAccessService({ db, audit, policies, now = () => new Date() }) {
   // Pick, among the employee's departments/roles, a value the rule lists (so any matching membership grants access).
   const pick = (values, allowed) => (allowed ? values.find((v) => allowed.includes(v)) ?? values[0] : values[0]);
 
@@ -28,9 +52,11 @@ export function createAccessService({ db, audit, policies }) {
     const hard = reasons.length > 0;
     let policy = { allowed: true, enforced: false, reasons: [] };
     let compliant = false;
+    let compliance = null;
     if (device && !hard) {
-      compliant = one(db, "SELECT overall FROM compliance WHERE device_id = ? ORDER BY id DESC LIMIT 1", device.id)?.overall === "compliant";
       const { eff, subject } = policies.effectiveFor(device);
+      compliance = deviceCompliance(db, eff, device.id, now());
+      compliant = compliance.compliant;
       const rule = eff.policy.applicationAccess?.settings?.rules?.find((r) => String(r.app).trim().toLowerCase() === String(app).trim().toLowerCase());
       const deptNames = all(db, "SELECT id, name FROM departments").filter((d) => subject.departments.has(d.id));
       const departments = deptNames.flatMap((d) => [d.name, d.id]);
@@ -43,7 +69,7 @@ export function createAccessService({ db, audit, policies }) {
       reasons.push(...policy.reasons);
     }
     const allowed = !hard && policy.allowed;
-    const decision = { app, allowed, enforced: hard || policy.enforced, mode: hard ? "trust" : policy.enforced || reasons.length ? "policy" : "none", reasons, deviceId: device?.id ?? null, employeeId: employee?.id ?? null, deviceCompliant: compliant };
+    const decision = { app, allowed, enforced: hard || policy.enforced, mode: hard ? "trust" : policy.enforced || reasons.length ? "policy" : "none", reasons, deviceId: device?.id ?? null, employeeId: employee?.id ?? null, deviceCompliant: compliant, complianceFailures: compliance?.failures ?? [] };
     if (record) audit.append({ ...actor, action: allowed ? "access.allow" : "access.deny", targetType: "application", targetId: String(app).slice(0, 200), detail: { reasons, deviceId: decision.deviceId, employeeId: decision.employeeId } });
     return decision;
   }

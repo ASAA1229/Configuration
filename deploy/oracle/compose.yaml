@@ -1,0 +1,63 @@
+# Configuration server on the Oracle Always Free VM. Run from this folder:  docker compose up -d --build
+# The shared Caddy edge (cloud repo) terminates TLS for https://config.<ip-with-dashes>.sslip.io and forwards to
+# service "configuration" on port 8443 over the external docker network "asaa-edge" (plain HTTP inside the network).
+# No port is published on the host: only containers on asaa-edge can reach the server.
+# No `image:` key on purpose: this is a local build from the pinned, approved base image (see Dockerfile).
+name: asaa-configuration
+
+services:
+  configuration:
+    build:
+      context: ../..
+      dockerfile: deploy/oracle/Dockerfile
+      args:
+        CONFIG_BUILD_COMMIT: ${CONFIG_BUILD_COMMIT:-}
+    restart: unless-stopped
+    env_file: ./.env
+    environment:
+      # Fixed by this deployment; everything else comes from .env (see .env.example).
+      HOST: "0.0.0.0"
+      PORT: "8443"
+      DATA_DIR: /data
+      DB_PATH: /data/configuration.db
+      PACKAGE_STORE_DIR: /data/packages
+      SIGNING_KEY_PATH: /data/keys/server-signing.pem
+      BACKUP_DIR: /backups
+    expose:
+      - "8443"
+    networks:
+      - asaa-edge
+    volumes:
+      # SQLite database (WAL), package artifacts and the server signing key
+      - config-data:/data
+      # Verified backups written by backup.sh (contain user data and the signing key: keep them private)
+      - config-backups:/backups
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    pids_limit: 200
+    stop_grace_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8443/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+networks:
+  asaa-edge:
+    external: true
+
+volumes:
+  config-data:
+  config-backups:

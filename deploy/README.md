@@ -9,6 +9,8 @@ Local, zero-cost deployment of the Configuration platform. Every published port 
 - Backend: http://127.0.0.1:8090 (API `/api/v1`, health `/api/v1/health`, admin UI `/admin/`, portal `/portal/`)
 - Keycloak: http://127.0.0.1:8280/realms/asaa
 
+Public deployment on the Oracle Always Free VM (behind the shared Caddy edge, Auth0 sign-in): see [deploy/oracle/README.md](oracle/README.md) and [docs/deploy/AUTH0.md](../docs/deploy/AUTH0.md).
+
 ## Provision
 
 PowerShell 7 is required.
@@ -41,7 +43,9 @@ Server logs are JSON lines. `node deploy/ops/collect-logs.mjs` gathers container
 
 ## Static web hosting
 
-`platform/web/vercel.json` configures static hosting of the web front-ends: `/` redirects to `/admin/`, with `nosniff`, `X-Frame-Options: DENY` and `no-referrer` headers. A Vercel deployment of the static admin UI exists (see `docs/PROJECT_STATUS.md`). The static UIs still need a reachable backend and Keycloak; no hosted backend or Keycloak deployment is defined in this repository.
+`platform/web/vercel.json` configures static hosting of the web front-ends: `/` redirects to `/admin/`, with `nosniff`, `X-Frame-Options: DENY` and `no-referrer` headers. A Vercel deployment of the static admin UI exists (see `docs/PROJECT_STATUS.md`). The static UIs still need a reachable backend; no hosted backend or Keycloak deployment is defined in this repository.
+
+Sign-in settings: each `platform/web/{admin,portal}/config.json` keeps the local Keycloak settings at the top level (`issuer`, `clientId`, `apiBase`; `-Action Web` and the LAN HTTPS proxy rewrite the top-level `issuer`). An optional `hosted` object holds the settings for the public deployment (the shared Auth0 tenant and the Configuration admin/portal Auth0 clients). `platform/web/shared/config.mjs` uses `hosted` only when the page is served from a public host name; loopback, private (RFC 1918), link-local and `*.local` addresses keep Keycloak. After sign-in the UI calls `GET {apiBase}/health`; if the Configuration server does not answer (as on the static Vercel deployment today), it shows who is signed in and that the server is not online yet. The server (`platform/server/jwt.mjs`) currently accepts only Keycloak access tokens with `realm_access.roles`, so Auth0 sign-in on the hosted UI does not yet give API access.
 
 ## CI
 
