@@ -618,6 +618,85 @@
       },
       "prevEntryHash": "3b63faee4a4142cf4f36a08bfbc6ad83fcb766100b78332df18d0d1b12d1fa6f",
       "entryHash": "dbc5634da9e29cbb2464d8376c8731ad0802bf37be420831974a1934c3d9e253"
+    },
+    {
+      "seq": 49,
+      "file": "policy/approval-requests.json",
+      "sha256": "dab20e51d9b1a43699d69195761e7d7e1e9f94d3d5b659d050522a0a3fd3b494",
+      "action": "request",
+      "reason": "approval request REQ-20261220-F37B8BB3 created",
+      "approvalId": null,
+      "actor": "claude-code",
+      "recordedAt": "2026-12-20T20:05:05.055Z",
+      "prevEntryHash": "dbc5634da9e29cbb2464d8376c8731ad0802bf37be420831974a1934c3d9e253",
+      "entryHash": "db2fe725907db72bee7df5744e6f7365e9a011138ef04628dfa22bf29f1ff39a"
+    },
+    {
+      "seq": 50,
+      "file": "policy/install-import-approvals.json",
+      "sha256": "c1ace2f7a08f00f0c2ad207f0624ceb6652709294c0cae2196595f6158500ab9",
+      "action": "approval",
+      "reason": "approval APPROVAL-2026-12-21-001 recorded",
+      "approvalId": "APPROVAL-2026-12-21-001",
+      "actor": "owner",
+      "recordedAt": "2026-12-20T20:05:23.400Z",
+      "prevEntryHash": "db2fe725907db72bee7df5744e6f7365e9a011138ef04628dfa22bf29f1ff39a",
+      "entryHash": "acde9192f47c15963b1f9ae6dbbdb71ed6023fef45dd72dcc0a90e9e80a87a64"
+    },
+    {
+      "seq": 51,
+      "file": "policy/approval-requests.json",
+      "sha256": "b5d9eeb74303dff94780aded08259948d6fe97cfe4f573b8351136f614378965",
+      "action": "approval",
+      "reason": "request REQ-20261220-F37B8BB3 approved by APPROVAL-2026-12-21-001",
+      "approvalId": "APPROVAL-2026-12-21-001",
+      "actor": "owner",
+      "recordedAt": "2026-12-20T20:05:23.404Z",
+      "prevEntryHash": "acde9192f47c15963b1f9ae6dbbdb71ed6023fef45dd72dcc0a90e9e80a87a64",
+      "entryHash": "9741cf21f3a84bdc334a1c408e87e54517cf748a6acc806e261963b42ca0cfa7"
+    },
+    {
+      "seq": 52,
+      "file": "policy/approved-dependencies.json",
+      "sha256": "590a58ff8cc8bdf6362fb50b97b6d60716d2caf3b4df5e0d1d53ebd8945961c5",
+      "action": "snapshot",
+      "reason": "dependency snapshot refreshed",
+      "approvalId": "APPROVAL-2026-12-21-001",
+      "actor": "owner",
+      "recordedAt": "2026-12-20T20:05:24.211Z",
+      "details": {
+        "added": 3,
+        "removed": 0,
+        "specChanged": 0,
+        "occurrenceChanged": 0,
+        "entries": 214
+      },
+      "prevEntryHash": "9741cf21f3a84bdc334a1c408e87e54517cf748a6acc806e261963b42ca0cfa7",
+      "entryHash": "f941d9d4761084f3bb88580116be2be663ca2be1c2e15aff380cfe24ea0fa6e0"
+    },
+    {
+      "seq": 53,
+      "file": "policy/install-import-policy.json",
+      "sha256": "567f92ec32ce450e92b752ca9e65ecfef9d4d17d26f05c5691b1be00ab23b32a",
+      "action": "record",
+      "reason": "APPROVAL-2026-12-21-001: JARVIS deploy/oracle images added to approvedDockerImages",
+      "approvalId": null,
+      "actor": "owner",
+      "recordedAt": "2026-12-20T20:05:57.308Z",
+      "prevEntryHash": "f941d9d4761084f3bb88580116be2be663ca2be1c2e15aff380cfe24ea0fa6e0",
+      "entryHash": "7bb8c4b19b0904192dee41a65b5ed0cfa58a95677b95ea1f50958908eee7aae3"
+    },
+    {
+      "seq": 54,
+      "file": "policy/data-locality-policy.json",
+      "sha256": "45a104d5e1b4c5dd5244140e4b84d8f7b4ba20217a5c0c82148d83857e94ea8c",
+      "action": "record",
+      "reason": "DL-AI-OLLAMA: accept a private compose sidecar (no published port, no external network), e.g. the JARVIS Oracle VM ollama service; recorded by Claude Code as the owner's delegate (approvals delegated 2026-12-13)",
+      "approvalId": null,
+      "actor": "owner",
+      "recordedAt": "2026-12-20T20:06:30.458Z",
+      "prevEntryHash": "7bb8c4b19b0904192dee41a65b5ed0cfa58a95677b95ea1f50958908eee7aae3",
+      "entryHash": "02ea319a415050516303f8c61f8ac6565794fefa3eddefbed7a4504857f604f0"
     }
   ]
 }
