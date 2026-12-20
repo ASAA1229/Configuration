@@ -7,13 +7,16 @@
 //  - Other types (update) use precedence: the more specific target wins.
 //  - An explicit device-level override (assignment.override with an admin reason) replaces the merged value for the
 //    fields it sets; an override without a reason is ignored and reported.
+//  - registrySettings merges per registry value (hive\path\name): union of values, the most specific target wins
+//    for the same value; any contributing policy in "enforce" makes the merged registry policy enforce.
 //  - Default mode is audit. Enforcement only when a policy says enforce. A valid emergency override token forces audit.
 import { clone, compareVersions } from "./util.mjs";
 import { TARGET_LEVELS, validateAssignment } from "./policy-schemas.mjs";
 import { verifyOverrideToken } from "./override.mjs";
+import { mergeRegistryValues, registryKey } from "./registry.mjs";
 
 export const PRECEDENCE = TARGET_LEVELS;
-const SECURITY_TYPES = new Set(["securityBaseline", "applicationRestrictions", "applicationAccess", "complianceRules"]);
+const SECURITY_TYPES = new Set(["securityBaseline", "applicationRestrictions", "applicationAccess", "complianceRules", "registrySettings"]);
 const BOOL_OR = "or";
 
 /** field -> merge strategy for security types. Unknown fields fall back to precedence. */
@@ -22,6 +25,7 @@ const STRATEGIES = {
   applicationRestrictions: { allowlist: "intersect", blocklist: "union", approvedChannels: "intersect", managedOnly: BOOL_OR },
   applicationAccess: { defaultAccess: "deny-wins", rules: "rules" },
   complianceRules: { requiredChecks: "union", maxReportAgeHours: "min" },
+  registrySettings: { values: "registry" },
 };
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -43,6 +47,21 @@ function mergeRules(lists) {
   return [...byApp.values()].map((r) => JSON.parse(JSON.stringify(r)));
 }
 
+// Registry values conflict per value key, not per list: two policies setting different values never conflict.
+function registryConflicts(type, field, contribs) {
+  const byKey = new Map();
+  for (const a of contribs) for (const v of a.policy.settings[field] ?? []) {
+    const k = registryKey(v);
+    if (!byKey.has(k)) byKey.set(k, []);
+    byKey.get(k).push({ assignmentId: a.id, level: a.target.level, value: { type: v.type, data: v.data } });
+  }
+  const out = [];
+  for (const [k, vals] of [...byKey.entries()].sort()) {
+    if (vals.length > 1 && !vals.every((x) => same(x.value, vals[0].value))) out.push({ kind: "conflict", type, field: `${field}[${k}]`, values: vals, resolution: "per-value-precedence", winner: clone(vals[vals.length - 1].value) });
+  }
+  return out;
+}
+
 function combine(strategy, values) {
   switch (strategy) {
     case "or": return values.some(Boolean);
@@ -52,6 +71,7 @@ function combine(strategy, values) {
     case "intersect": return values.reduce((a, b) => a.filter((x) => b.includes(x))).sort();
     case "deny-wins": return values.includes("deny") ? "deny" : "allow";
     case "rules": return mergeRules(values);
+    case "registry": return mergeRegistryValues(values);
     default: return values[values.length - 1]; // precedence: last (most specific) wins
   }
 }
@@ -110,6 +130,7 @@ export function effectivePolicy(device, employee, assignments, opts = {}) {
       const values = contribs.map((a) => a.policy.settings[f]);
       const strategy = security ? STRATEGIES[type]?.[f] ?? "precedence" : "precedence";
       settings[f] = combine(strategy, values);
+      if (strategy === "registry") { conflicts.push(...registryConflicts(type, f, contribs)); continue; }
       if (contribs.length > 1 && !values.every((v) => same(v, values[0]))) {
         conflicts.push({ kind: "conflict", type, field: f, values: contribs.map((a) => ({ assignmentId: a.id, level: a.target.level, value: a.policy.settings[f] })), resolution: strategy === "precedence" ? "precedence" : "most-restrictive", winner: clone(settings[f]) });
       }
@@ -158,6 +179,7 @@ export function evaluateCompliance(effective, report, opts = {}) {
     for (const [k, id] of Object.entries(CHECK_KEYS)) if (base.settings[k]) required.add(id);
     if (base.settings.minOsVersion) required.add("os-min-version");
   }
+  if (effective.policy.registrySettings) required.add("registry-baseline");
   const byId = new Map((report?.checks ?? []).map((c) => [c.id, c]));
   const failures = [];
   for (const id of [...required].sort()) {
@@ -169,7 +191,7 @@ export function evaluateCompliance(effective, report, opts = {}) {
   if (minOs && report?.osVersion && compareVersions(report.osVersion, minOs) < 0 && !failures.some((f) => f.id === "os-min-version")) failures.push({ id: "os-min-version", reason: "below-minimum", detail: `${report.osVersion} < ${minOs}` });
   const maxAge = rules?.settings.maxReportAgeHours;
   if (maxAge && report?.reportedAt && (opts.now ?? new Date()).getTime() - Date.parse(report.reportedAt) > maxAge * 3600000) failures.push({ id: "report-age", reason: "stale-report" });
-  const enforce = [base, rules].some((p) => p?.mode === "enforce");
+  const enforce = [base, rules, effective.policy.registrySettings].some((p) => p?.mode === "enforce");
   const compliant = failures.length === 0;
   const actions = compliant ? [] : [{ type: "report", enforced: false }, ...failures.map((f) => ({ type: enforce ? "restrict-access" : "log-only", enforced: enforce, check: f.id }))];
   return { compliant, mode: enforce ? "enforce" : "audit", failures, actions };

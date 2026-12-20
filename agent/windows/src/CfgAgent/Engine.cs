@@ -12,6 +12,7 @@ using Cfg.Agent.Net;
 using Cfg.Agent.Packages;
 using Cfg.Agent.Policy;
 using Cfg.Agent.Session;
+using Cfg.Agent.Settings;
 using Cfg.Agent.Update;
 using Microsoft.Extensions.Logging;
 
@@ -24,6 +25,8 @@ public sealed class EngineOptions
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(1);
     public TimeSpan UpdateCheckInterval { get; init; } = TimeSpan.FromHours(6);
     public IProtector Protector { get; init; } = new DpapiProtector();
+    /// <summary>Registry access for the registry policy; tests pass a fake. Default: the real HKLM (64-bit view).</summary>
+    public IRegistryAccess Registry { get; init; } = new WindowsRegistryAccess();
     /// <summary>`run --console`: the agent never starts a self-update swap (that is a service/admin operation).</summary>
     public bool ConsoleMode { get; init; }
 }
@@ -40,11 +43,13 @@ public sealed class AgentEngine : IStatusProvider
     readonly HashSet<string> _reportedFindings = new();
     readonly ConcurrentQueue<string> _installRequests = new();
     volatile EnforcementDecision _decision = new(false, "audit", "no policy yet");
+    volatile EnforcementDecision _registryDecision = new(false, "audit", "no policy yet");
     volatile EffectivePolicy _effective = EffectivePolicy.Default;
     List<CheckResult> _checks = new();
     string _syncState = "never";
 
     public EnforcementDecision Decision => _decision;
+    public EnforcementDecision RegistryDecision => _registryDecision;
     public EffectivePolicy Effective => _effective;
     public IReadOnlyList<CheckResult> Checks => _checks;
     public bool WakeRequested { get; set; }
@@ -98,12 +103,17 @@ public sealed class AgentEngine : IStatusProvider
     {
         var st = _store.Load();
         // Any trusted server key may have signed an emergency override (pinned key, or the next key once active).
-        EnforcementDecision d = new(false, "audit", "no policy yet");
+        EnforcementDecision d = new(false, "audit", "no policy yet"), rd = d;
+        // The registry policy has its own mode but the same override / recovery gates.
+        var regView = new EffectivePolicy { EnforceMode = _effective.RegistryEnforce, OverrideEnvelope = _effective.OverrideEnvelope };
         foreach (var k in KeyRollover.TrustedKeys(st, DateTimeOffset.UtcNow).Cast<byte[]?>().DefaultIfEmpty(null))
         {
             d = EnforcementGate.Decide(_effective, k, st.DeviceId, DateTimeOffset.UtcNow, Read(_paths.OverrideFile), Read(_paths.RecoveryFlag));
-            if (d.Mode == "override") break;
+            rd = EnforcementGate.Decide(regView, k, st.DeviceId, DateTimeOffset.UtcNow, Read(_paths.OverrideFile), Read(_paths.RecoveryFlag));
+            if (d.Mode == "override" || rd.Mode == "override") break;
         }
+        if (rd.Mode != _registryDecision.Mode) Outbox.AddEvent("registry.mode", rd.Mode == "enforce" ? "warning" : "info", new { mode = rd.Mode, reason = rd.Reason });
+        _registryDecision = rd;
         if (d.Mode != _decision.Mode) Outbox.AddEvent("enforcement.mode", d.Mode == "enforce" ? "warning" : "info", new { mode = d.Mode, reason = d.Reason });
         _decision = d;
     }
@@ -136,6 +146,9 @@ public sealed class AgentEngine : IStatusProvider
             _store.Update(s => s.LastComplianceJson = JsonSerializer.Serialize(_checks));
         }
         catch (Exception ex) { _log.LogError(ex, "compliance"); }
+
+        // registry policy: drift detection always; remediation only when the registry policy enforces (no override/recovery)
+        try { ApplyRegistryPolicy(); } catch (Exception ex) { _log.LogError(ex, "registry"); }
 
         // inventory + evaluation
         List<InstalledApp> apps = _lastInventory ?? new();
@@ -186,6 +199,23 @@ public sealed class AgentEngine : IStatusProvider
 
         await Outbox.FlushAsync(ct);
         return sync == SyncResult.Offline ? retry : normal;
+    }
+
+    void ApplyRegistryPolicy()
+    {
+        var rules = _effective.RegistryRules;
+        if (rules == null || rules.Count == 0) return;
+        var enforcing = _registryDecision.Enforcing;
+        RegistryOutcome? outcome = null;
+        _store.Update(s => outcome = RegistryEnforcer.Apply(rules, _opt.Registry, enforcing, s.RegistryJournal, DateTimeOffset.UtcNow));
+        foreach (var f in outcome!.Before.Where(f => f.State != "compliant"))
+            if (_reportedFindings.Add("reg|" + f.Key + "|" + f.State + "|" + f.Actual))
+                Outbox.AddEvent(f.State == "rejected" ? "registry.rule_rejected" : "registry.drift", f.State == "rejected" ? "error" : "warning",
+                    new { key = f.Key, state = f.State, expected = f.Expected, actual = f.Actual, detail = f.Detail, mode = _registryDecision.Mode });
+        foreach (var f in outcome.Remediated) Outbox.AddEvent("registry.remediated", "info", new { key = f.Key, expected = f.Expected, previous = f.Actual });
+        foreach (var f in outcome.Failed) Outbox.AddEvent("registry.remediation_failed", "error", new { key = f.Key, detail = f.Detail });
+        _checks = _checks.Where(c => c.Id != RegistryEnforcer.CheckId).Append(RegistryEnforcer.ToCheck(outcome, _registryDecision.Mode)).ToList();
+        _store.Update(s => s.LastComplianceJson = JsonSerializer.Serialize(_checks));
     }
 
     static List<InstalledApp> MarkManaged(List<InstalledApp> apps, AgentState st) =>

@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Cfg.Agent.Crypto;
+using Cfg.Agent.Settings;
 
 namespace Cfg.Agent.Policy;
 
@@ -54,6 +55,10 @@ public sealed class EffectivePolicy
     public string? PortalUrl { get; init; }
     public JsonObject? OverrideEnvelope { get; init; }
     public bool UninstallUnassigned { get; init; }
+    /// <summary>Desired registry values (signed "registry" block). Null when no registry policy is assigned.</summary>
+    public List<RegistryRule>? RegistryRules { get; init; }
+    /// <summary>Registry policy mode is "enforce" (remediation still also needs no override and no recovery mode).</summary>
+    public bool RegistryEnforce { get; init; }
 
     public static EffectivePolicy Default { get; } = new();
 
@@ -63,6 +68,7 @@ public sealed class EffectivePolicy
         var apps = root["apps"] as JsonObject ?? root["applications"] as JsonObject ?? new JsonObject();
         var comp = root["compliance"] as JsonObject ?? new JsonObject();
         var ses = root["session"] as JsonObject ?? new JsonObject();
+        var reg = root["registry"] as JsonObject;
         List<AppRule>? allow = apps["allowlist"] is JsonArray al ? al.Select(AppRule.From).OfType<AppRule>().ToList() : null;
         var block = apps["blocklist"] is JsonArray bl ? bl.Select(AppRule.From).OfType<AppRule>().ToList() : new();
         var portal = (string?)ses["portalUrl"];
@@ -83,6 +89,8 @@ public sealed class EffectivePolicy
             RestrictUnmanagedSessions = (bool?)ses["restrictUnmanaged"] ?? true,
             PortalUrl = portal,
             OverrideEnvelope = root["override"] as JsonObject,
+            RegistryRules = reg?["values"] is JsonArray rv ? rv.Select(RegistryRule.From).OfType<RegistryRule>().ToList() : null,
+            RegistryEnforce = reg != null && string.Equals((string?)reg["mode"], "enforce", StringComparison.OrdinalIgnoreCase),
             UninstallUnassigned = ((root["packages"] as JsonObject)?["uninstallUnassigned"] is JsonNode un && (bool?)un == true),
         };
     }
