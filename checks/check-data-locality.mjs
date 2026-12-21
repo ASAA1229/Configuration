@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { CONFIG_ROOT, PROJECT_REPOS, isLoopbackUrl, isLoopbackHost, parseEnvText, readJson, walkFiles } from "./lib/env.mjs";
-import { checkComposeBinds } from "./lib/compose.mjs";
+import { checkComposeBinds, privateComposeServices } from "./lib/compose.mjs";
 import { createFinding, summarize } from "./lib/findings.mjs";
 
 // Enforcement map: every policy rule id is enforced by at least one evaluator below. A policy rule without an entry
@@ -73,15 +73,25 @@ const BIND_KEYS = new Set(["HOST", "BIND_HOST", "BIND_ADDRESS", "LISTEN_HOST"]);
 
 // Evaluate one key/value. Returns a list of { ok, rule } results. Values are used in memory only.
 // skipBind: compose files get their bind checks per service (checkComposeBinds), not per key.
-export function evaluate(rawKey, rawValue, skipBind = false) {
+// privateServices: in a compose file, the services with no published port and no external network. A URL naming one of
+// them is accepted (it never leaves that deployment's private docker network), e.g. an Ollama sidecar next to JARVIS.
+export function evaluate(rawKey, rawValue, skipBind = false, privateServices = new Set()) {
   const key = rawKey.toUpperCase();
   const value = String(rawValue).trim();
   const out = [];
-  if (LOOPBACK_URL_KEYS.has(key) && value !== "") out.push({ ok: isLoopbackUrl(value), rule: `${key} is loopback` });
+  if (LOOPBACK_URL_KEYS.has(key) && value !== "") {
+    if (isLoopbackUrl(value)) out.push({ ok: true, rule: `${key} is loopback` });
+    else if (privateServices.has(urlHost(value))) out.push({ ok: true, rule: `${key} is a private compose service` });
+    else out.push({ ok: false, rule: `${key} is loopback` });
+  }
   if (MUST_BE_OFF.has(key)) out.push({ ok: MUST_BE_OFF.get(key)(value), rule: `${key} is off or empty` });
   if (key === "AI_PROVIDER" && value !== "") out.push({ ok: value === "ollama" || value === "jarvis", rule: "AI_PROVIDER is ollama or jarvis" });
   if (!skipBind && BIND_KEYS.has(key) && value !== "") out.push({ ok: isLoopbackHost(value), rule: `${key} is loopback` });
   return out;
+}
+
+function urlHost(value) {
+  try { return new URL(value).hostname; } catch { return ""; }
 }
 
 function stripBom(text) {
@@ -140,8 +150,9 @@ export function run() {
       for (const m of text.matchAll(/"([A-Za-z_][A-Za-z0-9_]*)"\s*:\s*"([^"]*)"/g)) pairs.push([m[1], m[2]]);
       let checked = 0;
       const isCompose = /^docker-compose|^compose/i.test(basename(file));
+      const privateServices = isCompose ? privateComposeServices(text) : new Set();
       for (const [k, v] of pairs) {
-        const results = evaluate(k, v, isCompose);
+        const results = evaluate(k, v, isCompose, privateServices);
         checked += results.length;
         for (const r of results) record(r.ok, `${repo.name} ${rel}: ${r.rule}`);
       }
