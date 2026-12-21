@@ -95,7 +95,7 @@ Status values: **Implemented** (on `new`, tests pass), **In PR** (open PR into `
 | CFG-AUD-03 | Tamper detection: integrity manifest, service DACL and config | Falcon tamper protection | agent unit tests | Audit-only (events; auto-suspend is opt-in) | Implemented | Not run on a device | P2 | — |
 | CFG-AUD-04 | Export audit and events to a SIEM | Falcon, Intune diagnostics | none | None | Missing | — | P2 | — |
 | CFG-AUD-05 | Dependency-approval ledger and CI gate | — | `check-dependency-approval.mjs`; CI | Enforced (CI) | Implemented | — | — | — |
-| CFG-ADM-01 | Admin web console | Intune admin center | web tests (mock API and real backend) | UI-demo when hosted (the server enforces when local) | Partial | The Vercel deployment has no backend behind `/api/v1` | P0 | ADM-04 |
+| CFG-ADM-01 | Admin web console | Intune admin center | web tests (mock API and real backend) | UI-demo when hosted (the server enforces when local) | Partial | The Vercel deployment proxies `/api/*` to the Oracle VM server (`platform/web/vercel.json`); live after the next Vercel deploy, not yet verified there | P0 | ADM-04 |
 | CFG-ADM-02 | Server-side RBAC (config-admin, config-helpdesk, employee) | Intune RBAC | auth tests | Enforced | Implemented | — | — | — |
 | CFG-ADM-03 | Employee lifecycle (onboard, offboard) with IdP sync | Okta lifecycle | `auth-employees.test.mjs` | Enforced | Implemented | — | — | — |
 | CFG-ADM-04 | Backend hosted off the laptop | SaaS | Oracle deploy kit and `oracle-deploy.test.mjs`; nothing deployed | None | Blocked | Owner item: VM and credentials. The server currently runs only on the laptop (SQLite) | P0 | owner |

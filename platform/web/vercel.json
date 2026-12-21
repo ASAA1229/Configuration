@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "redirects": [{ "source": "/", "destination": "/admin/", "permanent": false }],
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://config.144-24-159-137.sslip.io/api/:path*" }
+  ],
   "headers": [
     { "source": "/(.*)", "headers": [
       { "key": "X-Content-Type-Options", "value": "nosniff" },

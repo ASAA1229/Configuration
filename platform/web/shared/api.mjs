@@ -109,8 +109,10 @@ export function createApi({ baseUrl = "/api/v1", getToken, onUnauthorized, fetch
     }
     let res;
     try {
-      res = await doFetch(`${baseUrl}${path}${buildQuery(query)}`, { method, headers, body: payload, credentials: "omit" });
-    } catch {
+      const signal = opts.timeoutMs && globalThis.AbortSignal?.timeout ? AbortSignal.timeout(opts.timeoutMs) : undefined;
+      res = await doFetch(`${baseUrl}${path}${buildQuery(query)}`, { method, headers, body: payload, credentials: "omit", ...(signal ? { signal } : {}) });
+    } catch (e) {
+      if (e?.name === "TimeoutError") throw new ApiError({ status: 0, code: "timeout", message: "The server did not answer in time. Please try again.", requestId });
       throw new ApiError({ status: 0, code: "network_error", message: "Could not reach the server. Check your connection and try again.", requestId });
     }
     if (!res.ok) {
