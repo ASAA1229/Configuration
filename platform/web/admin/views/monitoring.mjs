@@ -1,17 +1,35 @@
 // Monitoring: health, connectivity, compliance summary, security events, install/update activity.
-import { h, fmtDate } from "/shared/dom.mjs";
+import { h, fmtDate, replaceChildren } from "/shared/dom.mjs";
+import { describeError } from "/shared/api.mjs";
 import { dataTable, badge, tabs } from "/shared/ui.mjs";
 import { pageHead, card } from "./util.mjs";
+import { pollHealth, HEALTH_POLL_MS, HEALTH_TIMEOUT_MS } from "/shared/poll.mjs";
 
 const stat = (label, value, kind) => h("div", { class: "card" }, h("div", { class: "muted small" }, label), h("div", { class: "stat" }, String(value ?? "—")), kind ? badge(kind) : null);
 
+const healthBody = (d) => h("div", { class: "stack" }, h("p", {}, "Overall: ", badge(d.status), " ", h("span", { class: "muted small" }, d.checkedAt ? `checked ${fmtDate(d.checkedAt)}` : "")),
+  h("div", { class: "table-wrap" }, h("table", {}, h("caption", {}, "Components"), h("thead", {}, h("tr", {}, ["Component", "Status", "Detail"].map((t) => h("th", { scope: "col" }, t)))),
+    h("tbody", {}, (d.components ?? []).map((c) => h("tr", {}, h("td", {}, c.name), h("td", {}, badge(c.status)), h("td", {}, c.detail ?? "—")))))),
+  h("p", { class: "muted small" }, `Refreshes every ${HEALTH_POLL_MS / 1000} seconds while this tab is open.`));
+
 export async function render(ctx) {
   const { api } = ctx;
+  let poller = null;
+  ctx.onLeave?.(() => poller?.stop());
   const health = async () => {
-    const d = await api.get("/admin/monitoring/health");
-    return h("div", { class: "stack" }, h("p", {}, "Overall: ", badge(d.status), " ", h("span", { class: "muted small" }, `checked ${fmtDate(d.checkedAt)}`)),
-      h("div", { class: "table-wrap" }, h("table", {}, h("caption", {}, "Components"), h("thead", {}, h("tr", {}, ["Component", "Status", "Detail"].map((t) => h("th", { scope: "col" }, t)))),
-        h("tbody", {}, d.components.map((c) => h("tr", {}, h("td", {}, c.name), h("td", {}, badge(c.status)), h("td", {}, c.detail ?? "—")))))));
+    poller?.stop();
+    const load = () => api.request("GET", "/admin/monitoring/health", { timeoutMs: HEALTH_TIMEOUT_MS });
+    const wrap = h("div", {}, healthBody(await load()));
+    const errBox = h("div", { role: "status" });
+    wrap.prepend(errBox);
+    poller = pollHealth({
+      load,
+      onData: (d) => { replaceChildren(errBox); replaceChildren(wrap, errBox, healthBody(d)); },
+      onError: (err) => replaceChildren(errBox, h("div", { class: "alert bad", role: "alert" }, `Health check failed: ${describeError(err)}. Status below may be out of date.`)),
+      isActive: () => wrap.isConnected !== false,
+      isHidden: () => Boolean(globalThis.document?.hidden),
+    });
+    return wrap;
   };
   const posture = async () => {
     const [c, k] = await Promise.all([api.get("/admin/monitoring/connectivity"), api.get("/admin/monitoring/compliance")]);

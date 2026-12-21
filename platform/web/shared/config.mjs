@@ -24,18 +24,31 @@ export function selectConfig(raw, hostname) {
   return cfg;
 }
 
-// True when GET {apiBase}/health answers with JSON { status: "ok" }. A static host's 404 page, a network error or a
-// timeout all count as offline.
-export async function probeApi(apiBase, { fetchImpl = (...a) => globalThis.fetch(...a), timeoutMs = 8000 } = {}) {
+// One readiness check: GET {apiBase}/ready. "ready" only for 200 JSON { status: "ready" } (database answers and the
+// signing key is loaded); "not_ready" for the server's own 503 { status: "not_ready" }; "offline" for anything else
+// (a static host's 404 page, a network error, a timeout).
+export async function checkApi(apiBase, { fetchImpl = (...a) => globalThis.fetch(...a), timeoutMs = 6000 } = {}) {
   try {
     const signal = globalThis.AbortSignal?.timeout ? AbortSignal.timeout(timeoutMs) : undefined;
-    const res = await fetchImpl(`${String(apiBase ?? "/api/v1").replace(/\/+$/, "")}/health`, { headers: { Accept: "application/json" }, credentials: "omit", ...(signal ? { signal } : {}) });
-    if (!res?.ok) return false;
-    const body = await res.json();
-    return body?.status === "ok";
+    const res = await fetchImpl(`${String(apiBase ?? "/api/v1").replace(/\/+$/, "")}/ready`, { headers: { Accept: "application/json" }, credentials: "omit", cache: "no-store", ...(signal ? { signal } : {}) });
+    const body = await res.json().catch(() => null);
+    if (res?.ok && body?.status === "ready") return "ready";
+    if (res?.status === 503 && body?.status === "not_ready") return "not_ready";
+    return "offline";
   } catch {
-    return false;
+    return "offline";
   }
+}
+
+// checkApi with bounded retries and exponential backoff (1 s, 2 s, ...): at most `attempts` requests, never a loop.
+export async function probeApi(apiBase, { attempts = 3, backoffMs = 1000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), ...opts } = {}) {
+  let result = "offline";
+  for (let i = 0; i < attempts; i++) {
+    if (i > 0) await sleep(backoffMs * 2 ** (i - 1));
+    result = await checkApi(apiBase, opts);
+    if (result === "ready") return result;
+  }
+  return result;
 }
 
 // Display name for the signed-in user, from standard OIDC claims.
