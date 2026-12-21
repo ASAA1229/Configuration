@@ -176,6 +176,33 @@
           "inventoryId": "dep-4ef07553ff12"
         }
       ]
+    },
+    {
+      "id": "APPROVAL-2026-12-21-001",
+      "date": "2026-12-21",
+      "approver": "owner",
+      "what": "JARVIS deploy/oracle images for the Oracle VM deployment: base image node:24.24-bookworm-slim@sha256:57701ab7… (multi-arch index, linux/amd64 + linux/arm64; all three Dockerfile stages), model sidecar ollama/ollama:0.40.24@sha256:f9a92abd… (multi-arch index, private jarvis-internal network only, no published port), and the locally built jarvis-core:${JARVIS_IMAGE_TAG:-0.1.0} (built from that Dockerfile; fixed fallback tag)",
+      "why": "Owner (ASAA1229) delegated all approvals except payments and credentials (2026-12-13) and asked for the JARVIS Oracle deployment (JARVIS PR #164); recorded by Claude Code as the owner's delegate.",
+      "covers": [
+        {
+          "inventoryId": "dep-42844d6621c8"
+        },
+        {
+          "inventoryId": "dep-a13005f64b5a"
+        },
+        {
+          "inventoryId": "dep-b485007e6440"
+        },
+        {
+          "inventoryId": "dep-42844d6621c8"
+        },
+        {
+          "inventoryId": "dep-b485007e6440"
+        },
+        {
+          "inventoryId": "dep-a13005f64b5a"
+        }
+      ]
     }
   ]
 }

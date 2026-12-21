@@ -24,6 +24,9 @@ export function parseComposeServices(text) {
   let serviceIndent = null;
   let inPorts = false;
   let portsIndent = null;
+  let inNetworks = false;
+  let networksIndent = null;
+  let networksIndentChild = null;
 
   for (const raw of lines) {
     if (!raw.trim() || raw.trim().startsWith("#")) continue;
@@ -34,6 +37,7 @@ export function parseComposeServices(text) {
       inServices = /^services\s*:\s*$/.test(trimmed);
       current = null;
       inPorts = false;
+      inNetworks = false;
       continue;
     }
     if (!inServices) continue;
@@ -42,8 +46,9 @@ export function parseComposeServices(text) {
     if (ind === servicesIndent && /^[A-Za-z0-9_.-]+\s*:\s*$/.test(trimmed)) {
       current = trimmed.replace(/:\s*$/, "");
       serviceIndent = ind;
-      services[current] = { binds: [], ports: [] };
+      services[current] = { binds: [], ports: [], networks: [] };
       inPorts = false;
+      inNetworks = false;
       continue;
     }
     if (!current) continue;
@@ -57,6 +62,34 @@ export function parseComposeServices(text) {
       }
       inPorts = false;
       continue;
+    }
+    // Service networks: list form ("- name") or map form ("name:" with optional settings below).
+    const inlineNetworks = /^networks\s*:\s*\[(.*)\]\s*$/.exec(trimmed);
+    if (inlineNetworks) {
+      for (const item of inlineNetworks[1].split(",")) {
+        if (item.trim()) services[current].networks.push(stripQuotes(item));
+      }
+      inNetworks = false;
+      continue;
+    }
+    if (/^networks\s*:\s*$/.test(trimmed)) {
+      inNetworks = true;
+      networksIndentChild = null;
+      networksIndent = ind;
+      inPorts = false;
+      continue;
+    }
+    if (inNetworks) {
+      if (ind > networksIndent) {
+        if (networksIndentChild === null) networksIndentChild = ind;
+        if (ind === networksIndentChild) {
+          const name = trimmed.startsWith("-") ? stripQuotes(trimmed.slice(1)) : trimmed.replace(/\s*:.*$/, "");
+          if (name) services[current].networks.push(stripQuotes(name));
+        }
+        continue;
+      }
+      inNetworks = false;
+      networksIndentChild = null;
     }
     if (/^ports\s*:\s*$/.test(trimmed)) {
       inPorts = true;
@@ -104,4 +137,43 @@ export function checkComposeBinds(text) {
     }
   }
   return results;
+}
+
+// Top-level networks declared "external: true" (shared with other compose projects, such as a reverse-proxy edge).
+export function parseExternalNetworks(text) {
+  const external = new Set();
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+  let inNetworks = false;
+  let nameIndent = null;
+  let current = null;
+  for (const raw of lines) {
+    if (!raw.trim() || raw.trim().startsWith("#")) continue;
+    const ind = indentOf(raw);
+    const trimmed = raw.trim();
+    if (ind === 0) {
+      inNetworks = /^networks\s*:\s*$/.test(trimmed);
+      nameIndent = null;
+      current = null;
+      continue;
+    }
+    if (!inNetworks) continue;
+    if (nameIndent === null) nameIndent = ind;
+    if (ind === nameIndent) {
+      current = trimmed.replace(/\s*:.*$/, "");
+      if (/:\s*\{.*external\s*:\s*true/.test(trimmed)) external.add(current);
+      continue;
+    }
+    if (current && /^external\s*:\s*true\b/.test(trimmed)) external.add(current);
+  }
+  return external;
+}
+
+// Services that nothing outside this compose project can reach: no published port and no external network.
+// A URL that names such a service stays on the private docker network of this deployment.
+export function privateComposeServices(text) {
+  const external = parseExternalNetworks(text);
+  const services = parseComposeServices(text);
+  return new Set(Object.entries(services)
+    .filter(([, svc]) => svc.ports.length === 0 && svc.networks.every((n) => !external.has(n)))
+    .map(([name]) => name));
 }
