@@ -257,3 +257,11 @@ test("package rollouts: rows with install progress from agent reports, pause, re
   const p = (await api.list("/admin/packages")).items.find((x) => x.id === rec.id);
   assert.ok(p.installStatus.installed >= 1);
 });
+
+test("monitoring health through the web client against the real backend: view model with components", async () => {
+  const d = await api.get("/admin/monitoring/health");
+  assert.equal(d.status, "healthy");
+  assert.ok(Array.isArray(d.components) && d.components.length >= 4);
+  for (const name of ["API", "Database", "Audit chain", "Signing key"]) assert.equal(d.components.find((c) => c.name === name)?.status, "up", name);
+  assert.ok(!Number.isNaN(Date.parse(d.checkedAt)));
+});

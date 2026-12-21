@@ -8745,7 +8745,7 @@
         "tags": [
           "Monitoring"
         ],
-        "summary": "Operational health (same as /admin/status)",
+        "summary": "Operational health (as /admin/status) plus readiness checks; status is degraded unless the database, audit chain and signing key are all ok",
         "operationId": "get_admin_monitoring_health",
         "responses": {
           "200": {

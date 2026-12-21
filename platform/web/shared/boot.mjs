@@ -13,11 +13,14 @@ async function loadConfig() {
 }
 
 // Signed in, but the Configuration server does not answer (for example the hosted site before the server is online).
-function showServerOffline(root, { subtitle, claims, oidc }) {
+function showServerOffline(root, { subtitle, claims, oidc, state = "offline" }) {
+  const message = state === "not_ready"
+    ? "The Configuration server is running but not ready (its database or signing key is unavailable), so there is nothing to show here. Your sign-in worked; please try again later."
+    : "The Configuration server could not be reached, so there is nothing to show here. Your sign-in worked; please try again later.";
   replaceChildren(root, h("main", { class: "signin" }, h("div", { class: "card" }, brand(subtitle),
     h("h1", {}, "Signed in"),
     h("p", {}, `Signed in as ${displayName(claims)}.`),
-    h("div", { class: "alert warn", role: "status" }, "The Configuration server is not online yet, so there is nothing to show here. Your sign-in worked; please try again later."),
+    h("div", { class: "alert warn", role: "status" }, message),
     h("div", { class: "row" },
       h("button", { type: "button", class: "btn primary", onclick: () => location.reload() }, "Try again"),
       h("button", { type: "button", class: "btn", onclick: () => oidc.logout() }, "Sign out")))));
@@ -40,9 +43,12 @@ export async function boot({ root, subtitle, title, requiredAction, deniedMessag
   }
   if (status === "redirecting") return new Promise(() => {});
   if (status === "signed-out") { signInScreen(); return new Promise(() => {}); }
-  if (!config.mock && !(await probeApi(config.apiBase))) {
-    showServerOffline(root, { subtitle, claims: oidc.claims, oidc });
-    return new Promise(() => {});
+  if (!config.mock) {
+    const state = await probeApi(config.apiBase);
+    if (state !== "ready") {
+      showServerOffline(root, { subtitle, claims: oidc.claims, oidc, state });
+      return new Promise(() => {});
+    }
   }
   const roles = extractRoles(oidc.claims, config.clientId, config.rolesClaim);
   if (!can(roles, requiredAction)) {
