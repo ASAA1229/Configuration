@@ -3,8 +3,11 @@
 import { all, one, schemaVersion } from "../db.mjs";
 import { configSummary } from "../config.mjs";
 import { coreStatus } from "../core-adapter.mjs";
+import { deviceCompliance } from "./access.mjs";
 
-export function createMonitoringService({ db, audit, config, devices, keycloak, asaa, startedAt }) {
+const PASSING = ["pass", "passed", "ok", "compliant"];
+
+export function createMonitoringService({ db, audit, config, devices, policies, keycloak, asaa, startedAt, now = () => new Date() }) {
   function fleetSummary() {
     const byStatus = Object.fromEntries(all(db, "SELECT status, COUNT(*) AS n FROM devices GROUP BY status").map((r) => [r.status, r.n]));
     const rows = all(db, "SELECT * FROM devices WHERE status = 'approved'");
@@ -27,9 +30,28 @@ export function createMonitoringService({ db, audit, config, devices, keycloak, 
     };
   }
 
+  // Approved devices that are not compliant by the same rule access decisions use (platform/server/services/access.mjs
+  // deviceCompliance): the latest report evaluated against the device's effective policy, with a freshness limit. A
+  // device whose agent stopped reporting (stale report) or never reported is listed, not only devices whose agent said
+  // "non_compliant". `failures` gives the reasons; `failedChecks` keeps the failing checks of the latest report.
   function nonCompliantDevices() {
-    return all(db, "SELECT d.id, d.hostname, d.employee_id AS employeeId, c.reported_at AS reportedAt, c.checks FROM devices d JOIN compliance c ON c.id = (SELECT MAX(id) FROM compliance WHERE device_id = d.id) WHERE d.status = 'approved' AND c.overall = 'non_compliant' ORDER BY c.reported_at DESC")
-      .map((r) => ({ ...r, failedChecks: JSON.parse(r.checks).filter((c) => !["pass", "passed", "ok", "compliant"].includes(c.status)), checks: undefined }));
+    const at = now();
+    const out = [];
+    for (const d of all(db, "SELECT * FROM devices WHERE status = 'approved'")) {
+      const result = deviceCompliance(db, policies.effectiveFor(d).eff, d.id, at);
+      if (result.compliant) continue;
+      const last = one(db, "SELECT checks FROM compliance WHERE device_id = ? ORDER BY id DESC LIMIT 1", d.id);
+      out.push({
+        id: d.id,
+        hostname: d.hostname,
+        employeeId: d.employee_id,
+        reportedAt: result.reportedAt,
+        failures: result.failures,
+        failedChecks: last ? JSON.parse(last.checks).filter((c) => !PASSING.includes(c.status)) : [],
+      });
+    }
+    // Most recent report first; devices that never reported last.
+    return out.sort((a, b) => (b.reportedAt ?? "").localeCompare(a.reportedAt ?? ""));
   }
 
   // Detailed operational status for administrators. Reports booleans, never configuration values.
@@ -70,7 +92,7 @@ export function createMonitoringService({ db, audit, config, devices, keycloak, 
       else if (c === "non_compliant") out.nonCompliant++;
       else out.unknown++;
       const last = one(db, "SELECT checks FROM compliance WHERE device_id = ? ORDER BY id DESC LIMIT 1", r.id);
-      if (c === "non_compliant" && last) for (const k of JSON.parse(last.checks)) if (!["pass", "passed", "ok", "compliant"].includes(k.status)) issues.set(k.id, (issues.get(k.id) ?? 0) + 1);
+      if (c === "non_compliant" && last) for (const k of JSON.parse(last.checks)) if (!PASSING.includes(k.status)) issues.set(k.id, (issues.get(k.id) ?? 0) + 1);
     }
     out.topIssues = [...issues].map(([message, count]) => ({ message, count })).sort((a, b) => b.count - a.count);
     return out;

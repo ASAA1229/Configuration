@@ -9123,7 +9123,7 @@
         "tags": [
           "Monitoring"
         ],
-        "summary": "Approved devices whose latest report is non-compliant",
+        "summary": "Approved devices that are not compliant: failing, missing a required check, stale or never reported",
         "operationId": "get_admin_reports_non_compliant",
         "responses": {
           "200": {
