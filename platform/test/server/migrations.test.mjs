@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { backupDb, listMigrationFiles, migrate, openDb, restoreDb, schemaVersion } from "../../server/db.mjs";
+import { backupDb, listMigrationFiles, migrate, migrationChecksum, openDb, restoreDb, schemaVersion } from "../../server/db.mjs";
 
 const files = listMigrationFiles();
 const work = mkdtempSync(join(tmpdir(), "cfg-migrate-"));
@@ -51,6 +51,24 @@ test("an applied migration that was edited afterwards is refused", () => {
   writeFileSync(join(dir, files[0].name), files[0].sql + "\n-- edited\n");
   assert.throws(() => migrate(db, dir), /modified after it was applied/);
   db.close();
+});
+
+test("line endings are not drift: a database migrated from a CRLF checkout starts from LF files, and the reverse", () => {
+  const lf = (t) => t.replace(/\r\n/g, "\n");
+  const crlf = (t) => lf(t).replace(/\n/g, "\r\n");
+  for (const [first, second] of [[crlf, lf], [lf, crlf]]) {
+    const a = join(work, `eol-a-${first.name}`); const b = join(work, `eol-b-${first.name}`);
+    mkdirSync(a, { recursive: true }); mkdirSync(b, { recursive: true });
+    for (const f of files) { writeFileSync(join(a, f.name), first(f.sql)); writeFileSync(join(b, f.name), second(f.sql)); }
+    const db = openDb(":memory:");
+    migrate(db, a);
+    assert.deepEqual(migrate(db, b).applied, [], "nothing re-applied, no drift error");
+    const stored = db.prepare("SELECT checksum FROM schema_migrations ORDER BY version").all().map((r) => r.checksum);
+    assert.deepEqual(stored, files.map((f) => migrationChecksum(f.sql)), "rows hold the canonical (LF) checksum");
+    writeFileSync(join(b, files[0].name), second(files[0].sql) + "-- edited");
+    assert.throws(() => migrate(db, b), /modified after it was applied/, "a real edit is still refused");
+    db.close();
+  }
 });
 
 test("down: restoring the pre-migration backup returns the previous version with data intact; re-applying works", () => {
