@@ -27,7 +27,7 @@ export function publicKeyId(publicKeyPem) {
 export function loadOrCreateSigningKey(path, { log } = {}) {
   let generated = false;
   if (!existsSync(path)) {
-    mkdirSync(dirname(path), { recursive: true });
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     const { privateKey } = generateKeyPairSync("ed25519");
     writeFileSync(path, privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
     try { chmodSync(path, 0o600); } catch { /* not supported on every platform */ }

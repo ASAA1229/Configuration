@@ -2,7 +2,7 @@ name: ASAA Organization Policy CI
 
 on:
   push:
-    branches: [new]
+    branches: [new, dev, main]
   pull_request:
     branches: [new, dev, main]
   workflow_dispatch:
