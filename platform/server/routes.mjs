@@ -186,7 +186,12 @@ route("GET", "/admin/backups", { auth: "user", roles: ADMIN, tag: "Operations", 
 route("POST", "/admin/backups", { auth: "user", roles: ADMIN, tag: "Operations", summary: "Create a consistent database backup (restore is an offline operator action)" }, (c) => ({ status: 201, body: c.svc.backups.create(c.actor) }));
 
 // ---- admin: monitoring, audit, identity, ASAA
-route("GET", "/admin/monitoring/health", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Operational health (same as /admin/status)" }, (c) => ({ body: c.svc.monitoring.operationalStatus() }));
+// Operational status plus the readiness checks (database, signing key): "ok" only when every critical check passes.
+route("GET", "/admin/monitoring/health", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Operational health (as /admin/status) plus readiness checks; status is degraded unless the database, audit chain and signing key are all ok" }, (c) => {
+  const op = c.svc.monitoring.operationalStatus();
+  const r = c.svc.readiness();
+  return { body: { ...op, status: op.status === "ok" && r.ready ? "ok" : "degraded", checkedAt: new Date().toISOString(), readiness: r.checks } };
+});
 route("GET", "/admin/monitoring/connectivity", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Approved device connectivity: total, online, stale, offline" }, (c) => ({ body: c.svc.monitoring.connectivity() }));
 route("GET", "/admin/monitoring/compliance", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Compliance counts and top failing checks" }, (c) => ({ body: c.svc.monitoring.complianceSummary() }));
 route("GET", "/admin/monitoring/security-events", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Warning-or-worse device events (?severity&q&page&pageSize)" }, (c) => ({ body: c.svc.devices.listEvents({ deviceId: c.query.deviceId, severity: c.query.severity, minSeverity: "warning", type: c.query.type, q: c.query.q, ...q(c) }) }));

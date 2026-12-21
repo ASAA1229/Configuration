@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { isLocalHost, selectConfig, probeApi, displayName } from "../../web/shared/config.mjs";
+import { isLocalHost, selectConfig, checkApi, probeApi, displayName } from "../../web/shared/config.mjs";
 import { extractRoles } from "../../web/shared/roles.mjs";
 
 test("local host detection: loopback, private, link-local and .local stay local; public names do not", () => {
@@ -36,15 +36,40 @@ test("committed config.json: Keycloak at top level (LAN proxy rewrites it), Auth
   }
 });
 
-test("probeApi: only JSON {status:'ok'} counts as online", async () => {
+test("checkApi: only the server's JSON readiness counts; a static host's 404 is offline", async () => {
   const urls = [];
   const f = (res) => async (u) => { urls.push(u); if (res instanceof Error) throw res; return res; };
-  assert.equal(await probeApi("/api/v1", { fetchImpl: f({ ok: true, json: async () => ({ status: "ok" }) }) }), true);
-  assert.equal(urls[0], "/api/v1/health");
-  assert.equal(await probeApi("/api/v1/", { fetchImpl: f({ ok: false, status: 404, json: async () => { throw new Error("html"); } }) }), false);
-  assert.equal(urls[1], "/api/v1/health");
-  assert.equal(await probeApi("/api/v1", { fetchImpl: f({ ok: true, json: async () => { throw new SyntaxError("not json"); } }) }), false);
-  assert.equal(await probeApi("/api/v1", { fetchImpl: f(new TypeError("Failed to fetch")) }), false);
+  assert.equal(await checkApi("/api/v1", { fetchImpl: f({ ok: true, status: 200, json: async () => ({ status: "ready" }) }) }), "ready");
+  assert.equal(urls[0], "/api/v1/ready");
+  // Regression: the Vercel static host answered /api/v1/* with its own 404 page (X-Vercel-Error: NOT_FOUND).
+  assert.equal(await checkApi("/api/v1/", { fetchImpl: f({ ok: false, status: 404, json: async () => { throw new Error("html"); } }) }), "offline");
+  assert.equal(urls[1], "/api/v1/ready");
+  assert.equal(await checkApi("/api/v1", { fetchImpl: f({ ok: false, status: 503, json: async () => ({ status: "not_ready", checks: { database: "ok", signingKey: "fail" } }) }) }), "not_ready");
+  assert.equal(await checkApi("/api/v1", { fetchImpl: f({ ok: true, status: 200, json: async () => ({ status: "ok" }) }) }), "offline", "liveness alone is not readiness");
+  assert.equal(await checkApi("/api/v1", { fetchImpl: f({ ok: true, status: 200, json: async () => { throw new SyntaxError("not json"); } }) }), "offline");
+  assert.equal(await checkApi("/api/v1", { fetchImpl: f(new TypeError("Failed to fetch")) }), "offline");
+});
+
+test("probeApi: bounded retries with exponential backoff, stops on ready", async () => {
+  const sleeps = [];
+  let calls = 0;
+  const sleep = async (ms) => { sleeps.push(ms); };
+  const offline = async () => { calls++; throw new TypeError("Failed to fetch"); };
+  assert.equal(await probeApi("/api/v1", { fetchImpl: offline, sleep }), "offline");
+  assert.equal(calls, 3, "three attempts, then give up");
+  assert.deepEqual(sleeps, [1000, 2000]);
+  calls = 0; sleeps.length = 0;
+  const flaky = async () => (++calls === 2 ? { ok: true, status: 200, json: async () => ({ status: "ready" }) } : { ok: false, status: 502, json: async () => ({}) });
+  assert.equal(await probeApi("/api/v1", { fetchImpl: flaky, sleep }), "ready");
+  assert.equal(calls, 2);
+  assert.deepEqual(sleeps, [1000]);
+});
+
+test("vercel.json proxies /api/* to the Configuration server (the static host has no API of its own)", () => {
+  const vercel = JSON.parse(readFileSync(new URL("../../web/vercel.json", import.meta.url), "utf8"));
+  const rw = (vercel.rewrites ?? []).find((r) => r.source === "/api/:path*");
+  assert.ok(rw, "rewrite for /api/:path*");
+  assert.match(rw.destination, /^https:\/\/config\.144-24-159-137\.sslip\.io\/api\/:path\*$/);
 });
 
 test("displayName and optional roles claim", () => {

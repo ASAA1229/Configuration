@@ -214,8 +214,26 @@ export async function intercept(method, path, query, body, ctx) {
 }
 
 // ---------------------------------------------------------------- response mapping
+// Backend /admin/monitoring/health { status: ok|degraded, database, auditChain, readiness, ... } as the view model
+// { status: healthy|degraded, checkedAt, components: [{ name, status: up|down, detail }] } the Monitoring view renders.
+export function healthView(d) {
+  if (Array.isArray(d?.components)) return d;
+  const up = (ok) => (ok ? "up" : "down");
+  const rd = d?.readiness ?? {};
+  const components = [
+    { name: "API", status: "up", detail: d?.uptimeSeconds !== undefined ? `Up ${d.uptimeSeconds} s` : null },
+    { name: "Database", status: up(d?.database?.ok === true), detail: d?.database?.schemaVersion !== undefined ? `Schema version ${d.database.schemaVersion}` : null },
+    { name: "Audit chain", status: up(d?.auditChain?.ok === true), detail: d?.auditChain?.ok === false ? "Verification failed" : null },
+  ];
+  if (rd.signingKey !== undefined) components.push({ name: "Signing key", status: up(rd.signingKey === "ok"), detail: null });
+  if (rd.userAuth !== undefined) components.push({ name: "Identity provider", status: rd.userAuth === "not_configured" ? "down" : "up", detail: rd.userAuth });
+  const healthy = d?.status === "ok" && components.every((c) => c.status === "up");
+  return { status: healthy ? "healthy" : "degraded", checkedAt: d?.checkedAt ?? null, components };
+}
+
 export async function adaptResponse(path, data, ctx, query) {
   if (!data || typeof data !== "object") return data;
+  if (path === "/admin/monitoring/health") return healthView(data);
   const many = Array.isArray(data.items) ? (fn) => ({ ...data, items: data.items.map(fn) }) : null;
   const map = (fn) => (many ? many(fn) : fn(data));
 
