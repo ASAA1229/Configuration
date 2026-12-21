@@ -122,7 +122,16 @@ export function createApp(configOverrides = {}, deps = {}) {
   const lifecycle = createLifecycleService({ db, audit, employees, devices, mfa });
   const access = createAccessService({ db, audit, policies, now });
   const backups = createBackupService({ db, audit, config, now });
-  const svc = { signingKeys: signingKey, mfa, lifecycle, employees, devices, policies, packages, monitoring, access, backups, audit, asaa, asaaSync: createAsaaSync({ db, audit, asaa, now }) };
+  // Readiness (GET /api/v1/ready): the database answers and the server signing key is loaded. Booleans only, never values.
+  const readiness = () => {
+    let database = true;
+    try { one(db, "SELECT 1"); } catch { database = false; }
+    let key = true;
+    try { key = Boolean(signingKey.keySet()?.current); } catch { key = false; }
+    const checks = { database: database ? "ok" : "fail", signingKey: key ? "ok" : "fail", userAuth: userAuth.issuer ? userAuth.provider : "not_configured" };
+    return { ready: database && key, checks };
+  };
+  const svc = { readiness, signingKeys: signingKey, mfa, lifecycle, employees, devices, policies, packages, monitoring, access, backups, audit, asaa, asaaSync: createAsaaSync({ db, audit, asaa, now }) };
 
   const rate = new Map();
   const limited = (ip, max = 30, windowMs = 60_000) => {
