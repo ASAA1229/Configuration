@@ -45,6 +45,12 @@ export function listMigrationFiles(dir = MIGRATIONS_DIR) {
     .map((file) => ({ version: Number.parseInt(file, 10), name: file, sql: readFileSync(join(dir, file), "utf8") }));
 }
 
+// Migration checksums ignore line endings: a Windows checkout (core.autocrlf) has CRLF files, Linux and the image LF,
+// and the same migration must match on both. The canonical checksum is over LF text; a row recorded from a CRLF
+// checkout is still accepted and rewritten to the canonical value. Any other change is drift and stops the server.
+export const migrationChecksum = (sql) => sha256Hex(sql.replace(/\r\n/g, "\n"));
+const crlfChecksum = (sql) => sha256Hex(sql.replace(/\r\n/g, "\n").replace(/\n/g, "\r\n"));
+
 // Applies pending migrations in order, each in its own transaction. Refuses to run when an already-applied
 // migration file has changed (checksum drift) so history cannot be silently rewritten.
 export function migrate(db, dir = MIGRATIONS_DIR) {
@@ -53,10 +59,12 @@ export function migrate(db, dir = MIGRATIONS_DIR) {
   const files = listMigrationFiles(dir);
   const ran = [];
   for (const m of files) {
-    const checksum = sha256Hex(m.sql);
+    const checksum = migrationChecksum(m.sql);
     const prior = applied.get(m.version);
     if (prior) {
-      if (prior.checksum !== checksum) throw new Error(`migration ${m.name} was modified after it was applied`);
+      if (prior.checksum === checksum) continue;
+      if (prior.checksum !== crlfChecksum(m.sql)) throw new Error(`migration ${m.name} was modified after it was applied`);
+      run(db, "UPDATE schema_migrations SET checksum = ? WHERE version = ?", checksum, m.version);
       continue;
     }
     tx(db, () => {

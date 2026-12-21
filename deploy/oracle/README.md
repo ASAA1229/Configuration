@@ -4,7 +4,28 @@ This kit runs the Configuration server (`platform/server`, Node standard library
 
 The shared edge from the cloud repo (Caddy on the docker network `asaa-edge`) terminates TLS for `https://config.<ip-with-dashes>.sslip.io` and forwards to the service `configuration` on port 8443 over plain HTTP inside the network. This kit publishes no host port, so only containers on `asaa-edge` can reach the server.
 
-The VM does not exist yet, so nothing here has run on Oracle. The image was built locally with Docker Desktop for linux/amd64 and for linux/arm64 (under emulation). For both builds the server was started inside the image, and `/api/v1/health` returned 200 and `/admin/` was served. The compose file passes `docker compose config`, but `docker compose up` has not been tried end to end, because Docker Desktop on the build machine could not start containers.
+Production runs this kit on the Oracle Always Free VM `144.24.159.137` (E2.1.Micro: x86_64, 1 GB RAM plus 2 GB swap) at `https://config.144-24-159-137.sslip.io`, with Auth0 sign-in. The files live in `/opt/asaa/configuration` on the VM (an unpacked `git archive`, not a clone: the VM holds no Git credential) and the edge in `/opt/asaa/edge`. There is no Render service for Configuration (owner decision): the server keeps its database, audit chain and signing key on persistent disk.
+
+## Production storage
+
+| Data | Where | Protection | Backup |
+| --- | --- | --- | --- |
+| Database (SQLite, WAL) | volume `asaa-configuration_config-data` at `/data/configuration.db` | written only by the `node` user in a read-only container | `VACUUM INTO` snapshot in `./backup.sh` |
+| Package artifacts | same volume, `/data/packages` | files written with mode 0600 | copied by `./backup.sh` |
+| Server signing key (Ed25519) | same volume, `/data/keys/server-signing.pem` | file 0600, directory 0700 for a newly created key; never in the image (`Dockerfile.dockerignore` keeps keys and databases out of the build context) | copied by `./backup.sh` |
+| Backups | volume `asaa-configuration_config-backups` at `/backups` | holds user data and the signing key: keep private | copy off the VM, see below |
+
+SQLite on a persistent volume is the production database. The server has no PostgreSQL driver (it uses `node:sqlite` from the Node standard library, with no npm dependencies), and one small VM with one writer does not need one. The compose project name is fixed (`asaa-configuration`), so rebuilding or moving the folder keeps the same volumes. `docker compose down -v` would delete them: never use `-v` here.
+
+## Health
+
+- `GET /api/v1/health`: liveness, always `{"status":"ok"}` while the process answers.
+- `GET /api/v1/ready`: readiness. 200 `{"status":"ready"}` when the database answers and the signing key is loaded, otherwise 503. The checks are named, never their values. The container health check uses this endpoint.
+- `GET /.well-known/asaa-service`: service manifest with the build commit, environment and check states.
+
+## Keycloak (optional, local profile)
+
+`identity/docker-compose.yml` runs Keycloak 26 for the laptop and LAN (`http://127.0.0.1:8280/realms/asaa`, `start-dev` with file storage). It is not deployed on the VM: Keycloak needs roughly 512 MB to 1 GB of heap plus a production database (PostgreSQL) and its own TLS host name, which does not fit next to the edge and this server in 1 GB of RAM. Production therefore uses Auth0 (`OIDC_ISSUER`). With `OIDC_ISSUER` empty, the server falls back to the `KEYCLOAK_*` settings unchanged, so the local profile keeps working. A hosted Keycloak would need a larger VM (for example the Always Free A1 shape), `start` (not `start-dev`) with `KC_DB=postgres`, `KC_HOSTNAME` set to its public HTTPS name, and the realm in `identity/realm` imported.
 
 ## Files
 
@@ -16,6 +37,8 @@ The VM does not exist yet, so nothing here has run on Oracle. The image was buil
 | `.env.example` | Setting names only. Copy to `.env` (git-ignored) and fill in. |
 | `backup.sh` | Verified backup into the `config-backups` volume. Safe while the server runs. |
 | `restore.sh` | Stops the server, restores a backup (old files kept aside), starts it again. |
+| `install-backup-cron.sh` | Installs a daily 03:17 cron entry for `backup.sh` (idempotent). |
+| `ship.sh` | Run on the operator's machine: ships one commit to the VM with `git archive` over SSH and rebuilds detached. |
 | `sqlite-backup.mjs` | The backup tool both scripts run inside the container. |
 
 ## First start
@@ -68,13 +91,28 @@ docker compose cp configuration:/backups/20261219T120000Z ./20261219T120000Z   #
 
 A backup is a consistent SQLite snapshot (`VACUUM INTO`), the package artifacts and the server signing key, with a SHA-256 manifest that is checked after writing and before restoring. Keep backups private: they hold user data and the signing key, and the encryption of enrolled authenticator secrets is derived from that key. Restore moves the current database, its `-wal`/`-shm` files, packages and key aside as `*.pre-restore-<time>` instead of deleting them.
 
-## Updating
+Schedule it once on the VM: `./install-backup-cron.sh` (daily, keeps 14). Copy backups off the VM regularly, because the volume is on the same disk as the data:
 
 ```sh
-git pull && docker compose up -d --build
+# on the VM
+docker compose cp configuration:/backups/20261219T120000Z ~/20261219T120000Z
+# on the operator's machine
+scp -r -i ~/.ssh/asaa1229_oracle ubuntu@144.24.159.137:20261219T120000Z ./config-backups/
 ```
 
-Database migrations run at start. Take a backup first.
+## Updating
+
+From a clone on the operator's machine, after the commit is on `main`:
+
+```sh
+ssh -i ~/.ssh/asaa1229_oracle ubuntu@144.24.159.137 'cd /opt/asaa/configuration/deploy/oracle && ./backup.sh'
+git fetch origin && deploy/oracle/ship.sh origin/main
+ssh -i ~/.ssh/asaa1229_oracle ubuntu@144.24.159.137 'tail -n 5 ~/config-deploy.log'
+curl https://config.144-24-159-137.sslip.io/api/v1/ready
+curl https://config.144-24-159-137.sslip.io/.well-known/asaa-service    # "commit" is the shipped commit
+```
+
+Database migrations run at start. The previous tree stays in `/opt/asaa/configuration.prev`: to roll back, ship the previous commit, or swap the folders and run `docker compose up -d --build` there.
 
 ## Local check (Windows, Docker Desktop)
 

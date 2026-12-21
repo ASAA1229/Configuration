@@ -20,12 +20,13 @@ describe("deploy/oracle files", () => {
   const compose = read("deploy/oracle/compose.yaml");
   const envExample = read("deploy/oracle/.env.example");
 
-  test("Dockerfile: same pinned base image as the approved server image, non-root, health check on port 8443", () => {
+  test("Dockerfile: same pinned base image as the approved server image, non-root, readiness health check on port 8443", () => {
     assert.match(fromLine(dockerfile), /@sha256:[0-9a-f]{64}$/);
     assert.equal(fromLine(dockerfile), fromLine(read("platform/server/Dockerfile")));
     assert.match(dockerfile, /^USER node$/m);
     assert.match(dockerfile, /^EXPOSE 8443$/m);
-    assert.match(dockerfile, /^HEALTHCHECK [\s\S]*\/api\/v1\/health/m);
+    assert.match(dockerfile, /^HEALTHCHECK [\s\S]*\/api\/v1\/ready/m, "readiness: database and signing key");
+    assert.match(compose, /http:\/\/127\.0\.0\.1:8443\/api\/v1\/ready/, "compose health check uses readiness too");
     assert.match(dockerfile, /^COPY platform\/web platform\/web$/m, "serves the web apps on the same origin");
     assert.doesNotMatch(dockerfile, /^RUN .*\bnpm\b/m);
   });

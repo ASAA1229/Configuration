@@ -7,7 +7,7 @@ name: Platform CI
 
 on:
   push:
-    branches: [new]
+    branches: [new, dev, main]
     paths:
       - "platform/**"
       - "identity/**"
