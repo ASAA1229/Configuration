@@ -1,7 +1,8 @@
 // Fixture tests for the compose bind rule. Run with: node --test checks/test/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkComposeBinds, isLoopbackPort } from "../lib/compose.mjs";
+import { checkComposeBinds, isLoopbackPort, parseExternalNetworks, privateComposeServices } from "../lib/compose.mjs";
+import { evaluate } from "../check-data-locality.mjs";
 
 const verdict = (text) => checkComposeBinds(text).map((r) => r.ok);
 
@@ -112,4 +113,49 @@ test("isLoopbackPort accepts only explicit loopback hosts", () => {
   assert.equal(isLoopbackPort("8201:8201"), false);
   assert.equal(isLoopbackPort("0.0.0.0:8201:8201"), false);
   assert.equal(isLoopbackPort("localhost:8201:8201"), false);
+});
+
+const sidecar = `name: demo
+services:
+  app:
+    image: example/app:1.2.3
+    environment:
+      OLLAMA_URL: http://ollama:11434
+    networks:
+      - edge
+      - internal
+  ollama:
+    image: example/ollama:1.0.0
+    networks:
+      - internal
+  published:
+    image: example/other:1.0.0
+    ports:
+      - "127.0.0.1:9000:9000"
+  shared:
+    image: example/other:1.0.0
+    networks:
+      edge:
+        aliases: [shared]
+networks:
+  edge:
+    external: true
+  internal: {}
+  other: { external: true }
+`;
+
+test("private compose services have no published port and no external network", () => {
+  assert.deepEqual([...parseExternalNetworks(sidecar)].sort(), ["edge", "other"]);
+  assert.deepEqual([...privateComposeServices(sidecar)].sort(), ["ollama"]);
+});
+
+test("a loopback-only URL key may name a private compose service, but nothing else", () => {
+  const priv = privateComposeServices(sidecar);
+  const ok = (key, value) => evaluate(key, value, true, priv).map((r) => r.ok);
+  assert.deepEqual(ok("OLLAMA_URL", "http://ollama:11434"), [true]);
+  assert.deepEqual(ok("OLLAMA_URL", "http://127.0.0.1:11434"), [true]);
+  assert.deepEqual(ok("OLLAMA_URL", "http://published:9000"), [false], "service with a published port");
+  assert.deepEqual(ok("OLLAMA_URL", "http://shared:11434"), [false], "service on an external network");
+  assert.deepEqual(ok("OLLAMA_URL", "http://api.example.com"), [false]);
+  assert.deepEqual(evaluate("OLLAMA_URL", "http://ollama:11434").map((r) => r.ok), [false], "outside a compose file");
 });

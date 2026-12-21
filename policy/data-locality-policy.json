@@ -26,7 +26,7 @@
       "id": "DL-AI-OLLAMA",
       "project": "JARVIS",
       "source": "OLLAMA_URL",
-      "requirement": "must be unset or point to a loopback host",
+      "requirement": "must be unset or point to a loopback host; in a compose file it may also name a service of the same compose project that has no published port and joins no external network (a private model sidecar)",
       "severity": "fail"
     },
     {
@@ -40,7 +40,7 @@
       "id": "DL-AI-JARVIS-LOOPBACK",
       "project": "Portfolio",
       "source": "JARVIS_AI_URL",
-      "requirement": "must be unset or point to a loopback host",
+      "requirement": "must be unset or point to a loopback host; in a compose file it may also name a service of the same compose project that has no published port and joins no external network (a private model sidecar)",
       "severity": "fail"
     },
     {

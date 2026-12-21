@@ -2,9 +2,9 @@
   "schema": "asaa.configuration.approved-dependencies.v2",
   "description": "Owner-approved baseline of every npm, Python and Docker dependency in the ASAA project repositories at the time of this snapshot. Any later addition or change fails checks/check-dependency-approval.mjs until the owner approves it (policy/install-import-policy.json) and the snapshot is refreshed.",
   "generatedBy": "checks/check-dependency-approval.mjs --snapshot --approval-id",
-  "approvalId": "APPROVAL-2026-12-19-001",
+  "approvalId": "APPROVAL-2026-12-21-001",
   "counts": {
-    "docker": 18,
+    "docker": 23,
     "npm": 186,
     "python": 5
   },
@@ -312,6 +312,41 @@
       "section": "devDependencies",
       "name": "playwright-core",
       "spec": "1.66.0"
+    },
+    {
+      "repo": "JARVIS",
+      "ecosystem": "docker",
+      "manifest": "deploy/oracle/compose.yaml",
+      "section": "image",
+      "name": "jarvis-core:${JARVIS_IMAGE_TAG:-0.1.0}"
+    },
+    {
+      "repo": "JARVIS",
+      "ecosystem": "docker",
+      "manifest": "deploy/oracle/compose.yaml",
+      "section": "image",
+      "name": "ollama/ollama:0.40.24@sha256:f9a92abdf334d4b28a0f4549ba42b155382ed8cfb154e9a88411daa61fad8c60"
+    },
+    {
+      "repo": "JARVIS",
+      "ecosystem": "docker",
+      "manifest": "deploy/oracle/Dockerfile",
+      "section": "FROM",
+      "name": "node:24.24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202"
+    },
+    {
+      "repo": "JARVIS",
+      "ecosystem": "docker",
+      "manifest": "deploy/oracle/Dockerfile",
+      "section": "FROM",
+      "name": "node:24.24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202"
+    },
+    {
+      "repo": "JARVIS",
+      "ecosystem": "docker",
+      "manifest": "deploy/oracle/Dockerfile",
+      "section": "FROM",
+      "name": "node:24.24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202"
     },
     {
       "repo": "JARVIS",

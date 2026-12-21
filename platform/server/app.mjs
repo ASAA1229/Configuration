@@ -117,7 +117,7 @@ export function createApp(configOverrides = {}, deps = {}) {
   const devices = createDeviceService({ db, audit, config, signingKey, policyRevision: policies.revision, now });
   const employees = createEmployeeService({ db, audit, keycloak, sessionIdleMinutes: config.sessionIdleMinutes, now });
   const packages = createPackageService({ db, audit, config, signingKey, now });
-  const monitoring = createMonitoringService({ db, audit, config, devices, keycloak, asaa, startedAt });
+  const monitoring = createMonitoringService({ db, audit, config, devices, policies, keycloak, asaa, startedAt, now });
   const mfa = createMfaService({ db, audit, signingKey, now });
   const lifecycle = createLifecycleService({ db, audit, employees, devices, mfa });
   const access = createAccessService({ db, audit, policies, now });

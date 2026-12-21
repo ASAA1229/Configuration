@@ -142,6 +142,27 @@
       "approvalId": "APPROVAL-2026-11-20-001",
       "approvedBy": "ASAA1229 owner",
       "approvedDate": "2026-11-20"
+    },
+    {
+      "image": "node:24.24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202",
+      "purpose": "JARVIS server image base (deploy/oracle/Dockerfile, all stages; multi-arch index incl. linux/arm64)",
+      "approvalId": "APPROVAL-2026-12-21-001",
+      "approvedBy": "ASAA1229 owner (delegated; recorded by Claude Code)",
+      "approvedDate": "2026-12-21"
+    },
+    {
+      "image": "ollama/ollama:0.40.24@sha256:f9a92abdf334d4b28a0f4549ba42b155382ed8cfb154e9a88411daa61fad8c60",
+      "purpose": "JARVIS local model sidecar on the Oracle VM (deploy/oracle/compose.yaml; private jarvis-internal network, no published port)",
+      "approvalId": "APPROVAL-2026-12-21-001",
+      "approvedBy": "ASAA1229 owner (delegated; recorded by Claude Code)",
+      "approvedDate": "2026-12-21"
+    },
+    {
+      "image": "jarvis-core:${JARVIS_IMAGE_TAG:-0.1.0}",
+      "purpose": "JARVIS server image built locally from deploy/oracle/Dockerfile (fixed fallback tag; JARVIS_IMAGE_TAG only selects an earlier local build for rollback)",
+      "approvalId": "APPROVAL-2026-12-21-001",
+      "approvedBy": "ASAA1229 owner (delegated; recorded by Claude Code)",
+      "approvedDate": "2026-12-21"
     }
   ],
   "approvedTools": [
