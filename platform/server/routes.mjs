@@ -43,6 +43,10 @@ const route = (method, path, meta, handler) => routes.push({ method, path, body:
 
 // ---- public
 route("GET", "/health", { auth: "public", tag: "System", summary: "Liveness probe" }, () => ({ body: { status: "ok" } }));
+route("GET", "/ready", { auth: "public", tag: "System", summary: "Readiness probe: 200 when the database answers and the signing key is loaded, otherwise 503" }, (c) => {
+  const r = c.svc.readiness();
+  return { status: r.ready ? 200 : 503, body: { status: r.ready ? "ready" : "not_ready", checks: r.checks } };
+});
 
 // ---- identity of the caller
 route("GET", "/me", { auth: "user", roles: ANY_USER, tag: "Me", summary: "Signed-in user, linked employee record and own devices" }, (c) => ({

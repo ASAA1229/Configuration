@@ -1,0 +1,2 @@
+# Shell scripts keep LF on every checkout (Windows autocrlf would break /bin/sh scripts copied to Linux).
+*.sh text eol=lf
