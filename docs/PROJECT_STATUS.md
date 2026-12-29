@@ -5,25 +5,25 @@
 **Working branch:** new  
 **Code evidence head before this documentation update:** a0ca4cb335b10cbaaf10be91aa5c7a5435196b4d
 
-## Testing status — 2026-12-29
+## Testing status — 2026-12-30
 
-This is the current status. Older sections below are kept as history. Results come from the organization-wide test audit of 2026-12-29 and the CI runs named here. Feature counts come from [CAPABILITY-REGISTER.md](CAPABILITY-REGISTER.md); they were not recounted on 2026-12-29.
+This is the current status. Older sections below are kept as history. Results come from the organization-wide test audit of 2026-12-29, the release of the same evening and the CI runs named here. Feature counts come from [CAPABILITY-REGISTER.md](CAPABILITY-REGISTER.md); they were not recounted on 2026-12-29.
 
 | Measure | Result |
 |---|---|
-| Version on `main` | `cb101048` |
+| Release on `main` | `9fcda549` (2026-12-29 17:49 UTC); later commits change documentation only |
 | Live on | Oracle server; web on Vercel |
-| Automated tests | 473 passed, 0 failed, 47 skipped locally (37 of them need a live Keycloak and ASAA) |
+| Automated tests | Audit of 2026-12-29: 473 passed, 0 failed, 47 skipped locally (37 of them need a live Keycloak and ASAA). Platform CI on the release: 406 passed, 0 failed, 66 skipped (37 live identity, 20 Windows agent end-to-end that run in the Windows job, 9 web) |
 | Coverage | Server 92% of lines, web 76% |
-| CI | Platform CI 52539030225, Organization Policy CI 52539029597; Windows agent CI 52538476079 on `dev`: all passed |
-| Features | 39 implemented with passing tests once PRs #67 to #70 (merged 2026-12-20) are counted, 10 partly built, 7 not built, 2 blocked (58 rows) |
+| CI | Platform CI 52578840753, Organization Policy CI 52578840688 on the release; Windows agent CI 52538476079 on `dev`: all passed |
+| Features | 39 implemented with passing tests, 10 partly built, 7 not built, 2 blocked (58 rows) |
 
 ### Finalised
 
 On `main`, covered by checks, and confirmed working where it runs.
 
 - Administrator sign-in for the owner, including the dashboard and Monitoring.
-- Server release `cb101048` on the Oracle server: health, database and signing key ok.
+- Server release `9fcda549` on the Oracle server: health, database and signing key ok, pages load. The image of `cb101048` is kept for rollback.
 - Private routes refuse anonymous requests (401).
 
 ### Implemented and tested
@@ -36,7 +36,7 @@ On `main` with passing automated tests. Not yet confirmed by use on the live sys
 
 ### Local acceptance pass, 2026-12-29
 
-Every admin and portal page was used in a real browser against the real server code with a test sign-in and test data (config-admin, config-helpdesk, employee; 1280 and 375 px). It is not yet deployed, so none of it is confirmed on the live system.
+Every admin and portal page was used in a real browser against the real server code with a test sign-in and test data (config-admin, config-helpdesk, employee; 1280 and 375 px). The fixes were deployed the same evening as `9fcda549`. The workflows have not been repeated signed in on the live system.
 
 - Found: several pages had only ever worked against the mock. Portal Apps and Install history and the admin Audit page failed to render on the real server; several list filters did nothing; policy change requests had no screen. These are fixed and covered in `platform/test/web/real-backend.test.mjs`.
 - Live identity workflow, run 52566124786 on `new`: 28 passed, 0 failed (MFA 10, clients 18). The ASAA identity suite still needs a running ASAA API and was not run.
