@@ -8,12 +8,12 @@ const A = [ROLE_ADMIN];
 const AH = [ROLE_ADMIN, ROLE_HELPDESK];
 
 export const ACTIONS = Object.freeze({
-  "admin.view": AH,
+  "admin.view": AH, "audit.view": A,
   "employee.create": A, "employee.update": A, "employee.delete": A,
   "employee.onboard": A, "employee.offboard": A, "employee.mfa_reset": A, "employee.sessions_revoke": A,
-  "employee.activate": A, "employee.deactivate": A, "employee.suspend": AH,
+  "employee.activate": A, "employee.deactivate": A, "employee.suspend": A,
   "department.manage": A, "assignment.manage": A,
-  "device.approve": AH, "device.suspend": AH, "device.reject": A, "device.revoke": A,
+  "device.approve": A, "device.suspend": AH, "device.reject": A, "device.revoke": A,
   "enrollment.issue": A,
   "application.write": A, "application.lifecycle": A,
   "package.upload": A, "package.revoke": A, "package.assign": A,

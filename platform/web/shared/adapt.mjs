@@ -16,7 +16,7 @@ const APP = /^\/admin\/applications(\/[^/]+)?$/;
 const PKG = /^\/admin\/packages(\/[^/]+)?(\/(?:content|revoke|assign))?$/;
 const POL = /^\/admin\/policies(\/[^/]+)?$/;
 const POL_SUB = /^\/admin\/policies\/([^/]+)\/(versions|rollback|diff|conflicts|assign)$/;
-const ROLL = /^\/admin\/rollouts(?:\/([^/]+)(?:\/(pause|resume|rollback))?)?$/;
+const ROLL = /^\/admin\/rollouts(?:\/([^/]+)(?:\/(pause|resume|rollback|advance))?)?$/;
 
 const enc = encodeURIComponent;
 
@@ -31,7 +31,6 @@ export function adaptRequest(method, path, query, body) {
     if (m === "PUT") m = "PATCH";
   }
   if (DEV.test(p) && q?.status === "pending") q = { ...q, status: "pending_approval" };
-  if (DEV.test(p) && q?.compliance) { const { compliance, ...r } = q; void compliance; q = r; }
 
   if (APP.test(p) && isObj(b) && ["POST", "PUT", "PATCH"].includes(m)) {
     const { vendor, lifecycle, ...rest } = b;
@@ -39,7 +38,7 @@ export function adaptRequest(method, path, query, body) {
     b = { ...rest, ...(vendor !== undefined && rest.publisher === undefined ? { publisher: vendor } : {}), ...(m === "POST" && !/^\/admin\/applications\/[^/]+/.test(p) ? { lifecycle: lifecycle ?? "draft" } : {}) };
     if (m === "PUT") m = "PATCH";
   }
-  if (APP.test(p) && q?.lifecycle !== undefined) { const { lifecycle, ...r } = q; void lifecycle; q = r; }
+  if (p === "/admin/audit" && q) { const { actor, action, ...r } = q; q = { ...r, actorContains: actor, actionPrefix: action }; }
 
   const pk = PKG.exec(p);
   if (pk && m === "POST" && !pk[1] && isObj(b) && (b.fileName || b.sizeBytes)) {
@@ -60,7 +59,10 @@ export function adaptRequest(method, path, query, body) {
   }
 
   if (POL.test(p) || POL_SUB.test(p)) {
-    if (p === "/admin/policies" && m === "POST" && isObj(b) && "content" in b) { const { content, ...r } = b; b = { ...r, document: content }; }
+    if (p === "/admin/policies" && m === "POST" && isObj(b) && "content" in b) {
+      const { content, description, ...r } = b;
+      b = { ...r, document: description && isObj(content) && content.description === undefined ? { ...content, description } : content };
+    }
     if (p === "/admin/policies/validate" && isObj(b) && "content" in b) { b = { document: b.content }; }
     const sub = POL_SUB.exec(p);
     if (sub?.[2] === "versions" && m === "POST" && isObj(b) && "content" in b) { const { content, ...r } = b; b = { ...r, document: content }; }
@@ -100,13 +102,13 @@ function pkg(p, depNames) {
     name: `${p.application ?? "Package"} ${p.version ?? ""}`.trim(), applicationName: p.application, fileName: p.file,
     sizeBytes: p.size ?? p.declaredSize ?? 0, sha256: p.sha256 ?? p.declaredSha256, signatureStatus: PKG_STATUS[p.status] ?? p.status, signer: p.expectedPublisher ?? null,
     contentReceived: p.status === "verified", installStatus: p.installStatus ?? (p.installSummary ? { installed: p.installSummary.installed, pending: p.installSummary.pending, failed: p.installSummary.failed } : { installed: 0, pending: 0, failed: 0 }),
-    assignments: (p.assignments ?? []).map((a) => ({ id: a.id, type: a.targetType, targetId: a.targetId, required: a.required, label: targetText(a.targetType, a.targetId, depNames) })),
+    assignments: (p.assignments ?? []).map((a) => ({ id: a.id, type: a.targetType, targetId: a.targetId, required: a.required, label: a.targetName && a.targetType !== "department" ? `${a.targetType}: ${a.targetName}` : targetText(a.targetType, a.targetId, depNames) })),
   };
 }
 const targetText = (type, id, depNames) => (type === "all" ? "All devices" : type === "department" ? depNames?.get(id) ?? `department: ${id}` : `${type}: ${id}`);
 
 const policyVersion = (v) => ({ ...v, id: String(v.version), number: v.version, content: v.document, createdBy: v.createdBy ?? "" });
-function policyAssign(a, depNames) { return { id: a.id, type: a.targetType, targetId: a.targetId, label: targetText(a.targetType, a.targetId, depNames), policyName: a.policyName }; }
+function policyAssign(a, depNames) { return { id: a.id, type: a.targetType, targetId: a.targetId, label: a.targetName && a.targetType !== "department" ? `${a.targetType}: ${a.targetName}` : targetText(a.targetType, a.targetId, depNames), policyName: a.policyName }; }
 
 const ROLL_STATE = { active: "running", paused: "paused", completed: "completed", "rolled-back": "rolled_back", rolled_back: "rolled_back", halted: "halted" };
 function release(r) {
@@ -115,7 +117,7 @@ function release(r) {
   const state = r.rollout?.state ?? "active";
   return {
     id: r.version, name: `Agent ${r.version}`, applicationName: "Configuration agent", version: r.version, status: ROLL_STATE[state] ?? state, rawState: state, releaseStatus: r.status,
-    startedAt: r.createdAt, total: Math.max(results.length, 1), succeeded, failed, pending: Math.max(results.length - succeeded - failed, 0), stage: r.rollout?.strategy?.stage ?? null,
+    strategyType: r.rollout?.strategy?.type ?? null, percent: r.rollout?.strategy?.percent ?? null, startedAt: r.createdAt, total: Math.max(results.length, 1), succeeded, failed, pending: Math.max(results.length - succeeded - failed, 0), stage: r.rollout?.strategy?.stage ?? null,
   };
 }
 // Per-package rollout (backend /admin/package-rollouts) as a rollout row; progress comes from the agents' install reports.
@@ -123,7 +125,7 @@ function packageRollout(r, pkgInfo) {
   const i = r.install ?? { targeted: 0, installed: 0, failed: 0, pending: 0 };
   return {
     id: `pkg:${r.packageId}`, name: `${pkgInfo?.application ?? "Package"} ${r.version}`, applicationName: pkgInfo?.application ?? "Package", version: r.version, status: ROLL_STATE[r.state] ?? r.state, rawState: r.state,
-    startedAt: r.createdAt, total: i.targeted, succeeded: i.installed, failed: i.failed, pending: i.pending, stage: r.strategy?.type === "percentage" ? `${r.strategy.percent}%` : r.strategy?.stage ?? null, packageId: r.packageId,
+    strategyType: r.strategy?.type ?? null, percent: r.strategy?.percent ?? null, startedAt: r.createdAt, total: i.targeted, succeeded: i.installed, failed: i.failed, pending: i.pending, stage: r.strategy?.type === "percentage" ? `${r.strategy.percent}%` : r.strategy?.stage ?? null, packageId: r.packageId,
   };
 }
 
@@ -151,7 +153,7 @@ async function employeeAssignments(ctx, empId) {
   return out;
 }
 
-async function rolloutCall(method, ro, query, ctx) {
+async function rolloutCall(method, ro, query, reqBody, ctx) {
   const [, id, verb] = ro;
   const isPkg = id?.startsWith("pkg:");
   if (method === "GET" && !id) {
@@ -170,7 +172,7 @@ async function rolloutCall(method, ro, query, ctx) {
     return packageRollout(await ctx.call("GET", `/admin/packages/${enc(pid)}/rollout`), await ctx.call("GET", `/admin/packages/${enc(pid)}`).then((p) => ({ application: p.application })));
   }
   if (method === "POST" && id && verb) {
-    const body = { action: verb, ...(verb === "rollback" ? { reason: "Rolled back from admin console" } : {}) };
+    const body = { action: verb, ...(verb === "advance" && reqBody?.percent !== undefined ? { percent: reqBody.percent } : {}), ...(verb === "rollback" ? { reason: "Rolled back from admin console" } : {}) };
     if (!isPkg) return release(await ctx.call("POST", `/admin/agent-releases/${enc(id)}/rollout`, { body }));
     const pid = id.slice(4);
     const r = await ctx.call("POST", `/admin/packages/${enc(pid)}/rollout/control`, { body });
@@ -179,10 +181,55 @@ async function rolloutCall(method, ro, query, ctx) {
   throw new ApiError({ status: 405, code: "method_not_allowed", message: "Unsupported rollout request." });
 }
 
+// ---------------------------------------------------------------- employee portal
+const INSTALL_OK = ["installed", "success", "succeeded", "updated"], INSTALL_BAD = ["failed", "failure", "error", "rolled_back"];
+const byVersion = (a, b) => a.version.localeCompare(b.version, undefined, { numeric: true });
+
+// The backend's flat list of packages offered to one device, as one card per application (a version id is a package id).
+async function portalCatalog(ctx, deviceId) {
+  const devices = ((await ctx.call("GET", "/portal/me"))?.devices ?? []).filter((d) => d.status === "approved");
+  const wanted = devices.find((d) => d.id === deviceId) ?? devices[0];
+  const [cat, hist] = await Promise.all([ctx.call("GET", "/portal/catalog", { query: { deviceId: wanted?.id } }), portalHistory(ctx, devices)]);
+  const reason = !wanted ? "You need an approved device." : cat.deviceCompliance === "non_compliant" ? cat.note : null;
+  const apps = new Map();
+  for (const p of cat.items ?? []) {
+    const app = apps.get(p.applicationId) ?? { id: p.applicationId, name: p.name, vendor: p.publisher ?? "", category: p.category ?? "General", description: p.description ?? "", deprecated: Boolean(p.deprecated), versions: [], installedVersionId: null, pendingRequestId: null, blockedReason: p.installable ? null : reason };
+    apps.set(p.applicationId, app);
+    app.versions.push({ id: p.packageId, version: p.version, compatible: true, reason: null }); // the backend lists only packages for this device's platform
+    app.pendingRequestId ??= hist.items.find((r) => r.packageId === p.packageId && r.deviceId === wanted?.id && ["requested", "in_progress"].includes(r.status))?.id ?? null;
+  }
+  const installed = new Set((cat.items ?? []).filter((p) => INSTALL_OK.includes(p.installStatus)).map((p) => p.packageId));
+  for (const app of apps.values()) {
+    app.versions.sort(byVersion);
+    app.installedVersionId = app.versions.findLast((v) => installed.has(v.id))?.id ?? null;
+    app.latestVersionId = app.versions.at(-1).id;
+    app.compatible = true;
+  }
+  return { device: wanted ? { id: wanted.id, name: wanted.name, os: wanted.os } : null, devices, notice: reason, items: [...apps.values()].sort((a, b) => a.name.localeCompare(b.name)) };
+}
+
+// Requests and the agents' install reports (newest first) as one list; an approved request takes its progress from the report.
+async function portalHistory(ctx, known) {
+  const [h, devices] = await Promise.all([ctx.call("GET", "/portal/history"), known ?? ctx.call("GET", "/portal/me").then((m) => m?.devices ?? [])]);
+  const deviceName = (id) => devices.find((d) => d.id === id)?.name ?? null;
+  const same = (a, b) => a.packageId === b.packageId && a.deviceId === b.deviceId;
+  const requests = h?.requests ?? [], installs = h?.installs ?? [];
+  const state = (s) => (INSTALL_OK.includes(s) ? "succeeded" : INSTALL_BAD.includes(s) ? "failed" : s === "uninstalled" ? s : "in_progress");
+  const items = requests.map((r) => {
+    const report = installs.find((i) => same(i, r) && i.reportedAt >= r.createdAt);
+    const base = { id: r.id, packageId: r.packageId, deviceId: r.deviceId, applicationName: r.application, version: r.version, action: "install", deviceName: deviceName(r.deviceId), requestedAt: r.createdAt };
+    if (r.status !== "approved") return { ...base, status: r.status, message: r.reason };
+    return { ...base, status: report ? state(report.status) : "requested", message: report ? report.detail : "Waiting for your device to pick this up." };
+  });
+  return { items, total: items.length };
+}
+
 // Requests that need more than one backend call. Returns { handled: true, value } or { handled: false }.
 export async function intercept(method, path, query, body, ctx) {
   const ro = ROLL.exec(path);
-  if (ro) return { handled: true, value: await rolloutCall(method, ro, query, ctx) };
+  if (ro) return { handled: true, value: await rolloutCall(method, ro, query, body, ctx) };
+  if (path === "/portal/catalog" && method === "GET") return { handled: true, value: await portalCatalog(ctx, query?.deviceId) };
+  if (path === "/portal/history" && method === "GET") return { handled: true, value: await portalHistory(ctx) };
   const ea = EMP_ASSIGN.exec(path);
   if (ea) {
     const [, empId, aid] = ea;
@@ -231,8 +278,17 @@ export function healthView(d) {
   return { status: healthy ? "healthy" : "degraded", checkedAt: d?.checkedAt ?? null, components };
 }
 
+const detailText = (d) => (d && typeof d === "object" ? Object.entries(d).filter(([, v]) => v !== null && v !== undefined && v !== "").map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(", ") : String(d ?? ""));
+const auditRow = (r) => (r.ts === undefined ? r : { id: r.id, at: r.ts, actor: r.actor_name ?? r.actor_id ?? r.actor_type, action: r.action, target: r.target_type ? `${r.target_type} ${r.target_id ?? ""}`.trim() : "—", outcome: r.outcome, detail: detailText(r.detail), requestId: r.request_id });
+const eventRow = (e) => ({ ...e, at: e.at ?? e.occurredAt, message: e.message ?? [e.hostname, detailText(e.data)].filter(Boolean).join(" · ") });
+
 export async function adaptResponse(path, data, ctx, query) {
   if (!data || typeof data !== "object") return data;
+  if (path === "/admin/audit" && Array.isArray(data.items)) return { ...data, items: data.items.map(auditRow) };
+  if (path === "/admin/monitoring/security-events" && Array.isArray(data.items)) return { ...data, items: data.items.map(eventRow) };
+  if (path === "/portal/me" && Array.isArray(data.devices)) {
+    return { ...data, devices: data.devices.map((d) => ({ ...device(d), complianceIssues: (d.complianceIssues ?? []).map((i) => ({ ...i, code: i.code ?? i.id })) })) };
+  }
   if (path === "/admin/monitoring/health") return healthView(data);
   const many = Array.isArray(data.items) ? (fn) => ({ ...data, items: data.items.map(fn) }) : null;
   const map = (fn) => (many ? many(fn) : fn(data));

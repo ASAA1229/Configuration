@@ -13,6 +13,10 @@ export async function securityPage(api) {
   async function draw() {
     let st;
     try { st = await api.get("/me/mfa"); } catch (e) { replaceChildren(body, h("div", { class: "alert bad", role: "alert" }, describeError(e))); return; }
+    if (st.source === "keycloak") { // the server refuses platform enrollment in this mode
+      replaceChildren(body, h("section", { class: "card stack", "aria-label": "Authenticator" }, h("h2", {}, "Authenticator"), h("p", {}, "Your second step is managed by the company sign-in. To change or replace your authenticator, use your sign-in account settings or ask the service desk to reset it.")));
+      return;
+    }
     const stage = mfaStage(st);
     replaceChildren(body, stage === "enrolled" ? enrolledCard(st) : stage === "pending" ? confirmCard() : startCard());
   }

@@ -29,8 +29,8 @@ const loading = () => h("div", { class: "loading" }, "Loading…");
 const errBox = (e) => h("div", { class: "alert bad", role: "alert" }, describeError(e));
 
 // ---------- Apps ----------
-async function appsPage() {
-  const data = await api.get("/portal/catalog");
+async function appsPage(deviceId) {
+  const data = await api.get("/portal/catalog", { deviceId });
   const state = { q: "", category: "", compatibleOnly: false };
   const grid = h("div", { class: "grid cols-3" });
   const count = h("p", { class: "muted small", role: "status", "aria-live": "polite" });
@@ -53,13 +53,13 @@ async function appsPage() {
       const a = actionFor(app, selected); if (a.disabled) return;
       button.disabled = true;
       try {
-        const r = await api.post("/portal/install-requests", { applicationId: app.id, versionId: selected });
+        const r = await api.post("/portal/install-requests", config.mock ? { applicationId: app.id, versionId: selected } : { packageId: selected, deviceId: data.device?.id });
         app.pendingRequestId = r.id; refresh();
         toast(`${a.label} requested for ${app.name}. Your device will pick it up shortly; follow progress under Install history.`);
       } catch (e) { toastError(e); refresh(); }
     });
     refresh();
-    const compat = app.compatible ? badge("compatible", "ok") : badge("not compatible with your device", "bad");
+    const compat = app.blockedReason ? null : app.compatible ? badge("compatible", "ok") : badge("not compatible with your device", "bad");
     return h("article", { class: "card app-card" }, h("div", { class: "row between" }, h("h3", {}, app.name), badge(app.category, "info")),
       h("p", { class: "small muted" }, app.vendor), h("p", {}, app.description),
       h("div", { class: "row" }, compat, app.deprecated ? badge("deprecated", "warn") : null, app.installedVersionId ? badge("installed", "ok") : null),
@@ -74,10 +74,13 @@ async function appsPage() {
   const search = h("input", { id: "app-q", type: "search", placeholder: "Search apps", oninput: (e) => { state.q = e.target.value; draw(); } });
   const cat = h("select", { id: "app-cat", onchange: (e) => { state.category = e.target.value; draw(); } }, h("option", { value: "" }, "All categories"), categories.map((c) => h("option", { value: c }, c)));
   const compat = h("input", { id: "app-compat", type: "checkbox", onchange: (e) => { state.compatibleOnly = e.target.checked; draw(); } });
+  // Installs go to one device; with several approved devices the employee chooses which.
+  const devSel = (data.devices?.length ?? 0) > 1 ? h("div", { class: "field" }, h("label", { for: "app-device" }, "Device"), h("select", { id: "app-device", onchange: (e) => show(() => appsPage(e.target.value)) }, data.devices.map((d) => h("option", { value: d.id, selected: d.id === data.device.id }, d.name)))) : null;
   draw();
   return h("div", { class: "stack" }, h("h1", {}, "Apps"),
     h("p", { class: "muted" }, data.device ? `Showing apps approved for you and compatible with ${data.device.name} (${data.device.os}).` : "You do not have an approved device yet, so installs are unavailable. See My devices."),
-    h("div", { class: "toolbar" }, h("div", { class: "field" }, h("label", { for: "app-q" }, "Search apps"), search), h("div", { class: "field" }, h("label", { for: "app-cat" }, "Category"), cat),
+    data.device && data.notice ? h("div", { class: "alert warn", role: "status" }, data.notice) : null,
+    h("div", { class: "toolbar" }, devSel, h("div", { class: "field" }, h("label", { for: "app-q" }, "Search apps"), search), h("div", { class: "field" }, h("label", { for: "app-cat" }, "Category"), cat),
       h("div", { class: "field" }, h("label", { class: "inline-field", for: "app-compat" }, compat, "Only apps that work on my device"))), count, grid);
 }
 
@@ -104,7 +107,7 @@ async function historyPage() {
 async function devicesPage() {
   const me = await api.get("/portal/me");
   return h("div", { class: "stack" }, h("h1", {}, "My devices"),
-    h("p", { class: "muted" }, `${me.employee.name} · ${me.employee.department} · ${me.employee.email}`),
+    h("p", { class: "muted" }, `${me.employee.name} · ${me.employee.department ?? "No department"} · ${me.employee.email}`),
     me.devices.length ? h("div", { class: "grid cols-2" }, me.devices.map((d) => {
       const s = complianceSummary(d);
       return h("article", { class: "card" }, h("div", { class: "row between" }, h("h2", {}, d.name), badge(d.status)),
@@ -116,19 +119,22 @@ async function devicesPage() {
 
 // ---------- Router ----------
 let seq = 0;
+async function show(page) {
+  const mine = ++seq;
+  replaceChildren(main, loading());
+  try {
+    const el = await page();
+    if (mine !== seq) return;
+    replaceChildren(main, el); main.focus({ preventScroll: true });
+  } catch (e) { if (mine === seq) replaceChildren(main, errBox(e)); }
+}
 async function route() {
   timers.splice(0).forEach((f) => f());
   const name = location.hash.replace(/^#\/?/, "").split(/[/?]/)[0];
   const key = PAGES[name] ? name : "apps";
   for (const a of nav.querySelectorAll("a")) { if (a.dataset.route === key) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
   document.title = `${PAGES[key]} · Configuration Company Portal`;
-  const mine = ++seq;
-  replaceChildren(main, loading());
-  try {
-    const el = await { apps: appsPage, history: historyPage, devices: devicesPage, security: () => securityPage(api) }[key]();
-    if (mine !== seq) return;
-    replaceChildren(main, el); main.focus({ preventScroll: true });
-  } catch (e) { if (mine === seq) replaceChildren(main, errBox(e)); }
+  await show({ apps: () => appsPage(), history: historyPage, devices: devicesPage, security: () => securityPage(api) }[key]);
 }
 addEventListener("hashchange", route);
 route();

@@ -1,6 +1,6 @@
 // Rollouts: live progress with pause, resume and rollback.
 import { h, fmtDate } from "/shared/dom.mjs";
-import { dataTable, badge } from "/shared/ui.mjs";
+import { dataTable, badge, formDialog, toast } from "/shared/ui.mjs";
 import { pageHead, btn, run } from "./util.mjs";
 
 export function progressCell(r) {
@@ -15,17 +15,23 @@ export async function render(ctx) {
     if (danger && !(await ctx.confirm({ title: `${label} "${row.name}"?`, danger: true, confirmLabel: label, message: text }))) return;
     await run(() => api.post(`/admin/rollouts/${row.id}/${verb}`), { ok: `Rollout ${verb === "rollback" ? "rolled back" : verb + "d"}.`, after: () => table.reload() });
   }, { kind: danger ? "danger" : "" });
+  // A percentage rollout grows to the percentage entered here; a ring rollout moves to its next ring.
+  const advance = (row) => (row.strategyType === "percentage"
+    ? formDialog({ title: `Advance ${row.name}`, submitLabel: "Advance", intro: `Currently offered to ${row.percent}% of targeted devices.`, fields: [{ name: "percent", label: "New percentage", type: "number", required: true, min: row.percent, max: 100, value: String(Math.min(100, Math.max(row.percent * 2, 10))) }],
+      onSubmit: (v) => api.post(`/admin/rollouts/${row.id}/advance`, { percent: Number(v.percent) }) }).then((r) => { if (r) { toast("Rollout advanced."); table.reload(); } })
+    : run(() => api.post(`/admin/rollouts/${row.id}/advance`), { ok: "Rollout advanced.", after: () => table.reload() }));
   const table = dataTable({
     caption: "Rollouts (refreshes every 5 seconds while something is running)", searchLabel: "Search rollouts", pageSize: 8,
     filters: [{ name: "status", label: "Status", options: ["running", "paused", "halted", "completed", "rolled_back"] }],
-    columns: [{ label: "Rollout", render: (r) => h("div", {}, h("strong", {}, r.name), h("div", { class: "small muted" }, `${r.applicationName} ${r.version} · started ${fmtDate(r.startedAt)}`)) }, { label: "Progress", render: progressCell }, { label: "Status", render: (r) => badge(r.status) }],
+    columns: [{ label: "Rollout", render: (r) => h("div", {}, h("strong", {}, r.name), h("div", { class: "small muted" }, `${r.applicationName} ${r.version} · started ${fmtDate(r.startedAt)}`)) }, { label: "Progress", render: progressCell }, { label: "Status", render: (r) => h("div", {}, badge(r.status), r.stage ? h("div", { class: "small muted" }, `stage: ${r.stage}`) : null) }],
     load: async (p) => { const res = await api.list("/admin/rollouts", { q: p.q, status: p.filters.status, page: p.page, pageSize: p.pageSize }); hasActive = res.items.some((r) => r.status === "running"); return res; },
     rowActions: (row) => can("rollout.control") ? [
+      row.status === "running" && row.strategyType && !(row.strategyType === "percentage" && row.percent >= 100) ? btn("Advance", () => advance(row), { kind: "primary" }) : null,
       row.status === "running" ? control(row, "pause", "Pause", false) : null,
       row.status === "paused" ? control(row, "resume", "Resume", false) : null,
       ["running", "paused", "halted", "completed"].includes(row.status) ? control(row, "rollback", "Roll back", true, "Devices that already installed this package are asked to return to the previous version. This cannot be undone.") : null,
     ] : [],
-    emptyText: "No rollouts yet. Assigning a verified package from Packages starts one.",
+    emptyText: ctx.config.mock ? "No rollouts yet. Assigning a verified package from Packages starts one." : "No rollouts yet. Start one with Staged rollout on a verified package under Packages.",
   });
   const timer = setInterval(() => { if (hasActive && !document.hidden) table.reload(); }, 5000);
   ctx.onLeave(() => clearInterval(timer));

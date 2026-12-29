@@ -111,14 +111,21 @@ export function createDeviceService({ db, audit, config, signingKey, policyRevis
     return toDevice(getRow(id));
   }
 
-  function list({ status, employeeId, q, limit = 100, offset = 0 } = {}) {
+  const OS_LIKE = { windows: ["%windows%"], macos: ["%mac%", "%darwin%"], linux: ["%linux%", "%ubuntu%", "%debian%", "%fedora%"] }; // as targeting.mjs platformOf
+  const OWNER = "(SELECT display_name FROM employees WHERE id = devices.employee_id)";
+  function list({ status, employeeId, compliance, os, q, limit = 100, offset = 0 } = {}) {
     const where = [];
     const params = [];
     if (status) { where.push("status = ?"); params.push(status); }
     if (employeeId) { where.push("employee_id = ?"); params.push(employeeId); }
-    if (q) { where.push("(hostname LIKE ? OR serial LIKE ?)"); params.push(`%${q}%`, `%${q}%`); }
+    if (compliance) { where.push("COALESCE((SELECT overall FROM compliance c WHERE c.device_id = devices.id ORDER BY c.id DESC LIMIT 1), 'unknown') = ?"); params.push(compliance); }
+    if (os) {
+      if (!Object.hasOwn(OS_LIKE, os)) throw new ApiError(400, "VALIDATION_ERROR", `os must be one of ${Object.keys(OS_LIKE).join(", ")}`);
+      where.push(`(${OS_LIKE[os].map(() => "os_name LIKE ?").join(" OR ")})`); params.push(...OS_LIKE[os]);
+    }
+    if (q) { where.push(`(hostname LIKE ? OR serial LIKE ? OR ${OWNER} LIKE ?)`); params.push(`%${q}%`, `%${q}%`, `%${q}%`); }
     const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
-    return { total: one(db, `SELECT COUNT(*) AS n FROM devices ${clause}`, ...params).n, items: all(db, `SELECT * FROM devices ${clause} ORDER BY enrolled_at DESC LIMIT ? OFFSET ?`, ...params, limit, offset).map((r) => ({ ...toDevice(r), health: health(r) })) };
+    return { total: one(db, `SELECT COUNT(*) AS n FROM devices ${clause}`, ...params).n, items: all(db, `SELECT devices.*, ${OWNER} AS owner_name FROM devices ${clause} ORDER BY enrolled_at DESC LIMIT ? OFFSET ?`, ...params, limit, offset).map((r) => ({ ...toDevice(r), employeeName: r.owner_name, health: health(r) })) };
   }
 
   function detail(id) {
@@ -126,7 +133,7 @@ export function createDeviceService({ db, audit, config, signingKey, policyRevis
     const inv = one(db, "SELECT * FROM inventory WHERE device_id = ? ORDER BY id DESC LIMIT 1", id);
     const comp = one(db, "SELECT * FROM compliance WHERE device_id = ? ORDER BY id DESC LIMIT 1", id);
     return {
-      ...toDevice(r), health: health(r),
+      ...toDevice(r), employeeName: one(db, "SELECT display_name AS n FROM employees WHERE id = ?", r.employee_id)?.n ?? null, health: health(r),
       inventory: inv && { reportedAt: inv.reported_at, installedApps: JSON.parse(inv.installed_apps) },
       compliance: comp && { reportedAt: comp.reported_at, overall: comp.overall, checks: JSON.parse(comp.checks) },
       installStatus: all(db, "SELECT package_id AS packageId, version, status, detail, reported_at AS reportedAt FROM install_status WHERE device_id = ? ORDER BY reported_at DESC LIMIT 50", id),
@@ -250,7 +257,7 @@ export function createDeviceService({ db, audit, config, signingKey, policyRevis
     if (minSeverity === "warning") where.push("severity IN ('warning','error','critical')");
     if (q) { where.push("(type LIKE ? OR data LIKE ?)"); params.push(`%${q}%`, `%${q}%`); }
     const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
-    return { total: one(db, `SELECT COUNT(*) AS n FROM events ${clause}`, ...params).n, items: all(db, `SELECT id, device_id AS deviceId, type, severity, occurred_at AS occurredAt, received_at AS receivedAt, data FROM events ${clause} ORDER BY id DESC LIMIT ? OFFSET ?`, ...params, limit, offset).map((e) => ({ ...e, data: JSON.parse(e.data) })) };
+    return { total: one(db, `SELECT COUNT(*) AS n FROM events ${clause}`, ...params).n, items: all(db, `SELECT id, device_id AS deviceId, (SELECT hostname FROM devices WHERE devices.id = events.device_id) AS hostname, type, severity, occurred_at AS occurredAt, received_at AS receivedAt, data FROM events ${clause} ORDER BY id DESC LIMIT ? OFFSET ?`, ...params, limit, offset).map((e) => ({ ...e, data: JSON.parse(e.data) })) };
   }
 
   return { createEnrollmentToken, enroll, approve: (id, a, r) => act(id, "approve", a, r), reject: (id, a, r) => act(id, "reject", a, r), revoke: (id, a, r) => act(id, "revoke", a, r), suspend: (id, a, r) => act(id, "suspend", a, r), list, detail, update, getRow, health, authenticate, ingestReport, ingestEvents, listEvents };

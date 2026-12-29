@@ -39,15 +39,15 @@ export async function render(ctx) {
       h("h3", {}, "Most common issues"), k.topIssues?.length ? h("ul", {}, k.topIssues.map((i) => h("li", {}, `${i.message} (${i.count})`))) : h("p", { class: "muted" }, "No issues reported."));
   };
   const events = () => dataTable({
-    caption: "Security events", searchLabel: "Search events", filters: [{ name: "severity", label: "Severity", options: ["high", "medium", "low"] }],
+    caption: "Security events", searchLabel: "Search events", filters: [{ name: "severity", label: "Severity", options: ctx.config?.mock ? ["high", "medium", "low"] : ["critical", "error", "warning"] }],
     columns: [{ label: "When", render: (r) => fmtDate(r.at) }, { label: "Severity", render: (r) => badge(r.severity) }, { label: "Type", key: "type" }, { label: "Message", key: "message" }],
     load: ({ q, filters, page, pageSize }) => api.list("/admin/monitoring/security-events", { q, severity: filters.severity, page, pageSize }),
   }).el;
   const activity = () => dataTable({
-    caption: "Install and update activity", searchLabel: "Search activity",
+    caption: "Platform activity (newest first)", searchLabel: "Search activity",
     columns: [{ label: "When", render: (r) => fmtDate(r.at) }, { label: "Event", key: "kind" }, { label: "Detail", key: "message" }, { label: "Status", render: (r) => badge(r.status) }],
     load: ({ q, page, pageSize }) => api.list("/admin/monitoring/activity", { q, page, pageSize }),
   }).el;
   return h("div", {}, pageHead("Monitoring", "Platform health and fleet posture."), tabs([
-    { label: "Health", render: health }, { label: "Connectivity and compliance", render: posture }, { label: "Security events", render: events }, { label: "Install activity", render: activity }]));
+    { label: "Health", render: health }, { label: "Connectivity and compliance", render: posture }, { label: "Security events", render: events }, { label: "Activity", render: activity }]));
 }

@@ -5,6 +5,7 @@ export function actionFor(app, versionId) {
   const v = app.versions.find((x) => x.id === versionId);
   if (!v) return { label: "Install", disabled: true, reason: "Choose a version.", kind: "install" };
   if (app.pendingRequestId) return { label: "Request pending", disabled: true, reason: "An install is already in progress.", kind: "pending" };
+  if (app.blockedReason && app.installedVersionId !== v.id) return { label: "Unavailable", disabled: true, reason: app.blockedReason, kind: "blocked" };
   if (!v.compatible) return { label: "Not compatible", disabled: true, reason: v.reason ?? "This version does not work on your device.", kind: "incompatible" };
   if (!app.installedVersionId) return { label: "Install", disabled: false, reason: null, kind: "install" };
   if (app.installedVersionId === v.id) return { label: "Installed", disabled: true, reason: "This version is already installed.", kind: "installed" };
@@ -26,6 +27,12 @@ export function defaultVersionId(app) {
 }
 
 const HINTS = {
+  // check ids the Windows agent reports
+  "disk-encryption": "Turn on BitLocker disk encryption in Windows settings, then restart.",
+  "defender-realtime": "Turn on real-time protection in Windows Security.",
+  firewall: "Turn the firewall on in Windows Security.",
+  "os-min-version": "Install the latest Windows updates and restart your device.",
+  "screen-lock": "Set your screen to lock automatically in system settings.",
   disk_encryption_off: "Turn on disk encryption (BitLocker on Windows, FileVault on Mac), then restart.",
   os_outdated: "Install the latest system updates and restart your device.",
   screen_lock_missing: "Set your screen to lock after 10 minutes or less in system settings.",

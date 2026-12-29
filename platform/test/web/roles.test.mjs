@@ -13,10 +13,10 @@ test("administrator can do everything the admin UI offers", () => {
   for (const action of Object.keys(ACTIONS)) if (action !== "portal.view") assert.ok(can([ROLE_ADMIN], action), action);
 });
 
-test("helpdesk: read plus device approve/suspend and employee suspend only", () => {
+test("helpdesk: read plus device suspend only, as the server enforces", () => {
   const r = [ROLE_HELPDESK];
   const allowed = Object.keys(ACTIONS).filter((a) => can(r, a)).sort();
-  assert.deepEqual(allowed, ["admin.view", "device.approve", "device.suspend", "employee.suspend"]);
+  assert.deepEqual(allowed, ["admin.view", "device.suspend"]);
   assert.equal(can(r, "device.revoke"), false);
   assert.equal(can(r, "enrollment.issue"), false);
   assert.equal(isReadOnly(r), true);
