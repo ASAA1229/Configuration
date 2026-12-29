@@ -1,7 +1,7 @@
 name: Windows agent CI
 
-# Builds and tests the endpoint agent (agent/windows) on a GitHub-hosted Windows runner. Runs only when agent code
-# changes. Code signing is skipped unless the repository secrets AGENT_SIGNING_CERT_BASE64 and AGENT_SIGNING_CERT_PASSWORD
+# Builds and tests the endpoint agent (agent/windows) on a GitHub-hosted Windows runner. Runs only when the agent or
+# the server code it talks to changes. Code signing is skipped unless the repository secrets AGENT_SIGNING_CERT_BASE64 and AGENT_SIGNING_CERT_PASSWORD
 # exist; certificates are never committed and are written to a temporary file that is deleted afterwards.
 
 on:
@@ -9,11 +9,19 @@ on:
     branches: [new]
     paths:
       - "agent/windows/**"
+      - "platform/server/**"
+      - "platform/core/**"
+      - "platform/test/e2e/**"
+      - "platform/test/server/helpers.mjs"
       - ".github/workflows/agent-windows-ci.yml"
   pull_request:
     branches: [new, dev, main]
     paths:
       - "agent/windows/**"
+      - "platform/server/**"
+      - "platform/core/**"
+      - "platform/test/e2e/**"
+      - "platform/test/server/helpers.mjs"
       - ".github/workflows/agent-windows-ci.yml"
   workflow_dispatch:
 
@@ -75,3 +83,23 @@ jobs:
           path: "**/TestResults/*.trx"
           if-no-files-found: ignore
           retention-days: 14
+
+  agent-e2e:
+    name: Agent end-to-end against the real server (Windows)
+    # Platform CI runs on Linux, where every agent end-to-end test skips. Here they must run: a skip is a failure.
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      CFG_REQUIRE_AGENT_E2E: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+          dotnet-quality: preview
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: node deploy/ci/run-tests.mjs e2e

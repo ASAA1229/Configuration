@@ -2,7 +2,7 @@
   "schema": "asaa.configuration.approved-dependencies.v2",
   "description": "Owner-approved baseline of every npm, Python and Docker dependency in the ASAA project repositories at the time of this snapshot. Any later addition or change fails checks/check-dependency-approval.mjs until the owner approves it (policy/install-import-policy.json) and the snapshot is refreshed.",
   "generatedBy": "checks/check-dependency-approval.mjs --snapshot --approval-id",
-  "approvalId": "APPROVAL-2026-12-21-001",
+  "approvalId": "APPROVAL-2026-12-29-001",
   "counts": {
     "docker": 23,
     "npm": 186,
@@ -202,7 +202,7 @@
       "manifest": "package.json",
       "section": "devDependencies",
       "name": "jsdom",
-      "spec": "^26.1.0"
+      "spec": "^27.0.1"
     },
     {
       "repo": "ASAA",
@@ -1552,7 +1552,7 @@
       "manifest": "apps/web/package.json",
       "section": "devDependencies",
       "name": "jsdom",
-      "spec": "26.1.0"
+      "spec": "27.0.1"
     },
     {
       "repo": "Templates",
