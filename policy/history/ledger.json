@@ -697,6 +697,36 @@
       "recordedAt": "2026-12-20T20:06:30.458Z",
       "prevEntryHash": "7bb8c4b19b0904192dee41a65b5ed0cfa58a95677b95ea1f50958908eee7aae3",
       "entryHash": "02ea319a415050516303f8c61f8ac6565794fefa3eddefbed7a4504857f604f0"
+    },
+    {
+      "seq": 55,
+      "file": "policy/install-import-approvals.json",
+      "sha256": "8c688d5112987e94edc9c04f5ece783a48a1102e3b528c07d75a58b243f5d12b",
+      "action": "record",
+      "reason": "jsdom 27.0.1 approved by the owner; recorded by Claude Code",
+      "approvalId": "APPROVAL-2026-12-29-001",
+      "actor": "owner",
+      "recordedAt": "2026-12-29T12:15:05.115Z",
+      "prevEntryHash": "02ea319a415050516303f8c61f8ac6565794fefa3eddefbed7a4504857f604f0",
+      "entryHash": "20961093118fe59d541ee22ff6d122676dce7439346c1a320af50f488961db92"
+    },
+    {
+      "seq": 56,
+      "file": "policy/approved-dependencies.json",
+      "sha256": "5cb43b87527d323cb7234bf9f441de57570a222cbc87ec9438b375d80cd29dde",
+      "action": "snapshot",
+      "reason": "jsdom specs updated to the approved version; no other entry changed",
+      "approvalId": "APPROVAL-2026-12-29-001",
+      "actor": "owner",
+      "recordedAt": "2026-12-29T12:15:05.118Z",
+      "details": {
+        "added": 0,
+        "removed": 0,
+        "specChanged": 2,
+        "occurrenceChanged": 0
+      },
+      "prevEntryHash": "20961093118fe59d541ee22ff6d122676dce7439346c1a320af50f488961db92",
+      "entryHash": "9b950c2166c83d8bde34c3407887a6de4b53a49a067bf870f704aa4785d75520"
     }
   ]
 }
