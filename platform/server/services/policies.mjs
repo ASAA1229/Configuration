@@ -6,7 +6,7 @@ import { all, one, run, tx } from "../db.mjs";
 import { ApiError, conflict, notFound } from "../errors.mjs";
 import * as core from "../core-adapter.mjs";
 import { intsOnly } from "../crypto.mjs";
-import { PLATFORMS, matches, subjectFor } from "./targeting.mjs";
+import { PLATFORMS, TARGET_NAME, matches, subjectFor } from "./targeting.mjs";
 import { object, oneOf, str } from "../validate.mjs";
 import { createPolicyChangeService } from "./policy-changes.mjs";
 
@@ -98,7 +98,7 @@ export function createPolicyService({ db, audit, signingKey, config = {}, now = 
   };
 
   const assignments = {
-    list: (policyName) => all(db, `SELECT id, policy_name AS policyName, target_type AS targetType, target_id AS targetId, created_by AS createdBy, created_at AS createdAt FROM policy_assignments ${policyName ? "WHERE policy_name = ?" : ""} ORDER BY created_at DESC`, ...(policyName ? [policyName] : [])),
+    list: (policyName) => all(db, `SELECT id, policy_name AS policyName, target_type AS targetType, target_id AS targetId, ${TARGET_NAME}, created_by AS createdBy, created_at AS createdAt FROM policy_assignments ${policyName ? "WHERE policy_name = ?" : ""} ORDER BY created_at DESC`, ...(policyName ? [policyName] : [])),
     create(body, actor) {
       object(body);
       const policyName = str(body, "policyName");

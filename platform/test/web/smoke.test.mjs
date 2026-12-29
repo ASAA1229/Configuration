@@ -194,7 +194,7 @@ test("responsive and theme: mobile menu opens, dark mode toggles", { skip, timeo
   await ctx.close();
 });
 
-test("server not online: after sign-in the page says who is signed in and that the server is not online (no hang)", { skip, timeout: 60_000 }, async () => {
+test("server not online: after sign-in the page says who is signed in and that the server could not be reached (no hang)", { skip, timeout: 60_000 }, async () => {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   // Same mock identity, but without "mock": the page then checks the real API, which here answers like a static host's 404.
@@ -209,7 +209,7 @@ test("server not online: after sign-in the page says who is signed in and that t
   await page.fill("#mfa", "000000");
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForSelector('h1:text-is("Signed in")');
-  assert.match(await page.locator("main").innerText(), /Signed in as .+\.[\s\S]*The Configuration server is not online yet/);
+  assert.match(await page.locator("main").innerText(), /Signed in as .+\.[\s\S]*The Configuration server could not be reached/);
   assert.equal(await page.getByRole("button", { name: "Sign out" }).count(), 1);
   await ctx.close();
 });

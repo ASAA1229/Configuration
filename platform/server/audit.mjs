@@ -9,6 +9,12 @@ export const GENESIS_HASH = "0".repeat(64);
 const rowPayload = (r) => canonicalJson({ ts: r.ts, actor_type: r.actor_type, actor_id: r.actor_id ?? null, action: r.action, target_type: r.target_type ?? null, target_id: r.target_id ?? null, detail: r.detail, ip: r.ip ?? null, request_id: r.request_id ?? null });
 const chainHash = (prev, r) => sha256Hex(`${prev}\n${rowPayload(r)}`);
 
+// The outcome is derived from the action name; the chained row itself has no outcome column.
+const FAILED = `(${["denied", "failed", "rejected", "bad_signature", "nonce_replay", "integrity_failure"].map((s) => `action LIKE '%.${s.replace("_", "\\_")}' ESCAPE '\\'`).join(" OR ")})`;
+const ACTOR_NAME = "(SELECT display_name FROM employees WHERE keycloak_user_id = audit.actor_id)";
+const ACTOR = `(COALESCE(actor_id, actor_type) || ' ' || COALESCE(${ACTOR_NAME}, ''))`;
+const like = (s) => `%${String(s).replace(/[\\%_]/g, "\\$&")}%`;
+
 export function createAudit(db, { now = () => new Date() } = {}) {
   function append({ actorType, actorId = null, action, targetType = null, targetId = null, detail = {}, ip = null, requestId = null }) {
     return tx(db, () => {
@@ -42,10 +48,13 @@ export function createAudit(db, { now = () => new Date() } = {}) {
     return { ok: true, count, head: prev };
   }
 
-  function search({ actor, action, actionPrefix, targetType, targetId, from, to, limit = 100, offset = 0 } = {}) {
+  function search({ actor, actorContains, action, actionPrefix, targetType, targetId, outcome, q, qDetail = true, from, to, limit = 100, offset = 0 } = {}) {
     const where = [];
     const params = [];
     if (actor) { where.push("actor_id = ?"); params.push(actor); }
+    if (actorContains) { where.push(`(${ACTOR} LIKE ? ESCAPE '\\')`); params.push(like(actorContains)); }
+    if (q) { where.push(`(${ACTOR} LIKE ? ESCAPE '\\' OR action LIKE ? ESCAPE '\\' OR target_type LIKE ? ESCAPE '\\' OR target_id LIKE ? ESCAPE '\\'${qDetail ? " OR detail LIKE ? ESCAPE '\\' OR request_id LIKE ? ESCAPE '\\'" : ""})`); params.push(...Array(qDetail ? 6 : 4).fill(like(q))); }
+    if (outcome) where.push(outcome === "failure" ? FAILED : `NOT ${FAILED}`);
     if (action) { where.push("action = ?"); params.push(action); }
     if (actionPrefix) { where.push("action LIKE ? ESCAPE '\\'"); params.push(`${actionPrefix.replace(/[\\%_]/g, "\\$&")}%`); }
     if (targetType) { where.push("target_type = ?"); params.push(targetType); }
@@ -55,7 +64,7 @@ export function createAudit(db, { now = () => new Date() } = {}) {
     const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
     const lim = Math.min(Math.max(Number(limit) || 100, 1), 500);
     const total = one(db, `SELECT COUNT(*) AS n FROM audit ${clause}`, ...params).n;
-    const rows = all(db, `SELECT * FROM audit ${clause} ORDER BY id DESC LIMIT ? OFFSET ?`, ...params, lim, Math.max(Number(offset) || 0, 0));
+    const rows = all(db, `SELECT audit.*, ${ACTOR_NAME} AS actor_name, CASE WHEN ${FAILED} THEN 'failure' ELSE 'success' END AS outcome FROM audit ${clause} ORDER BY id DESC LIMIT ? OFFSET ?`, ...params, lim, Math.max(Number(offset) || 0, 0));
     return { total, items: rows.map((r) => ({ ...r, detail: JSON.parse(r.detail) })) };
   }
 

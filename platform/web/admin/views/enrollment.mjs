@@ -8,8 +8,9 @@ const EXPIRIES = [{ value: "30", label: "30 minutes" }, { value: "240", label: "
 
 export async function render(ctx) {
   const { api, params } = ctx;
-  const [active, created] = await Promise.all([api.list("/admin/employees", { status: "active", pageSize: 100 }), api.list("/admin/employees", { status: "created", pageSize: 100 })]);
-  const people = [...created.items, ...active.items];
+  // The server issues tokens to active employees only; people who are still "created" get theirs from Onboard on the Employees page.
+  const lists = await Promise.all((ctx.config.mock ? ["created", "active"] : ["active"]).map((status) => api.list("/admin/employees", { status, pageSize: 500 })));
+  const people = lists.flatMap((l) => l.items);
   const issuable = ctx.can("enrollment.issue");
 
   const pending = dataTable({
@@ -48,8 +49,8 @@ export async function render(ctx) {
 
   return h("div", { class: "stack" },
     pageHead("Enrollment", "Onboarding flow: add the employee, issue a token, then approve the device they register."),
-    h("ol", { class: "steps" }, h("li", {}, "Add the employee under Employees."), h("li", {}, "Issue a one-time enrollment token below."), h("li", {}, "The employee registers their device with the token; it appears as pending."), h("li", {}, "Approve the device to let it receive policies and software.")),
+    h("ol", { class: "steps" }, h("li", {}, "Add the employee under Employees."), h("li", {}, "Choose Onboard to activate them and get their first token, or issue a token to an active employee below."), h("li", {}, "The employee registers their device with the token; it appears as pending."), h("li", {}, "Approve the device to let it receive policies and software.")),
     ctx.config.mock ? h("div", { class: "alert" }, "Mock mode: a test device is registered automatically about 6 seconds after a token is issued. Use Refresh below to see it.") : null,
-    issuable ? card("Issue an enrollment token", form) : h("div", { class: "alert" }, "Your role can approve devices but cannot issue enrollment tokens."),
+    issuable ? card("Issue an enrollment token", form) : h("div", { class: "alert" }, "Your role can view devices waiting for approval. An administrator issues tokens and approves devices."),
     card("Pending device approvals", h("div", { class: "row" }, btn("Refresh", () => pending.reload())), pending.el));
 }

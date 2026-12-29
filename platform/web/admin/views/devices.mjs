@@ -38,7 +38,7 @@ export async function render(ctx) {
     filters: [{ name: "status", label: "Status", options: ["pending", "approved", "suspended", "revoked", "rejected"] }, { name: "compliance", label: "Compliance", options: ["compliant", "non_compliant", "unknown"] }, { name: "os", label: "OS", options: ["windows", "macos", "linux"] }],
     columns: [
       { label: "Device", render: (r) => h("div", {}, h("strong", {}, r.name), r.flagged ? [" ", badge("flagged", "bad")] : null) },
-      { label: "Owner", key: "ownerName" }, { label: "OS", render: (r) => `${r.os} ${r.osVersion}` },
+      { label: "Owner", render: (r) => r.ownerName || "—" }, { label: "OS", render: (r) => `${r.os} ${r.osVersion}` },
       { label: "Compliance", render: complianceCell }, { label: "Last check-in", render: (r) => fmtAgo(r.lastCheckInAt) }, { label: "Status", render: (r) => badge(r.status) },
     ],
     load: ({ q, filters, page, pageSize }) => api.list("/admin/devices", { q, ...filters, page, pageSize }),

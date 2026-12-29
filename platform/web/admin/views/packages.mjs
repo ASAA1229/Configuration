@@ -13,7 +13,7 @@ export const MAX_PACKAGE_BYTES = 512 * 1024 * 1024;
 
 export async function render(ctx) {
   const { api, can } = ctx;
-  const [apps, depts, people] = await Promise.all([api.list("/admin/applications", { pageSize: 100 }), api.list("/admin/departments"), api.list("/admin/employees", { status: "active", pageSize: 100 })]);
+  const [apps, depts, people] = await Promise.all([api.list("/admin/applications", { pageSize: 500 }), api.list("/admin/departments", { pageSize: 500 }), api.list("/admin/employees", { status: "active", pageSize: 500 })]);
 
   const log = h("ol", { class: "steps", "aria-live": "polite" });
   const step = (text, kind) => log.append(h("li", {}, text, kind ? [" ", badge(kind)] : null));
@@ -45,7 +45,7 @@ export async function render(ctx) {
   form.append(err,
     formField({ name: "applicationId", label: "Application", type: "select", required: true, options: apps.items.map((a) => ({ value: a.id, label: a.name })) }),
     formField({ name: "version", label: "Version", required: true, help: "For example 1.5.3" }),
-    formField({ name: "detectionKey", label: "Install detection", help: "How the agent confirms the install: an MSI product code like {XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX} or a registry key like HKLM\SOFTWARE\Vendor\App. Required by the server." }),
+    formField({ name: "detectionKey", label: "Install detection", required: !ctx.config.mock, help: "How the agent confirms the install: an MSI product code like {XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX} or a registry key like HKLM\\SOFTWARE\\Vendor\\App. Required by the server." }),
     formField({ name: "file", label: "Package file", type: "file", required: true, help: "Signed installers only. The signature is checked by the server." }), submit);
 
   async function assign(row) {
@@ -62,10 +62,10 @@ export async function render(ctx) {
       go.disabled = true; errBox.classList.add("hidden");
       try {
         const res = await api.post(`/admin/packages/${row.id}/assign`, { target: { type: typeSel.value, id: tSel.value } });
-        handle.close(); toast(res.rollout?.total != null ? `Rollout started: ${res.rollout.total} device(s) targeted.` : "Assigned. Devices pick the package up on their next sync."); table.reload(); ctx.go("#/rollouts");
+        handle.close(); toast(res.rollout?.total != null ? `Rollout started: ${res.rollout.total} device(s) targeted.` : "Assigned. Devices pick the package up on their next sync."); table.reload(); if (ctx.config.mock) ctx.go("#/rollouts"); // on the server a rollout is a separate, staged step
       } catch (ex) { errBox.textContent = describeError(ex); errBox.classList.remove("hidden"); go.disabled = false; }
-    } }, "Assign and start rollout");
-    const handle = openDialog({ title: `Assign ${row.name}`, body: h("div", {}, errBox, h("p", { class: "muted" }, "Assigning starts a rollout. You can pause or roll it back from Rollouts."), fields), actions: [btn("Cancel", () => handle.close(), { sm: false }), go] });
+    } }, ctx.config.mock ? "Assign and start rollout" : "Assign");
+    const handle = openDialog({ title: `Assign ${row.name}`, body: h("div", {}, errBox, h("p", { class: "muted" }, ctx.config.mock ? "Assigning starts a rollout. You can pause or roll it back from Rollouts." : "Every matching device installs the package on its next sync. To reach only some devices first, start a Staged rollout before you assign."), fields), actions: [btn("Cancel", () => handle.close(), { sm: false }), go] });
   }
 
   // Staged rollout (real backend only): start with a percentage of devices, then advance, pause or roll back from Rollouts.
@@ -78,13 +78,18 @@ export async function render(ctx) {
   }
   const showDetail = async (row) => {
     const p = await api.get(`/admin/packages/${row.id}`);
-    openDialog({ title: p.name, wide: true, body: kv([["Application", p.applicationName], ["Version", p.version], ["File", p.fileName], ["Size", fmtBytes(p.sizeBytes)], ["SHA-256", h("code", {}, p.sha256)], ["Signature", badge(p.signatureStatus)], ["Signer", p.signer ?? "—"], ["Uploaded", fmtDate(p.uploadedAt)],
-      ["Install status", `${p.installStatus.installed} installed, ${p.installStatus.pending} pending, ${p.installStatus.failed} failed`], ["Assigned to", p.assignments?.map((a) => a.label).join(", ") || "Nobody yet"]]) });
+    openDialog({ title: p.name, wide: true, body: h("div", { class: "stack" }, kv([["Application", p.applicationName], ["Version", p.version], ["File", p.fileName], ["Size", fmtBytes(p.sizeBytes)], ["SHA-256", h("code", {}, p.sha256)], ["Signature", badge(p.signatureStatus)], ["Signer", p.signer ?? "—"], ["Uploaded", fmtDate(p.uploadedAt)],
+      ["Install status", `${p.installStatus.installed} installed, ${p.installStatus.pending} pending, ${p.installStatus.failed} failed`], ["Assigned to", p.assignments?.map((a) => a.label).join(", ") || "Nobody yet"]]),
+      can("package.assign") && !ctx.config.mock && p.assignments?.length ? h("ul", {}, p.assignments.map((a) => h("li", {}, `${a.label} `, btn("Remove", async (e) => {
+        const dlg = e.target.closest("dialog");
+        if (!(await ctx.confirm({ title: `Remove the assignment to ${a.label}?`, danger: true, confirmLabel: "Remove", message: "Devices reached only by this assignment are no longer offered the package." }))) return;
+        await run(() => api.del(`/admin/package-assignments/${a.id}`), { ok: "Assignment removed.", after: () => { dlg.close(); table.reload(); } });
+      }, { kind: "danger" })))) : null) });
   };
 
   const table = dataTable({
     caption: "Packages", searchLabel: "Search packages",
-    filters: [{ name: "signatureStatus", label: "Signature", options: ["verified", "unsigned", "invalid", "pending"] }],
+    filters: [{ name: "signatureStatus", label: "Signature", options: ctx.config.mock ? ["verified", "unsigned", "invalid", "pending"] : ["verified", "invalid", "pending", "revoked"] }],
     columns: [{ label: "Package", render: (r) => h("div", {}, h("strong", {}, r.name), h("div", { class: "small muted" }, `${r.fileName} · ${fmtBytes(r.sizeBytes)}`)) }, { label: "Signature", render: (r) => badge(r.signatureStatus) },
       { label: "Install status", render: (r) => `${r.installStatus.installed} ok / ${r.installStatus.pending} pending / ${r.installStatus.failed} failed` }, { label: "Assigned to", render: (r) => r.assignments?.map((a) => a.label).join(", ") || "—" }],
     load: ({ q, filters, page, pageSize }) => api.list("/admin/packages", { q, signatureStatus: filters.signatureStatus, page, pageSize }),

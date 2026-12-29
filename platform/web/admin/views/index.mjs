@@ -9,5 +9,5 @@ export const ROUTES = {
   policies: { title: "Policies", load: () => import("./policies.mjs") },
   rollouts: { title: "Rollouts", load: () => import("./rollouts.mjs") },
   monitoring: { title: "Monitoring", load: () => import("./monitoring.mjs") },
-  audit: { title: "Audit", load: () => import("./audit.mjs") },
+  audit: { title: "Audit", action: "audit.view", load: () => import("./audit.mjs") },
 };

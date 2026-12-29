@@ -26,7 +26,7 @@ const session = await boot({
 const { api, roles, claims, oidc, config } = session;
 const leaveHooks = [];
 const ctx = {
-  api, roles, config,
+  api, roles, config, me: claims.sub,
   can: (a) => can(roles, a),
   toast, confirm: confirmDialog,
   refresh: () => route(),
@@ -36,7 +36,7 @@ const ctx = {
 
 const nav = h("nav", { class: "sidebar", id: "sidebar", "aria-label": "Main" });
 const list = h("ul");
-for (const [key, def] of Object.entries(ROUTES)) list.append(h("li", {}, h("a", { href: `#/${key}`, dataset: { route: key } }, def.title)));
+for (const [key, def] of Object.entries(ROUTES)) if (!def.action || can(roles, def.action)) list.append(h("li", {}, h("a", { href: `#/${key}`, dataset: { route: key } }, def.title)));
 nav.append(list);
 
 const main = h("main", { id: "main", tabindex: "-1" });
@@ -66,6 +66,7 @@ async function route() {
   const mine = ++navSeq;
   replaceChildren(main, h("div", { class: "loading" }, "Loading…"));
   try {
+    if (def.action && !can(roles, def.action)) throw new Error(`Your role cannot open ${def.title}. Ask an administrator.`);
     const view = await def.load();
     const el = await view.render({ ...ctx, params, rest });
     if (mine !== navSeq) return;
