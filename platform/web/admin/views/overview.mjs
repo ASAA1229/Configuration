@@ -11,7 +11,7 @@ export async function render(ctx) {
   const [health, comp, conn, pending, rollouts, audit, events] = await Promise.allSettled([
     api.get("/admin/monitoring/health"), api.get("/admin/monitoring/compliance"), api.get("/admin/monitoring/connectivity"),
     api.list("/admin/devices", { status: "pending", pageSize: 5 }), api.list("/admin/rollouts", { status: "running", pageSize: 5 }),
-    api.list("/admin/audit", { pageSize: 6 }), api.list("/admin/monitoring/security-events", { pageSize: 4 }),
+    ctx.can("audit.view") ? api.list("/admin/audit", { pageSize: 6 }) : null, api.list("/admin/monitoring/security-events", { pageSize: 4 }),
   ]);
   const val = (r) => (r.status === "fulfilled" ? r.value : null);
   const failed = [health, comp, conn, pending, rollouts, audit, events].filter((r) => r.status === "rejected");
@@ -28,5 +28,5 @@ export async function render(ctx) {
       stat("Compliant devices", c?.compliant ?? "?", "#/devices")),
     h("div", { class: "grid cols-2" },
       card("Recent security events", ev?.items?.length ? h("ul", {}, ev.items.map((e) => h("li", {}, badge(e.severity), ` ${e.message} `, h("span", { class: "muted small" }, fmtAgo(e.at))))) : h("p", { class: "muted" }, "Nothing to report.")),
-      card("Recent admin activity", a?.items?.length ? h("ul", {}, a.items.map((e) => h("li", {}, h("code", {}, e.action), ` by ${e.actor} `, h("span", { class: "muted small" }, fmtDate(e.at))))) : h("p", { class: "muted" }, "No activity."))));
+      ctx.can("audit.view") && card("Recent admin activity", a?.items?.length ? h("ul", {}, a.items.map((e) => h("li", {}, h("code", {}, e.action), ` by ${e.actor} `, h("span", { class: "muted small" }, fmtDate(e.at))))) : h("p", { class: "muted" }, "No activity."))));
 }

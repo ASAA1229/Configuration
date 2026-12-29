@@ -176,7 +176,7 @@ test("policies: addressed by name; versions are numbers; content/document, diff,
   must(detail.versions[0], ["id", "number", "content", "createdAt", "createdBy", "note"], "policy version");
   assert.equal(detail.versions.find((v) => v.id === "2").content.settings.screenLock, true);
   const diff = await api.get("/admin/policies/drift-policy/diff", { from: "1", to: "2" });
-  assert.equal(diff.changes[0].type, "added");
+  assert.equal(diff.changes.find((c) => c.path === "$.settings.screenLock").type, "added");
   const rolled = await api.post("/admin/policies/drift-policy/rollback", { versionId: "1" });
   assert.equal(rolled.number, 3);
   const dep = await api.post("/admin/departments", { name: "Pol Dept (TEST DATA)" });
@@ -216,6 +216,7 @@ test("employee assignments: policy and application assignments map to the assign
   const both = await api.post(`/admin/employees/${emp.id}/assignments`, { type: "application", id: app.id });
   assert.deepEqual(both.items.map((a) => a.type).sort(), ["application", "policy"]);
   must(both.items[0], ["id", "type", "name"], "assignment");
+  assert.equal((await api.get("/admin/policies/assign-policy")).assignments[0].label, "employee: Assignee (TEST DATA)", "a name, not an id");
   assert.equal((await api.get(`/admin/employees/${emp.id}`)).assignments.length, 2);
   for (const a of both.items) await api.del(`/admin/employees/${emp.id}/assignments/${a.id}`);
   assert.equal((await api.get(`/admin/employees/${emp.id}/assignments`)).items.length, 0);
@@ -264,4 +265,153 @@ test("monitoring health through the web client against the real backend: view mo
   assert.ok(Array.isArray(d.components) && d.components.length >= 4);
   for (const name of ["API", "Database", "Audit chain", "Signing key"]) assert.equal(d.components.find((c) => c.name === name)?.status, "up", name);
   assert.ok(!Number.isNaN(Date.parse(d.checkedAt)));
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Acceptance pass 2026-12-29: pages that only worked against the mock.
+import { can } from "../../web/shared/roles.mjs";
+import { routes } from "../../server/routes.mjs";
+import { describeError } from "../../web/shared/api.mjs";
+import { agentCall } from "../server/helpers.mjs";
+
+const apiFor = (token, base = ctx.base) => createApi({ baseUrl: `${base}/api/v1`, getToken: () => token });
+
+test("portal: catalog cards, device choice, install request and history against the real backend", async () => {
+  const emp = await api.post("/admin/employees", { name: "Portal User (TEST DATA)", email: "portal.user@test.invalid" });
+  await api.post(`/admin/employees/${emp.id}/activate`);
+  const good = await enrollRaw(emp.id, "PORTAL-1"), bad = await enrollRaw(emp.id, "PORTAL-2");
+  await enrollRaw(emp.id, "PORTAL-3"); // stays pending
+  for (const d of [good, bad]) await api.post(`/admin/devices/${d.id}/approve`);
+  await agentCall(ctx, bad, "POST", "/agent/report", { inventory: {}, compliance: { checks: [{ id: "disk-encryption", status: "fail", detail: "Off" }] } });
+  const app = await api.post("/admin/applications", { name: "Portal App (TEST DATA)", vendor: "TEST Vendor", category: "Tools", description: "about" });
+  const ids = {};
+  for (const version of ["1.10.0", "1.9.0"]) {
+    const bytes = Buffer.from(`TEMPORARY / TEST DATA portal ${version}`);
+    const rec = await api.post("/admin/packages", { applicationId: app.id, version, fileName: "p.msi", sizeBytes: bytes.length, sha256: sha(bytes), detectionKey: "HKLM\\SOFTWARE\\TEST\\Portal" });
+    await api.upload(`/admin/packages/${rec.id}/content`, bytes);
+    await ctx.api("POST", `/admin/packages/${rec.id}/assignments`, { token: adminToken(kc), body: { targetType: "employee", targetId: emp.id } });
+    ids[version] = rec.id;
+  }
+  await api.post(`/admin/applications/${app.id}/lifecycle`, { lifecycle: "published" });
+
+  const portal = apiFor(kc.mint({ sub: "kc-portal-user", roles: ["employee"], email: "portal.user@test.invalid" }));
+  const card = async (deviceId) => { const c = await portal.get("/portal/catalog", { deviceId }); return { c, a: c.items.find((i) => i.id === app.id) }; };
+  let { c, a } = await card(good.id);
+  must(a, ["id", "name", "vendor", "category", "description", "deprecated", "versions", "latestVersionId", "installedVersionId", "compatible", "pendingRequestId"], "catalog card");
+  assert.deepEqual([a.vendor, a.category, a.description], ["TEST Vendor", "Tools", "about"]);
+  assert.deepEqual(a.versions.map((v) => v.version), ["1.9.0", "1.10.0"], "oldest to newest");
+  assert.equal(a.latestVersionId, ids["1.10.0"]);
+  assert.equal(c.devices.length, 2, "only approved devices can be chosen");
+  assert.equal(c.device.id, good.id);
+  const blocked = await card(bad.id);
+  assert.match(blocked.a.blockedReason, /not compliant/);
+  assert.match(blocked.c.notice, /not compliant/);
+
+  await portal.post("/portal/install-requests", { packageId: a.latestVersionId, deviceId: c.device.id });
+  assert.ok((await card(good.id)).a.pendingRequestId, "the request shows as pending");
+  const row = async () => (await portal.get("/portal/history")).items[0];
+  must(await row(), ["id", "applicationName", "version", "action", "deviceName", "requestedAt", "status", "message"], "history row");
+  assert.equal((await row()).status, "requested");
+  await agentCall(ctx, good, "POST", "/agent/install-status", { packageId: ids["1.10.0"], version: "1.10.0", status: "installed" });
+  assert.equal((await row()).status, "succeeded");
+  ({ a } = await card(good.id));
+  assert.equal(a.installedVersionId, ids["1.10.0"]);
+  assert.equal(a.pendingRequestId, null);
+
+  const me = await portal.get("/portal/me");
+  assert.ok(me.devices.some((d) => d.status === "pending"), "pending_approval is shown as pending");
+  assert.equal(me.devices.find((d) => d.id === bad.id).complianceIssues[0].code, "disk-encryption", "the code selects the fix-it hint");
+});
+
+test("audit, security events and activity rows carry what the views show, and their filters work", async () => {
+  const rows = await api.list("/admin/audit", { pageSize: 5 });
+  must(rows.items[0], ["at", "actor", "action", "target", "outcome", "detail", "requestId"], "audit row");
+  assert.equal(typeof rows.items[0].detail, "string", "an object here broke the Audit page");
+  assert.ok(!Number.isNaN(Date.parse(rows.items[0].at)));
+  await ctx.api("GET", "/admin/employees", { token: kc.mint({ sub: "nosy", roles: ["employee"] }) }); // auth.denied
+  const failures = await api.list("/admin/audit", { outcome: "failure", pageSize: 100 });
+  assert.ok(failures.items.some((r) => r.action === "auth.denied") && failures.items.every((r) => r.outcome === "failure"));
+  assert.ok((await api.list("/admin/audit", { outcome: "success", pageSize: 100 })).items.every((r) => r.outcome === "success"));
+  const byActor = await api.list("/admin/audit", { actor: "NOS", action: "auth." });
+  assert.ok(byActor.total >= 1 && byActor.items.every((r) => r.actor.includes("nosy") && r.action.startsWith("auth.")));
+  assert.equal((await api.list("/admin/audit", { q: "no-such-text-%" })).total, 0, "wildcards are literal");
+
+  const emp = await api.post("/admin/employees", { name: "Event Owner (TEST DATA)", email: "event.owner@test.invalid" });
+  await api.post(`/admin/employees/${emp.id}/activate`);
+  const d = await enrollRaw(emp.id, "EVENT-1");
+  await api.post(`/admin/devices/${d.id}/approve`);
+  await agentCall(ctx, d, "POST", "/agent/events", { events: [{ type: "tamper.service", severity: "critical", occurredAt: new Date().toISOString(), data: { reason: "stopped" } }] });
+  const ev = (await api.list("/admin/monitoring/security-events", { severity: "critical" })).items[0];
+  assert.match(ev.message, /TEST-LAPTOP-1 · reason: stopped/);
+  assert.ok(ev.at);
+  const act = await api.list("/admin/monitoring/activity", { q: "device.approve" });
+  assert.ok(act.items.length && act.items.every((x) => x.kind === "device.approve" && x.status === "success"));
+  assert.equal((await api.list("/admin/monitoring/activity", { q: "pending_approval" })).total, 0, "the helpdesk feed does not search audit details");
+});
+
+test("device, application and package filters are applied; rows carry owner, counts and assignments", async () => {
+  const emp = await api.post("/admin/employees", { name: "Filter Owner (TEST DATA)", email: "filter.owner@test.invalid" });
+  await api.post(`/admin/employees/${emp.id}/activate`);
+  const d = await enrollRaw(emp.id, "FILTER-1");
+  await api.post(`/admin/devices/${d.id}/approve`);
+  const has = async (query) => (await api.list("/admin/devices", { pageSize: 100, ...query })).items.some((x) => x.id === d.id);
+  assert.equal(await has({ compliance: "unknown" }), true);
+  await agentCall(ctx, d, "POST", "/agent/report", { inventory: {}, compliance: { checks: [{ id: "firewall", status: "fail" }] } });
+  assert.equal(await has({ compliance: "non_compliant" }), true);
+  assert.equal(await has({ compliance: "compliant" }), false);
+  assert.equal(await has({ os: "windows" }), true);
+  assert.equal(await has({ os: "macos" }), false);
+  await assert.rejects(api.list("/admin/devices", { os: "beos" }), (e) => e.status === 400);
+  assert.equal((await api.list("/admin/devices", { q: "Filter Owner" })).items[0].ownerName, "Filter Owner (TEST DATA)");
+  assert.equal((await api.get(`/admin/devices/${d.id}`)).ownerName, "Filter Owner (TEST DATA)");
+  assert.equal((await api.list("/admin/employees", { q: "filter.owner" })).items[0].deviceCount, 1);
+
+  const app = await api.post("/admin/applications", { name: "Filter App (TEST DATA)" });
+  assert.equal((await api.put(`/admin/applications/${app.id}`, { name: "Filter App renamed (TEST DATA)" })).name, "Filter App renamed (TEST DATA)");
+  assert.ok((await api.list("/admin/applications", { lifecycle: "draft", pageSize: 100 })).items.every((x) => x.lifecycle === "draft"));
+  assert.ok(!(await api.list("/admin/applications", { lifecycle: "published", pageSize: 100 })).items.some((x) => x.id === app.id));
+  const bytes = Buffer.from("TEMPORARY / TEST DATA filter app");
+  const rec = await api.post("/admin/packages", { applicationId: app.id, version: "1.0.0", fileName: "f.msi", sizeBytes: bytes.length, sha256: sha(bytes), detectionKey: "HKLM\\SOFTWARE\\TEST\\F" });
+  await api.upload(`/admin/packages/${rec.id}/content`, bytes);
+  await api.post(`/admin/packages/${rec.id}/assign`, { target: { type: "all", id: "*" } });
+  const listed = async (signatureStatus) => (await api.list("/admin/packages", { signatureStatus, pageSize: 100 })).items.find((x) => x.id === rec.id);
+  assert.equal((await listed("verified")).assignments[0].label, "All devices");
+  assert.equal(await listed("revoked"), undefined);
+  await api.post(`/admin/packages/${rec.id}/rollout`, { strategy: { type: "percentage", percent: 10 } });
+  assert.equal((await api.post(`/admin/rollouts/pkg:${rec.id}/advance`, { percent: 40 })).percent, 40);
+  await api.post(`/admin/packages/${rec.id}/revoke`, { reason: "TEST" });
+  assert.ok(await listed("revoked"));
+  assert.equal(await listed("verified"), undefined);
+});
+
+test("four-eyes: a gated policy change comes back as a pending request, and a description is kept", async () => {
+  const gated = await startApp({ keycloak: kc, configOverrides: { policyApprovalRequired: true } });
+  try {
+    const one = apiFor(adminToken(kc), gated.base), two = apiFor(kc.mint({ sub: "second-admin", roles: ["config-admin"], azp: "config-admin" }), gated.base);
+    const content = { type: "securityBaseline", name: "G", mode: "audit", settings: { firewall: true, screenLockMinutes: 10 } }; // the console's sample
+    const r = await one.post("/admin/policies", { name: "gated-ui", description: "why it exists", content });
+    assert.equal(r.kind, "create");
+    assert.equal(r.status, "pending");
+    const open = await two.get("/admin/policy-changes", { status: "pending" });
+    assert.equal(open.approvalRequired, true);
+    await two.post(`/admin/policy-changes/${open.items[0].id}/approve`, {});
+    assert.equal((await one.get("/admin/policies/gated-ui")).description, "why it exists");
+  } finally { await gated.cleanup(); }
+});
+
+test("a rejected document says which field is wrong; a wrong authenticator code does not end the session", async () => {
+  await assert.rejects(api.post("/admin/policies", { name: "bad-doc", content: { x: 1 } }), (e) => /validation: \$\.type: /.test(describeError(e)));
+  let signedOut = 0;
+  const fake = (code) => createApi({ getToken: () => "t", onUnauthorized: () => signedOut++, fetchImpl: async () => new Response(JSON.stringify({ error: { code, message: "m", requestId: "r" } }), { status: 401 }) });
+  await assert.rejects(fake("mfa_invalid_code").post("/me/mfa/verify", { code: "000001" }));
+  assert.equal(signedOut, 0);
+  await assert.rejects(fake("unauthenticated").get("/me"));
+  assert.equal(signedOut, 1);
+});
+
+test("the console offers a role only what the server allows it", () => {
+  const server = { "audit.view": ["GET", "/admin/audit"], "employee.create": ["POST", "/admin/employees"], "employee.suspend": ["POST", "/admin/employees/{id}/suspend"], "employee.activate": ["POST", "/admin/employees/{id}/activate"], "device.approve": ["POST", "/admin/devices/{id}/approve"], "device.suspend": ["POST", "/admin/devices/{id}/suspend"], "device.reject": ["POST", "/admin/devices/{id}/reject"], "device.revoke": ["POST", "/admin/devices/{id}/revoke"], "policy.write": ["POST", "/admin/policies"], "package.assign": ["POST", "/admin/packages/{id}/assign"], "rollout.control": ["POST", "/admin/packages/{id}/rollout/control"], "department.manage": ["DELETE", "/admin/departments/{id}"] };
+  for (const [action, [method, path]] of Object.entries(server)) for (const role of ["config-admin", "config-helpdesk"]) {
+    assert.equal(can([role], action), routes.find((r) => r.method === method && r.path === path).roles.includes(role), `${role} ${action}`);
+  }
 });

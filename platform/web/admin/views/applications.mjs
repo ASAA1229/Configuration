@@ -8,7 +8,7 @@ const PLATFORMS = ["windows", "macos", "linux"];
 
 export async function render(ctx) {
   const { api, can } = ctx;
-  const { items: departments } = await api.list("/admin/departments");
+  const { items: departments } = await api.list("/admin/departments", { pageSize: 500 });
   const canWrite = can("application.write");
 
   const appFields = (a = {}) => [

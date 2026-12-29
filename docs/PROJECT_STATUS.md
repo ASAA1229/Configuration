@@ -34,13 +34,23 @@ On `main` with passing automated tests. Not yet confirmed by use on the live sys
 - Registry policy with drift detection, four-eyes policy changes and compliance-based access decisions.
 - Migrations, backup and restore in CI.
 
+### Local acceptance pass, 2026-12-29
+
+Every admin and portal page was used in a real browser against the real server code with a test sign-in and test data (config-admin, config-helpdesk, employee; 1280 and 375 px). It is not yet deployed, so none of it is confirmed on the live system.
+
+- Found: several pages had only ever worked against the mock. Portal Apps and Install history and the admin Audit page failed to render on the real server; several list filters did nothing; policy change requests had no screen. These are fixed and covered in `platform/test/web/real-backend.test.mjs`.
+- Live identity workflow, run 52566124786 on `new`: 28 passed, 0 failed (MFA 10, clients 18). The ASAA identity suite still needs a running ASAA API and was not run.
+- Local load test, 10 concurrent clients for 36 s on a laptop: reads 145 requests/s, p95 about 95 ms; device check-in 154 requests/s, p95 about 95 to 114 ms; no errors. This is not a capacity figure for the live server.
+- Still without a screen (API only): emergency overrides, agent releases, database backups, ASAA sync, and device or role targets for assignments.
+- Open decision: `architecture.v1.json` says helpdesk may suspend employees, but the server refuses it; the server lets helpdesk issue enrollment tokens, which the record does not list. The console now offers helpdesk neither.
+
 ### Implemented, testing pending
 
-- The company portal, signed in as an employee.
-- The 37 live identity tests on the current version. They last passed in CI on 2026-12-20 (run 50672753671).
+- The company portal, signed in as an employee on the live server (passed locally, see above).
+- The ASAA live identity suite on the current version (the other 28 live identity tests passed on 2026-12-29).
 - Google Authenticator enrollment on a physical managed device.
 - Fail-closed protection, application restrictions and policy rollback on a real Windows endpoint. No enforcement has been verified on one.
-- Load tests.
+- Load tests against the live server.
 - Code scanning and Dependabot alerts: both are off, an owner setting.
 
 ### Not implemented or not complete

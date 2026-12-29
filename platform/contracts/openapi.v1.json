@@ -3533,7 +3533,7 @@
         "tags": [
           "Devices"
         ],
-        "summary": "List devices with health",
+        "summary": "List devices with owner name and health (?status&employeeId&compliance&os&q)",
         "operationId": "get_admin_devices",
         "parameters": [
           {
@@ -4204,7 +4204,7 @@
         "tags": [
           "Catalog"
         ],
-        "summary": "Application catalog",
+        "summary": "Application catalog (?lifecycle&q)",
         "operationId": "get_admin_applications",
         "responses": {
           "200": {
@@ -9417,7 +9417,7 @@
         "tags": [
           "Audit"
         ],
-        "summary": "Search the audit log (actor, action, actionPrefix, targetType, targetId, from, to)",
+        "summary": "Search the audit log (actor, actorContains, action, actionPrefix, targetType, targetId, outcome, q, from, to)",
         "operationId": "get_admin_audit",
         "parameters": [
           {

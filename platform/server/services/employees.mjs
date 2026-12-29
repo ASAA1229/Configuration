@@ -19,7 +19,7 @@ export function createEmployeeService({ db, audit, keycloak, sessionIdleMinutes 
 
   // ----- departments
   const departments = {
-    list: () => all(db, "SELECT * FROM departments ORDER BY name").map(toDepartment),
+    list: () => all(db, "SELECT *, (SELECT COUNT(*) FROM employees WHERE department_id = departments.id) AS employee_count FROM departments ORDER BY name").map((r) => ({ ...toDepartment(r), employeeCount: r.employee_count })),
     get(id) {
       const r = one(db, "SELECT * FROM departments WHERE id = ?", id);
       if (!r) throw notFound("Department");
@@ -112,7 +112,7 @@ export function createEmployeeService({ db, audit, keycloak, sessionIdleMinutes 
       if (q) { where.push("(email LIKE ? OR display_name LIKE ?)"); params.push(`%${q}%`, `%${q}%`); }
       const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
       const total = one(db, `SELECT COUNT(*) AS n FROM employees ${clause}`, ...params).n;
-      return { total, items: all(db, `SELECT * FROM employees ${clause} ORDER BY created_at DESC LIMIT ? OFFSET ?`, ...params, limit, offset).map(toEmployee) };
+      return { total, items: all(db, `SELECT *, (SELECT COUNT(*) FROM devices WHERE employee_id = employees.id) AS device_count FROM employees ${clause} ORDER BY created_at DESC LIMIT ? OFFSET ?`, ...params, limit, offset).map((r) => ({ ...toEmployee(r), deviceCount: r.device_count })) };
     },
     getRow(id) {
       const r = one(db, "SELECT * FROM employees WHERE id = ?", id);
