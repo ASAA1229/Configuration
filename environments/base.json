@@ -42,10 +42,8 @@
     "Templates": {
       "expect": []
     },
-    "Portfolio": {
-      "expect": [
-        { "key": "PORTFOLIO_OIDC_ISSUER", "equals": "${identity.issuer}", "whenSet": true }
-      ]
+    "cloud": {
+      "expect": []
     }
   }
 }
