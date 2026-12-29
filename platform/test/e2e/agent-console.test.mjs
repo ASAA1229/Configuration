@@ -7,26 +7,17 @@
 // Only this machine's serial/hostname reach the loopback test backend. Skipped when dotnet / Windows is unavailable.
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { agentExe, skip } from "./agent-build.mjs";
 import { adminToken, startApp, startFakeKeycloak } from "../server/helpers.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const agentProj = join(here, "..", "..", "..", "agent", "windows", "tests", "CfgAgent.Tests");
 const programData = process.env.ProgramData ?? "C:\\ProgramData";
-let exe = null, dotnetOk = false;
-try {
-  execFileSync("dotnet", ["--version"], { stdio: "pipe" });
-  if (process.platform === "win32") {
-    execFileSync("dotnet", ["build", agentProj, "-c", "Release", "--nologo", "-v", "q"], { stdio: "pipe", timeout: 400_000 });
-    exe = join(agentProj, "bin", "Release", "net11.0-windows", "CfgAgent.exe");
-    dotnetOk = existsSync(exe);
-  }
-} catch { dotnetOk = false; }
-const skip = !dotnetOk && "dotnet SDK / Windows agent build not available";
+const exe = agentExe, dotnetOk = !skip;
 
 let kc, ctx, admin, work;
 const serviceDataBefore = existsSync(join(programData, "ASAA"));

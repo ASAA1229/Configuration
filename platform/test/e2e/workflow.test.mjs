@@ -4,35 +4,21 @@
 // build is unavailable. Run: npm run test:e2e
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { driverExe, skip } from "./agent-build.mjs";
 import { adminToken, startApp, startFakeKeycloak } from "../server/helpers.mjs";
 import { base32Decode, totp } from "../../server/totp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const agentProj = join(here, "..", "..", "..", "agent", "windows", "tests", "CfgAgent.Tests");
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const code = (secret, offsetSec = 0) => totp(base32Decode(secret), Date.now() + offsetSec * 1000);
 
-let dotnetOk = false, exe = null;
-try {
-  execFileSync("dotnet", ["--version"], { stdio: "pipe" });
-  const built = () => {
-    const root = join(agentProj, "bin", "Release");
-    if (!existsSync(root)) return null;
-    return readdirSync(root).map((t) => join(root, t, "CfgAgent.Tests.exe")).find(existsSync) ?? null;
-  };
-  exe = built();
-  if (!exe && process.platform === "win32") {
-    execFileSync("dotnet", ["build", agentProj, "-c", "Release", "--nologo", "-v", "q"], { stdio: "pipe", timeout: 400_000 });
-    exe = built();
-  }
-  dotnetOk = Boolean(exe) && process.platform === "win32";
-} catch { dotnetOk = false; }
+const exe = driverExe, dotnetOk = !skip;
 
 let kc, ctx, admin, work;
 before(async () => {
@@ -53,7 +39,7 @@ function agent(step, extra = []) {
   });
 }
 
-test("employee workflow, end to end", { skip: !dotnetOk && "dotnet SDK / Windows agent build not available" }, async () => {
+test("employee workflow, end to end", { skip }, async () => {
   const A = (m, p, o = {}) => ctx.api(m, p, { token: admin, ...o });
 
   // 1. admin creates the employee and onboards them (active + one-time enrollment token)
