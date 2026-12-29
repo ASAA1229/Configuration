@@ -2,12 +2,13 @@
 // Errors from the server are { error: { code, message, requestId } }.
 
 export class ApiError extends Error {
-  constructor({ status = 0, code = "unknown_error", message = "Something went wrong.", requestId = null }) {
+  constructor({ status = 0, code = "unknown_error", message = "Something went wrong.", requestId = null, details = [] }) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.requestId = requestId;
+    this.details = Array.isArray(details) ? details : [];
   }
 }
 
@@ -47,7 +48,7 @@ export async function mapError(res, sentRequestId) {
     return new ApiError({
       status: res.status, code: e.code,
       message: typeof e.message === "string" ? e.message : defaultMessage(res.status),
-      requestId: typeof e.requestId === "string" ? e.requestId : headerId,
+      requestId: typeof e.requestId === "string" ? e.requestId : headerId, details: e.details,
     });
   }
   return new ApiError({ status: res.status, code: statusCode(res.status), message: defaultMessage(res.status), requestId: headerId });
@@ -55,7 +56,11 @@ export async function mapError(res, sentRequestId) {
 
 // "Message (request id: abc)" for display.
 export function describeError(err) {
-  if (err instanceof ApiError) return err.requestId ? `${err.message} (request id: ${err.requestId})` : err.message;
+  if (err instanceof ApiError) {
+    const why = err.details.slice(0, 5).map((d) => (typeof d === "string" ? d : [d?.path, d?.message].filter(Boolean).join(": "))).filter(Boolean).join("; ");
+    const text = why ? `${err.message}: ${why}` : err.message;
+    return err.requestId ? `${text} (request id: ${err.requestId})` : text;
+  }
   return err?.message ? String(err.message) : "Something went wrong.";
 }
 
@@ -117,7 +122,8 @@ export function createApi({ baseUrl = "/api/v1", getToken, onUnauthorized, fetch
     }
     if (!res.ok) {
       const err = await mapError(res, requestId);
-      if (res.status === 401 && onUnauthorized) onUnauthorized(err);
+      // A mistyped authenticator code also answers 401, but the session is fine: do not send the person back to sign-in.
+      if (res.status === 401 && onUnauthorized && !err.code.startsWith("mfa_")) onUnauthorized(err);
       throw err;
     }
     if (res.status === 204) return null;

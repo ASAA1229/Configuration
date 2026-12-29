@@ -8,6 +8,8 @@ export function platformOf(osName) {
   const n = String(osName ?? "").toLowerCase();
   return n.includes("windows") ? "windows" : /mac|darwin/.test(n) ? "macos" : /linux|ubuntu|debian|fedora/.test(n) ? "linux" : null;
 }
+// SQL for an assignment row's target name (null for all, role and os targets, and for a target that was deleted since).
+export const TARGET_NAME = "CASE target_type WHEN 'employee' THEN (SELECT display_name FROM employees WHERE id = target_id) WHEN 'department' THEN (SELECT name FROM departments WHERE id = target_id) WHEN 'device' THEN (SELECT hostname FROM devices WHERE id = target_id) END AS targetName";
 export const PLATFORMS = ["windows", "macos", "linux"];
 
 export function subjectFor(db, { deviceId = null, employeeId = null }) {

@@ -11,7 +11,7 @@ import { all, one, run, tx } from "../db.mjs";
 import { ApiError, conflict, forbidden, notFound } from "../errors.mjs";
 import * as core from "../core-adapter.mjs";
 import { SEMVER, SHA256_HEX, array, bool, integer, object, oneOf, str } from "../validate.mjs";
-import { PLATFORMS, matches, subjectFor } from "./targeting.mjs";
+import { PLATFORMS, TARGET_NAME, matches, subjectFor } from "./targeting.mjs";
 
 const TARGETS = ["all", "employee", "department", "role", "device", "os"];
 const LIFECYCLE = { draft: ["published", "retired"], published: ["deprecated", "retired"], deprecated: ["published", "retired"], retired: [] };
@@ -59,7 +59,9 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
     update(id, body, actor) {
       const cur = applications.get(id);
       object(body);
-      run(db, "UPDATE applications SET publisher = ?, description = ?, category = ?, updated_at = ? WHERE id = ?", str(body, "publisher", { required: false, max: 200 }) ?? cur.publisher, str(body, "description", { required: false, max: 2000 }) ?? cur.description, str(body, "category", { required: false, max: 100 }) ?? cur.category, ts(), id);
+      const name = str(body, "name", { required: false, max: 200 }) ?? cur.name;
+      if (one(db, "SELECT 1 FROM applications WHERE name = ? AND id <> ?", name, id)) throw conflict("An application with this name already exists");
+      run(db, "UPDATE applications SET name = ?, publisher = ?, description = ?, category = ?, updated_at = ? WHERE id = ?", name, str(body, "publisher", { required: false, max: 200 }) ?? cur.publisher, str(body, "description", { required: false, max: 2000 }) ?? cur.description, str(body, "category", { required: false, max: 100 }) ?? cur.category, ts(), id);
       audit.append({ ...actor, action: "application.update", targetType: "application", targetId: id });
       return applications.get(id);
     },
@@ -140,7 +142,7 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
     detection: JSON.parse(r.detection), silentInstallArgs: JSON.parse(r.silent_install_args), silentUninstallArgs: JSON.parse(r.silent_uninstall_args),
     expectedPublisher: r.expected_publisher, createdAt: r.created_at, updatedAt: r.updated_at,
   };
-  const PKG_SELECT = "SELECT p.*, v.version, v.application_id, a.name AS app_name, a.lifecycle AS app_lifecycle, a.availability AS app_availability, a.deleted_at AS app_deleted_at FROM packages p JOIN app_versions v ON v.id = p.app_version_id JOIN applications a ON a.id = v.application_id";
+  const PKG_SELECT = "SELECT p.*, v.version, v.application_id, a.name AS app_name, a.publisher AS app_publisher, a.category AS app_category, a.description AS app_description, a.lifecycle AS app_lifecycle, a.availability AS app_availability, a.deleted_at AS app_deleted_at FROM packages p JOIN app_versions v ON v.id = p.app_version_id JOIN applications a ON a.id = v.application_id";
   const pkgRow = (id) => {
     const r = one(db, `${PKG_SELECT} WHERE p.id = ?`, id);
     if (!r) throw notFound("Package");
@@ -152,8 +154,9 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
       const where = ["a.deleted_at IS NULL"];
       const params = [];
       if (applicationId) { where.push("v.application_id = ?"); params.push(applicationId); }
-      if (status) { where.push("p.status = ?"); params.push(status); }
-      return all(db, `${PKG_SELECT} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY p.created_at DESC`, ...params).map((r) => ({ ...toPackage(r), installSummary: installSummary(r.id) }));
+      if (status === "revoked") where.push("p.revoked_at IS NOT NULL");
+      else if (status) { where.push("p.status = ? AND p.revoked_at IS NULL"); params.push(status); }
+      return all(db, `${PKG_SELECT} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY p.created_at DESC`, ...params).map((r) => ({ ...toPackage(r), assignments: packages.assignments.list(r.id), installSummary: installSummary(r.id) }));
     },
     get: (id) => ({ ...toPackage(pkgRow(id)), assignments: packages.assignments.list(id), installSummary: installSummary(id), rollout: rollouts.get(id, { optional: true }) }),
     create(body, actor) {
@@ -236,7 +239,7 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
       return { row, manifest, path };
     },
     assignments: {
-      list: (packageId) => all(db, "SELECT id, package_id AS packageId, target_type AS targetType, target_id AS targetId, required, source, created_at AS createdAt FROM package_assignments WHERE package_id = ? ORDER BY created_at", packageId).map((a) => ({ ...a, required: Boolean(a.required) })),
+      list: (packageId) => all(db, `SELECT id, package_id AS packageId, target_type AS targetType, target_id AS targetId, ${TARGET_NAME}, required, source, created_at AS createdAt FROM package_assignments WHERE package_id = ? ORDER BY created_at`, packageId).map((a) => ({ ...a, required: Boolean(a.required) })),
       create(packageId, body, actor) {
         pkgRow(packageId);
         object(body);
@@ -474,9 +477,9 @@ export function createPackageService({ db, audit, config, signingKey, now = () =
     const subject = subjectFor(db, { deviceId: trusted ? device.id : null, employeeId: employee.id });
     const items = resolveFor(subject).map(({ row, required }) => {
       const last = trusted ? one(db, "SELECT status, detail, reported_at FROM install_status WHERE device_id = ? AND package_id = ? ORDER BY reported_at DESC LIMIT 1", device.id, row.id) : null;
-      return { packageId: row.id, applicationId: row.application_id, name: row.app_name, version: row.version, required, installable: trusted && !gated, installStatus: last?.status ?? null, installStatusAt: last?.reported_at ?? null };
+      return { packageId: row.id, applicationId: row.application_id, name: row.app_name, publisher: row.app_publisher, category: row.app_category, description: row.app_description, deprecated: row.app_lifecycle === "deprecated", version: row.version, required, installable: trusted && !gated, installStatus: last?.status ?? null, installStatusAt: last?.reported_at ?? null };
     });
-    return { device: device ? { id: device.id, status: device.status, trusted } : null, deviceTrusted: trusted, deviceCompliance: trusted ? (gated ? "non_compliant" : "ok") : undefined, note: trusted ? (gated ? "This device is not compliant with company policy; fix the failing checks before installing more apps" : undefined) : "Installs require an enrolled, approved device; signing in does not make a device trusted", items };
+    return { device: device ? { id: device.id, name: device.hostname, os: device.os_name, status: device.status, trusted } : null, deviceTrusted: trusted, deviceCompliance: trusted ? (gated ? "non_compliant" : "ok") : undefined, note: trusted ? (gated ? "This device is not compliant with company policy; fix the failing checks before installing more apps" : undefined) : "Installs require an enrolled, approved device; signing in does not make a device trusted", items };
   }
 
   function requestInstall(employee, body, actor) {

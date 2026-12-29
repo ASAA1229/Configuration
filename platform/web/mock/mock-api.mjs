@@ -278,7 +278,7 @@ export function createMockApi({ now = () => Date.now(), autoEnrollMs = 0 } = {})
     if (devices.some((d) => d.ownerId === params.id && d.status === "approved")) throw conflict("has_active_devices", "Deactivate the employee first so their approved devices are revoked.");
     employees.splice(i, 1); log(actor, "employee.delete", params.id); return { status: 204 };
   });
-  for (const [verb, allowed, status] of [["activate", [ADMIN], "active"], ["suspend", [ADMIN, HELP], "suspended"], ["deactivate", [ADMIN], "deactivated"]]) {
+  for (const [verb, allowed, status] of [["activate", [ADMIN], "active"], ["suspend", [ADMIN], "suspended"], ["deactivate", [ADMIN], "deactivated"]]) {
     route("POST", `/admin/employees/:id/${verb}`, ({ params, roles, actor }) => {
       requireRole(roles, ...allowed); const e = employees.find((x) => x.id === params.id); if (!e) throw notFound("Employee");
       if (e.status === status) throw conflict("already_in_state", `Employee is already ${status}.`);
@@ -312,7 +312,7 @@ export function createMockApi({ now = () => Date.now(), autoEnrollMs = 0 } = {})
   // Devices
   route("GET", "/admin/devices", ({ query, roles }) => { requireRole(roles, ADMIN, HELP); maybeAutoEnroll(); return page(devices.map(devView), query, ["name", "ownerName", "os", "osVersion"], ["status", "compliance", "os"]); });
   route("GET", "/admin/devices/:id", ({ params, roles }) => { requireRole(roles, ADMIN, HELP); const d = devices.find((x) => x.id === params.id); if (!d) throw notFound("Device"); return devView(d); });
-  for (const [verb, allowed, to, from] of [["approve", [ADMIN, HELP], "approved", ["pending", "suspended"]], ["reject", [ADMIN], "rejected", ["pending"]], ["revoke", [ADMIN], "revoked", ["approved", "suspended"]], ["suspend", [ADMIN, HELP], "suspended", ["approved"]]]) {
+  for (const [verb, allowed, to, from] of [["approve", [ADMIN], "approved", ["pending", "suspended"]], ["reject", [ADMIN], "rejected", ["pending"]], ["revoke", [ADMIN], "revoked", ["approved", "suspended"]], ["suspend", [ADMIN, HELP], "suspended", ["approved"]]]) {
     route("POST", `/admin/devices/:id/${verb}`, ({ params, roles, actor }) => {
       requireRole(roles, ...allowed); const d = devices.find((x) => x.id === params.id); if (!d) throw notFound("Device");
       if (!from.includes(d.status)) throw conflict("invalid_transition", `A ${d.status} device cannot be ${verb}d.`);
@@ -477,7 +477,7 @@ export function createMockApi({ now = () => Date.now(), autoEnrollMs = 0 } = {})
 
   // Audit
   route("GET", "/admin/audit", ({ query, roles }) => {
-    requireRole(roles, ADMIN, HELP); let list = audit;
+    requireRole(roles, ADMIN); let list = audit;
     if (query.actor) list = list.filter((a) => a.actor.toLowerCase().includes(query.actor.toLowerCase()));
     if (query.action) list = list.filter((a) => a.action.startsWith(query.action));
     if (query.outcome) list = list.filter((a) => a.outcome === query.outcome);

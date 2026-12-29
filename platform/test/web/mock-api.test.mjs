@@ -55,7 +55,7 @@ test("device, application, package, policy, rollout, monitoring and audit shapes
   for (const k of ["id", "at", "actor", "action", "target", "outcome", "requestId"]) assert.ok(k in au, `audit.${k}`);
 });
 
-test("workflow: onboard employee, issue token (shown once), device registers, helpdesk approves", () => {
+test("workflow: onboard employee, issue token (shown once), device registers, admin approves", () => {
   let t = 1_700_000_000_000;
   const { ok, call, api } = setup({ now: () => t, autoEnrollMs: 5000 });
   const emp = ok(ADMIN, "POST", "/admin/employees", { name: "Nia Test", email: "nia@example.test", departmentId: "d-eng" }, undefined, 201);
@@ -70,8 +70,8 @@ test("workflow: onboard employee, issue token (shown once), device registers, he
   const pending = ok(HELP, "GET", "/admin/devices", {}, { status: "pending", q: "NIA" });
   assert.equal(pending.total, 1);
   // A suspended owner blocks approval; an created owner becomes active with their first approved device.
-  isErr(call(HELP, "POST", "/admin/devices/dv-2006/approve"), 409, "owner_not_active");
-  assert.equal(ok(HELP, "POST", `/admin/devices/${pending.items[0].id}/approve`).status, "approved");
+  isErr(call(ADMIN, "POST", "/admin/devices/dv-2006/approve"), 409, "owner_not_active");
+  assert.equal(ok(ADMIN, "POST", `/admin/devices/${pending.items[0].id}/approve`).status, "approved");
   assert.equal(ok(ADMIN, "GET", `/admin/employees/${emp.id}`).status, "active");
   assert.ok(api.state.audit.some((a) => a.action === "device.approve"));
 });
@@ -80,7 +80,7 @@ test("workflow: suspending an employee revokes access and flags their devices", 
   const { ok, call } = setup();
   const before = ok(ADMIN, "GET", "/admin/employees/e-1003");
   assert.ok(before.devices.some((d) => d.status === "approved"));
-  const r = ok(HELP, "POST", "/admin/employees/e-1003/suspend");
+  const r = ok(ADMIN, "POST", "/admin/employees/e-1003/suspend");
   assert.equal(r.employee.status, "suspended");
   assert.equal(r.accessRevoked, true);
   assert.ok(r.devicesFlagged >= 1);
@@ -92,7 +92,8 @@ test("workflow: suspending an employee revokes access and flags their devices", 
 
 test("role enforcement: helpdesk limited, employee blocked, admin full (backend, not UI)", () => {
   const { call } = setup();
-  isErr(call(HELP, "POST", "/admin/devices/dv-2003/revoke"), 403, "forbidden");
+  for (const p of ["/admin/devices/dv-2003/revoke", "/admin/devices/dv-2003/approve", "/admin/employees/e-1005/suspend"]) isErr(call(HELP, "POST", p), 403, "forbidden");
+  isErr(call(HELP, "GET", "/admin/audit"), 403, "forbidden");
   isErr(call(HELP, "POST", "/admin/employees/e-1005/deactivate"), 403, "forbidden");
   isErr(call(HELP, "POST", "/admin/employees", { name: "x", email: "x@y.test" }), 403, "forbidden");
   isErr(call(HELP, "POST", "/admin/enrollment-tokens", { employeeId: "e-1005", expiresInMinutes: 30 }), 403, "forbidden");
