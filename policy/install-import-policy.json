@@ -163,6 +163,55 @@
       "approvalId": "APPROVAL-2026-12-21-001",
       "approvedBy": "ASAA1229 owner (delegated; recorded by Claude Code)",
       "approvedDate": "2026-12-21"
+    },
+    {
+      "image": "grafana/grafana-oss:13.0.2",
+      "purpose": "Local dashboards (docker-compose.yml)",
+      "approvalId": "APPROVAL-2026-12-29-002",
+      "approvedBy": "ASAA1229 owner (recorded by Claude Code)",
+      "approvedDate": "2026-12-29"
+    },
+    {
+      "image": "postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8",
+      "purpose": "PostgreSQL for the local cloud stack and its Keycloak (docker-compose.yml)",
+      "approvalId": "APPROVAL-2026-12-29-002",
+      "approvedBy": "ASAA1229 owner (recorded by Claude Code)",
+      "approvedDate": "2026-12-29"
+    },
+    {
+      "image": "prom/prometheus:v3.17.0",
+      "purpose": "Local metrics (docker-compose.yml)",
+      "approvalId": "APPROVAL-2026-12-29-002",
+      "approvedBy": "ASAA1229 owner (recorded by Claude Code)",
+      "approvedDate": "2026-12-29"
+    },
+    {
+      "image": "quay.io/keycloak/keycloak:26.8.4-2",
+      "purpose": "Local sign-in server for the cloud stack (docker-compose.yml)",
+      "approvalId": "APPROVAL-2026-12-29-002",
+      "approvedBy": "ASAA1229 owner (recorded by Claude Code)",
+      "approvedDate": "2026-12-29"
+    },
+    {
+      "image": "eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a",
+      "purpose": "Java runtime base of the cloud image (Dockerfile)",
+      "approvalId": "APPROVAL-2026-12-29-002",
+      "approvedBy": "ASAA1229 owner (recorded by Claude Code)",
+      "approvedDate": "2026-12-29"
+    },
+    {
+      "image": "maven:3.10.2-eclipse-temurin-27@sha256:f290c21ed5f807f94c4d9cb4bfd7d73fa2be3b3905ee508130352935eea0e23f",
+      "purpose": "Build stage of the cloud image (Dockerfile)",
+      "approvalId": "APPROVAL-2026-12-29-002",
+      "approvedBy": "ASAA1229 owner (recorded by Claude Code)",
+      "approvedDate": "2026-12-29"
+    },
+    {
+      "image": "caddy:2.11.9",
+      "purpose": "HTTPS edge on the Oracle VM (ops/oracle/compose.yaml)",
+      "approvalId": "APPROVAL-2026-12-29-002",
+      "approvedBy": "ASAA1229 owner (recorded by Claude Code)",
+      "approvedDate": "2026-12-29"
     }
   ],
   "approvedTools": [

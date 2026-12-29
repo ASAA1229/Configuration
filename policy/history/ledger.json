@@ -727,6 +727,49 @@
       },
       "prevEntryHash": "20961093118fe59d541ee22ff6d122676dce7439346c1a320af50f488961db92",
       "entryHash": "9b950c2166c83d8bde34c3407887a6de4b53a49a067bf870f704aa4785d75520"
+    },
+    {
+      "seq": 57,
+      "file": "policy/install-import-policy.json",
+      "sha256": "8e829df1278748c212fc62c9d701f8bd96c662f62cd4a24c0f1764aac8a48dce",
+      "action": "record",
+      "reason": "seven cloud images approved by the owner; recorded by Claude Code",
+      "approvalId": "APPROVAL-2026-12-29-002",
+      "actor": "owner",
+      "recordedAt": "2026-12-29T13:54:07.709Z",
+      "prevEntryHash": "9b950c2166c83d8bde34c3407887a6de4b53a49a067bf870f704aa4785d75520",
+      "entryHash": "c487d1ea93208b7ac5947390f1b5c6ffe8c04368fcd8449390a8ad0a93a190d7"
+    },
+    {
+      "seq": 58,
+      "file": "policy/install-import-approvals.json",
+      "sha256": "e9fcccfcace6276db49306a106b858018d677ccbadd6334a991171d8f91b82d7",
+      "action": "record",
+      "reason": "nine cloud items approved by the owner; recorded by Claude Code",
+      "approvalId": "APPROVAL-2026-12-29-002",
+      "actor": "owner",
+      "recordedAt": "2026-12-29T13:54:07.714Z",
+      "prevEntryHash": "c487d1ea93208b7ac5947390f1b5c6ffe8c04368fcd8449390a8ad0a93a190d7",
+      "entryHash": "f2544c59907d2ae475570661d345f2dd23571f9b5db3ba115116d94ba5a55a1f"
+    },
+    {
+      "seq": 59,
+      "file": "policy/approved-dependencies.json",
+      "sha256": "0847e9596a6c96554c91869a770e4d4462f6fa76e710209e62d94b602c77fea2",
+      "action": "snapshot",
+      "reason": "dependency snapshot refreshed",
+      "approvalId": "APPROVAL-2026-12-29-002",
+      "actor": "owner",
+      "recordedAt": "2026-12-29T13:54:08.714Z",
+      "details": {
+        "added": 9,
+        "removed": 86,
+        "specChanged": 0,
+        "occurrenceChanged": 0,
+        "entries": 138
+      },
+      "prevEntryHash": "f2544c59907d2ae475570661d345f2dd23571f9b5db3ba115116d94ba5a55a1f",
+      "entryHash": "dc673e104c74e19a56aa4b8d15fe083d3b3ce02e0ee25d3085e93210aded3f1f"
     }
   ]
 }
