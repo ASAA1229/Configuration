@@ -4,6 +4,10 @@
 **Evidence head:** new / a0ca4cb335b10cbaaf10be91aa5c7a5435196b4d  
 **Overall assessment:** **NO-GO — automated platform/policy checks pass, but physical endpoint and enterprise rollout acceptance remain open.**
 
+## Update — 2026-12-29
+
+**Not a full GO:** no protection has been verified on a real endpoint. Version `cb101048` was promoted to `main` with owner approval. It is live. Automated tests: 473 passed, 0 failed, 47 skipped locally (37 of them need a live Keycloak and ASAA). What is finalised, tested and still pending is listed in [PROJECT_STATUS.md](PROJECT_STATUS.md#testing-status--2026-12-29). Where the gate table below differs, this update is newer.
+
 | Gate | State | Evidence |
 |---|---|---|
 | Requirements and endpoint scope | PARTIALLY COMPLETE | Six epics tracked; full managed-device acceptance not complete. |
