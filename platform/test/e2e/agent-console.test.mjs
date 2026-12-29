@@ -31,6 +31,8 @@ before(async () => {
 after(async () => { if (!dotnetOk) return; await ctx.cleanup(); await kc.close(); rmSync(work, { recursive: true, force: true }); });
 
 const run = (args) => new Promise((resolve) => execFile(exe, args, { encoding: "utf8", timeout: 120_000 }, (err, stdout, stderr) => resolve({ code: err ? (err.code ?? 1) : 0, stdout, stderr })));
+// The agent logs from a background thread, so a log line can follow the status: take the last line that is JSON.
+const statusOf = (stdout) => JSON.parse(stdout.split(/\r?\n/).filter((line) => line.startsWith("{")).pop());
 const A = (m, p, o = {}) => ctx.api(m, p, { token: admin, ...o });
 
 test("gate on the real exe: console-only options without --console, missing or protected --data-dir are refused (exit 64), nothing is created", { skip }, async () => {
@@ -64,7 +66,7 @@ test("console run: first run enrolls with a one-time token (loopback http only w
   const ok = await run(["run", "--console", "--data-dir", dir, "--server", ctx.base, "--token", ob.json.enrollmentToken.token, "--allow-loopback-http", "--once"]);
   assert.equal(ok.code, 0, ok.stdout + ok.stderr);
   assert.match(ok.stdout, /enrolled: deviceId=/);
-  const status = JSON.parse(ok.stdout.trim().split(String.fromCharCode(10)).pop());
+  const status = statusOf(ok.stdout);
   assert.equal(status.enrollment, "pending_approval");
   assert.ok(existsSync(join(dir, "data", "state.bin")) && existsSync(join(dir, "device-key.pem")), "identity lives in the data dir");
   globalThis.__console = { dir, deviceId: status.deviceId, empId: emp.json.id };
@@ -77,7 +79,7 @@ test("console run: after approval the agent syncs the signed policy, reads inven
   await A("POST", "/admin/policy-assignments", { body: { policyName: "console-pol", targetType: "all" } });
   const r = await run(["run", "--console", "--data-dir", dir, "--once"]);
   assert.equal(r.code, 0, r.stdout + r.stderr);
-  const st = JSON.parse(r.stdout.trim().split(String.fromCharCode(10)).pop());
+  const st = statusOf(r.stdout);
   assert.equal(st.deviceId, deviceId, "identity persisted across runs");
   assert.equal(st.enrollment, "approved");
   assert.ok(st.policyVersion, "signed policy verified");
