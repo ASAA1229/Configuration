@@ -5,6 +5,49 @@
 **Working branch:** new  
 **Code evidence head before this documentation update:** a0ca4cb335b10cbaaf10be91aa5c7a5435196b4d
 
+## Testing status — 2026-12-29
+
+This is the current status. Older sections below are kept as history. Results come from the organization-wide test audit of 2026-12-29 and the CI runs named here. Feature counts come from [CAPABILITY-REGISTER.md](CAPABILITY-REGISTER.md); they were not recounted on 2026-12-29.
+
+| Measure | Result |
+|---|---|
+| Version on `main` | `cb101048` |
+| Live on | Oracle server; web on Vercel |
+| Automated tests | 473 passed, 0 failed, 47 skipped locally (37 of them need a live Keycloak and ASAA) |
+| Coverage | Server 92% of lines, web 76% |
+| CI | Platform CI 52539030225, Organization Policy CI 52539029597; Windows agent CI 52538476079 on `dev`: all passed |
+| Features | 39 implemented with passing tests once PRs #67 to #70 (merged 2026-12-20) are counted, 10 partly built, 7 not built, 2 blocked (58 rows) |
+
+### Finalised
+
+On `main`, covered by checks, and confirmed working where it runs.
+
+- Administrator sign-in for the owner, including the dashboard and Monitoring.
+- Server release `cb101048` on the Oracle server: health, database and signing key ok.
+- Private routes refuse anonymous requests (401).
+
+### Implemented and tested
+
+On `main` with passing automated tests. Not yet confirmed by use on the live system.
+
+- Windows agent end-to-end tests: all 20 now run in CI, and a skip fails the job.
+- Registry policy with drift detection, four-eyes policy changes and compliance-based access decisions.
+- Migrations, backup and restore in CI.
+
+### Implemented, testing pending
+
+- The company portal, signed in as an employee.
+- The 37 live identity tests on the current version. They last passed in CI on 2026-12-20 (run 50672753671).
+- Google Authenticator enrollment on a physical managed device.
+- Fail-closed protection, application restrictions and policy rollback on a real Windows endpoint. No enforcement has been verified on one.
+- Load tests.
+- Code scanning and Dependabot alerts: both are off, an owner setting.
+
+### Not implemented or not complete
+
+- Managed rollout to real endpoints.
+- 7 missing and 2 blocked capabilities, and the unfinished parts of 10 more.
+
 ## Purpose
 
 Configuration is a coding project for enterprise-managed endpoint/workstation access and restriction. Its target behavior includes approved apps through a company portal, identity verification, Google Authenticator-compatible TOTP approval, and global protection before normal system access.
