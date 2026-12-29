@@ -11,36 +11,21 @@
 // Everything created here is TEMPORARY / TEST DATA. Skipped (not faked) when dotnet or Windows is unavailable.
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash, createPrivateKey, randomBytes, sign as cryptoSign } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { driverExe, skip } from "./agent-build.mjs";
 import { adminToken, startApp, startFakeKeycloak } from "../server/helpers.mjs";
 import { deviceSigningString } from "../../server/crypto.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const agentProj = join(here, "..", "..", "..", "agent", "windows", "tests", "CfgAgent.Tests");
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 
-let dotnetOk = false, exe = null;
-try {
-  execFileSync("dotnet", ["--version"], { stdio: "pipe" });
-  const built = () => {
-    const root = join(agentProj, "bin", "Release");
-    if (!existsSync(root)) return null;
-    return readdirSync(root).map((t) => join(root, t, "CfgAgent.Tests.exe")).find(existsSync) ?? null;
-  };
-  if (process.platform === "win32") {
-    // Always rebuild: the driver flags used here (--tamper, --update, --offline, --add-app) must exist in the binary.
-    execFileSync("dotnet", ["build", agentProj, "-c", "Release", "--nologo", "-v", "q"], { stdio: "pipe", timeout: 400_000 });
-    exe = built();
-  }
-  dotnetOk = Boolean(exe) && process.platform === "win32";
-} catch { dotnetOk = false; }
-const skip = !dotnetOk && "dotnet SDK / Windows agent build not available";
+const exe = driverExe, dotnetOk = !skip;
 
 let kc, ctx, ctxB, admin, work, skew = 0, proxy, proxyBase, mutatePolicy = false;
 const A = (m, p, o = {}) => ctx.api(m, p, { token: admin, ...o });
