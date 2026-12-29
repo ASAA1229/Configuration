@@ -6,8 +6,8 @@ on:
   pull_request:
     branches: [new, dev, main]
   workflow_dispatch:
-  # Reusable entry point so each project repository can run the same policy gate on its own pull requests. When called,
-  # github.* describes the caller: the calling repository is checked out at the commit under test, the others at new.
+  # Reusable entry point so each active project repository can run the same policy gate on its own pull requests.
+  # The calling repository is checked out at the commit under test; the other active repositories use their new branch.
   workflow_call:
     inputs:
       configuration-ref:
@@ -56,12 +56,12 @@ jobs:
           ref: ${{ github.repository == 'ASAA1229/Templates' && github.sha || 'new' }}
           path: Templates
 
-      - name: Check out Portfolio
+      - name: Check out cloud
         uses: actions/checkout@v4
         with:
-          repository: ASAA1229/Portfolio
-          ref: ${{ github.repository == 'ASAA1229/Portfolio' && github.sha || 'new' }}
-          path: Portfolio
+          repository: ASAA1229/cloud
+          ref: ${{ github.repository == 'ASAA1229/cloud' && github.sha || 'new' }}
+          path: cloud
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

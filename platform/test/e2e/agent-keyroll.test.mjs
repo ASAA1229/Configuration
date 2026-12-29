@@ -5,29 +5,19 @@
 // Skipped (not faked) when dotnet or Windows is unavailable. Everything is TEMPORARY / TEST DATA.
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createPublicKey, createPrivateKey, generateKeyPairSync, sign } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { driverExe, skip } from "./agent-build.mjs";
 import { adminToken, startApp, startFakeKeycloak } from "../server/helpers.mjs";
 import { canonicalJson } from "../../server/crypto.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const agentProj = join(here, "..", "..", "..", "agent", "windows", "tests", "CfgAgent.Tests");
-let dotnetOk = false, exe = null;
-try {
-  execFileSync("dotnet", ["--version"], { stdio: "pipe" });
-  const built = () => {
-    const root = join(agentProj, "bin", "Release");
-    return existsSync(root) ? readdirSync(root).map((t) => join(root, t, "CfgAgent.Tests.exe")).find(existsSync) ?? null : null;
-  };
-  if (process.platform === "win32") { execFileSync("dotnet", ["build", agentProj, "-c", "Release", "--nologo", "-v", "q"], { stdio: "pipe", timeout: 400_000 }); exe = built(); }
-  dotnetOk = Boolean(exe) && process.platform === "win32";
-} catch { dotnetOk = false; }
-const skip = !dotnetOk && "dotnet SDK / Windows agent build not available";
+const exe = driverExe, dotnetOk = !skip;
 
 const pem = (k) => k.export({ type: "spki", format: "pem" }).trim();
 let kc, ctx, admin, work, proxy, proxyBase, forge = false, nextPem, activatesAt;

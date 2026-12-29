@@ -2,10 +2,10 @@
   "schema": "asaa.configuration.approved-dependencies.v2",
   "description": "Owner-approved baseline of every npm, Python and Docker dependency in the ASAA project repositories at the time of this snapshot. Any later addition or change fails checks/check-dependency-approval.mjs until the owner approves it (policy/install-import-policy.json) and the snapshot is refreshed.",
   "generatedBy": "checks/check-dependency-approval.mjs --snapshot --approval-id",
-  "approvalId": "APPROVAL-2026-12-21-001",
+  "approvalId": "APPROVAL-2026-12-29-002",
   "counts": {
-    "docker": 23,
-    "npm": 186,
+    "docker": 31,
+    "npm": 102,
     "python": 5
   },
   "dependencies": [
@@ -202,7 +202,7 @@
       "manifest": "package.json",
       "section": "devDependencies",
       "name": "jsdom",
-      "spec": "^26.1.0"
+      "spec": "^27.0.1"
     },
     {
       "repo": "ASAA",
@@ -283,6 +283,78 @@
       "section": "optional:test",
       "name": "PyYAML",
       "spec": ">=6.0,<7.0"
+    },
+    {
+      "repo": "cloud",
+      "ecosystem": "docker",
+      "manifest": "docker-compose.yml",
+      "section": "image",
+      "name": "grafana/grafana-oss:13.0.2"
+    },
+    {
+      "repo": "cloud",
+      "ecosystem": "docker",
+      "manifest": "docker-compose.yml",
+      "section": "image",
+      "name": "postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8"
+    },
+    {
+      "repo": "cloud",
+      "ecosystem": "docker",
+      "manifest": "docker-compose.yml",
+      "section": "image",
+      "name": "postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8"
+    },
+    {
+      "repo": "cloud",
+      "ecosystem": "docker",
+      "manifest": "docker-compose.yml",
+      "section": "image",
+      "name": "prom/prometheus:v3.17.0"
+    },
+    {
+      "repo": "cloud",
+      "ecosystem": "docker",
+      "manifest": "docker-compose.yml",
+      "section": "image",
+      "name": "quay.io/keycloak/keycloak:26.8.4-2"
+    },
+    {
+      "repo": "cloud",
+      "ecosystem": "docker",
+      "manifest": "Dockerfile",
+      "section": "FROM",
+      "name": "eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a"
+    },
+    {
+      "repo": "cloud",
+      "ecosystem": "docker",
+      "manifest": "Dockerfile",
+      "section": "FROM",
+      "name": "maven:3.10.2-eclipse-temurin-27@sha256:f290c21ed5f807f94c4d9cb4bfd7d73fa2be3b3905ee508130352935eea0e23f"
+    },
+    {
+      "repo": "cloud",
+      "ecosystem": "docker",
+      "manifest": "ops/oracle/compose.yaml",
+      "section": "image",
+      "name": "caddy:2.11.9"
+    },
+    {
+      "repo": "cloud",
+      "ecosystem": "npm",
+      "manifest": "sdk/typescript/package.json",
+      "section": "devDependencies",
+      "name": "@types/node",
+      "spec": "^26.6.12"
+    },
+    {
+      "repo": "cloud",
+      "ecosystem": "npm",
+      "manifest": "sdk/typescript/package.json",
+      "section": "devDependencies",
+      "name": "typescript",
+      "spec": "^7.1.2"
     },
     {
       "repo": "configuration",
@@ -499,694 +571,6 @@
       "section": "devDependencies",
       "name": "typescript",
       "spec": "5.7.2"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "@capsizecss/metrics",
-      "spec": "^4.4.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "@eslint/js",
-      "spec": "^9.32.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@fontsource/barlow-condensed",
-      "spec": "^5.3.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@fontsource/jetbrains-mono",
-      "spec": "^5.3.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@fontsource/sora",
-      "spec": "^5.3.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@hookform/resolvers",
-      "spec": "^5.2.2"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "@lovable.dev/vite-tanstack-config",
-      "spec": "2.26.5"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "@playwright/test",
-      "spec": "^1.65.1"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-accordion",
-      "spec": "^1.2.12"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-alert-dialog",
-      "spec": "^1.1.15"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-aspect-ratio",
-      "spec": "^1.1.8"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-avatar",
-      "spec": "^1.1.11"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-checkbox",
-      "spec": "^1.3.3"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-collapsible",
-      "spec": "^1.1.12"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-context-menu",
-      "spec": "^2.2.16"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-dialog",
-      "spec": "^1.1.15"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-dropdown-menu",
-      "spec": "^2.1.16"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-hover-card",
-      "spec": "^1.1.15"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-label",
-      "spec": "^2.1.8"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-menubar",
-      "spec": "^1.1.16"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-navigation-menu",
-      "spec": "^1.2.14"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-popover",
-      "spec": "^1.1.15"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-progress",
-      "spec": "^1.1.8"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-radio-group",
-      "spec": "^1.3.8"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-scroll-area",
-      "spec": "^1.2.10"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-select",
-      "spec": "^2.2.6"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-separator",
-      "spec": "^1.1.8"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-slider",
-      "spec": "^1.3.6"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-slot",
-      "spec": "^1.2.4"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-switch",
-      "spec": "^1.2.6"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-tabs",
-      "spec": "^1.1.13"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-toggle-group",
-      "spec": "^1.1.11"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-toggle",
-      "spec": "^1.1.10"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@radix-ui/react-tooltip",
-      "spec": "^1.2.8"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@tailwindcss/vite",
-      "spec": "^4.2.1"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@tanstack/react-query",
-      "spec": "^5.101.1"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@tanstack/react-router",
-      "spec": "1.170.41"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@tanstack/react-start",
-      "spec": "1.168.60"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "@tanstack/router-plugin",
-      "spec": "1.168.42"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "@testing-library/jest-dom",
-      "spec": "^6.6.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "@testing-library/react",
-      "spec": "^16.0.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "@types/node",
-      "spec": "^22.16.5"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "@types/react-dom",
-      "spec": "^19.2.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "@types/react",
-      "spec": "^19.2.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "@vitejs/plugin-react",
-      "spec": "^5.2.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "@vitest/coverage-v8",
-      "spec": "^4.1.12"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "axe-core",
-      "spec": "^4.14.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "class-variance-authority",
-      "spec": "^0.7.1"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "clsx",
-      "spec": "^2.1.1"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "cmdk",
-      "spec": "^1.1.1"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "date-fns",
-      "spec": "^4.1.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "embla-carousel-react",
-      "spec": "^8.6.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "eslint-config-prettier",
-      "spec": "^10.1.1"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "eslint-plugin-prettier",
-      "spec": "^5.2.6"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "eslint-plugin-react-hooks",
-      "spec": "^5.2.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "eslint-plugin-react-refresh",
-      "spec": "^0.4.20"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "eslint",
-      "spec": "^9.32.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "framer-motion",
-      "spec": "^14.0.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "globals",
-      "spec": "^15.15.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "input-otp",
-      "spec": "^1.4.2"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "jsdom",
-      "spec": "^20.0.3"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "lucide-react",
-      "spec": "^0.575.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "miniflare",
-      "spec": "^4.20260730.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "nitro",
-      "spec": "3.0.260603-beta"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "pg",
-      "spec": "8.23.1"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "playwright-core",
-      "spec": "^1.65.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "prettier",
-      "spec": "^3.7.3"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "react-day-picker",
-      "spec": "^9.14.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "react-dom",
-      "spec": "^19.2.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "react-hook-form",
-      "spec": "^7.71.2"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "react-resizable-panels",
-      "spec": "^4.6.5"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "react",
-      "spec": "^19.2.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "recharts",
-      "spec": "^2.15.4"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "sonner",
-      "spec": "^2.0.7"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "tailwind-merge",
-      "spec": "^3.5.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "tailwindcss",
-      "spec": "^4.2.1"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "tw-animate-css",
-      "spec": "^1.3.4"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "typescript-eslint",
-      "spec": "^8.72.2"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "typescript",
-      "spec": "^5.8.3"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "vaul",
-      "spec": "^1.1.2"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "vite-tsconfig-paths",
-      "spec": "^6.0.2"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "vite",
-      "spec": "8.3.8"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "vitest",
-      "spec": "^4.1.12"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "web-vitals",
-      "spec": "^6.2.3"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "devDependencies",
-      "name": "wrangler",
-      "spec": "^4.162.0"
-    },
-    {
-      "repo": "Portfolio",
-      "ecosystem": "npm",
-      "manifest": "package.json",
-      "section": "dependencies",
-      "name": "zod",
-      "spec": "^4.6.7"
     },
     {
       "repo": "Templates",
@@ -1552,7 +936,7 @@
       "manifest": "apps/web/package.json",
       "section": "devDependencies",
       "name": "jsdom",
-      "spec": "26.1.0"
+      "spec": "27.0.1"
     },
     {
       "repo": "Templates",
