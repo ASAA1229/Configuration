@@ -766,24 +766,6 @@
         "clientRole": false
       },
       {
-        "name": "portfolio-admin",
-        "description": "Portfolio administrator",
-        "composite": false,
-        "clientRole": false
-      },
-      {
-        "name": "templates-owner",
-        "description": "Templates owner",
-        "composite": false,
-        "clientRole": false
-      },
-      {
-        "name": "templates-member",
-        "description": "Templates member",
-        "composite": false,
-        "clientRole": false
-      },
-      {
         "name": "integration:event:write",
         "description": "Event producers: write integration events to ASAA /api/v1/integration/events",
         "composite": false,
@@ -833,12 +815,11 @@
         "tms:timesheet:read",
         "tms:timesheet:write",
         "procurement:request:submit",
-        "procurement:request:read",
-        "templates-member"
+        "procurement:request:read"
       ],
       "attributes": {
         "description": [
-          "Employee self-service only: own leave, expenses, timesheets and procurement requests, plus the Templates member role. Own-record scope must be enforced by ASAA."
+          "Employee self-service only: own leave, expenses, timesheets and procurement requests. Own-record scope must be enforced by ASAA."
         ]
       }
     },
@@ -1094,30 +1075,6 @@
       }
     },
     {
-      "name": "portfolio-admins",
-      "path": "/portfolio-admins",
-      "realmRoles": [
-        "portfolio-admin"
-      ],
-      "attributes": {
-        "description": [
-          "Portfolio administrators."
-        ]
-      }
-    },
-    {
-      "name": "templates-owners",
-      "path": "/templates-owners",
-      "realmRoles": [
-        "templates-owner"
-      ],
-      "attributes": {
-        "description": [
-          "Templates owners."
-        ]
-      }
-    },
-    {
       "name": "config-admins",
       "path": "/config-admins",
       "realmRoles": [
@@ -1175,22 +1132,6 @@
       "username": "service-account-jarvis-events",
       "enabled": true,
       "serviceAccountClientId": "jarvis-events",
-      "realmRoles": [
-        "integration:event:write"
-      ]
-    },
-    {
-      "username": "service-account-portfolio-events",
-      "enabled": true,
-      "serviceAccountClientId": "portfolio-events",
-      "realmRoles": [
-        "integration:event:write"
-      ]
-    },
-    {
-      "username": "service-account-templates-events",
-      "enabled": true,
-      "serviceAccountClientId": "templates-events",
       "realmRoles": [
         "integration:event:write"
       ]
@@ -1454,208 +1395,6 @@
       "protocol": "openid-connect"
     },
     {
-      "clientId": "templates-web",
-      "name": "Templates web",
-      "description": "Confidential client for the Templates web app. Keycloak generates the secret on first import. It is not stored in this file.",
-      "enabled": true,
-      "publicClient": false,
-      "clientAuthenticatorType": "client-secret",
-      "standardFlowEnabled": true,
-      "implicitFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": false,
-      "protocol": "openid-connect",
-      "rootUrl": "http://127.0.0.1:8200",
-      "redirectUris": [
-        "http://127.0.0.1:5000/*",
-        "http://127.0.0.1:8200/*"
-      ],
-      "webOrigins": [
-        "http://127.0.0.1:5000",
-        "http://127.0.0.1:8200"
-      ],
-      "attributes": {
-        "pkce.code.challenge.method": "S256"
-      },
-      "defaultClientScopes": [
-        "basic",
-        "web-origins",
-        "acr",
-        "profile",
-        "roles",
-        "email"
-      ],
-      "protocolMappers": [
-        {
-          "name": "templates-web audience",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "consentRequired": false,
-          "config": {
-            "included.client.audience": "templates-web",
-            "access.token.claim": "true",
-            "id.token.claim": "false",
-            "introspection.token.claim": "true"
-          }
-        },
-        {
-          "name": "org_id",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-hardcoded-claim-mapper",
-          "consentRequired": false,
-          "config": {
-            "claim.name": "org_id",
-            "claim.value": "asaa",
-            "jsonType.label": "String",
-            "access.token.claim": "true",
-            "id.token.claim": "true",
-            "userinfo.token.claim": "true"
-          }
-        },
-        {
-          "name": "preferred_username",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-property-mapper",
-          "consentRequired": false,
-          "config": {
-            "user.attribute": "username",
-            "claim.name": "preferred_username",
-            "jsonType.label": "String",
-            "id.token.claim": "true",
-            "access.token.claim": "true",
-            "userinfo.token.claim": "true"
-          }
-        },
-        {
-          "name": "amr",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-amr-mapper",
-          "consentRequired": false,
-          "config": {
-            "id.token.claim": "true",
-            "access.token.claim": "true",
-            "userinfo.token.claim": "false"
-          }
-        },
-        {
-          "name": "realm roles",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-realm-role-mapper",
-          "consentRequired": false,
-          "config": {
-            "claim.name": "realm_access.roles",
-            "multivalued": "true",
-            "jsonType.label": "String",
-            "access.token.claim": "true",
-            "id.token.claim": "true",
-            "userinfo.token.claim": "false"
-          }
-        }
-      ],
-      "fullScopeAllowed": false
-    },
-    {
-      "clientId": "portfolio-admin",
-      "name": "Portfolio admin",
-      "description": "Confidential client for Portfolio administration. Keycloak generates the secret on first import. It is not stored in this file.",
-      "enabled": true,
-      "publicClient": false,
-      "clientAuthenticatorType": "client-secret",
-      "standardFlowEnabled": true,
-      "implicitFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": false,
-      "protocol": "openid-connect",
-      "rootUrl": "http://127.0.0.1:8300",
-      "redirectUris": [
-        "http://127.0.0.1:5174/*",
-        "http://127.0.0.1:8300/*"
-      ],
-      "webOrigins": [
-        "http://127.0.0.1:5174",
-        "http://127.0.0.1:8300"
-      ],
-      "attributes": {
-        "pkce.code.challenge.method": "S256"
-      },
-      "defaultClientScopes": [
-        "basic",
-        "web-origins",
-        "acr",
-        "profile",
-        "roles",
-        "email"
-      ],
-      "protocolMappers": [
-        {
-          "name": "portfolio-admin audience",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "consentRequired": false,
-          "config": {
-            "included.client.audience": "portfolio-admin",
-            "access.token.claim": "true",
-            "id.token.claim": "false",
-            "introspection.token.claim": "true"
-          }
-        },
-        {
-          "name": "org_id",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-hardcoded-claim-mapper",
-          "consentRequired": false,
-          "config": {
-            "claim.name": "org_id",
-            "claim.value": "asaa",
-            "jsonType.label": "String",
-            "access.token.claim": "true",
-            "id.token.claim": "true",
-            "userinfo.token.claim": "true"
-          }
-        },
-        {
-          "name": "preferred_username",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-property-mapper",
-          "consentRequired": false,
-          "config": {
-            "user.attribute": "username",
-            "claim.name": "preferred_username",
-            "jsonType.label": "String",
-            "id.token.claim": "true",
-            "access.token.claim": "true",
-            "userinfo.token.claim": "true"
-          }
-        },
-        {
-          "name": "amr",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-amr-mapper",
-          "consentRequired": false,
-          "config": {
-            "id.token.claim": "true",
-            "access.token.claim": "true",
-            "userinfo.token.claim": "false"
-          }
-        },
-        {
-          "name": "realm roles",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-realm-role-mapper",
-          "consentRequired": false,
-          "config": {
-            "claim.name": "realm_access.roles",
-            "multivalued": "true",
-            "jsonType.label": "String",
-            "access.token.claim": "true",
-            "id.token.claim": "true",
-            "userinfo.token.claim": "false"
-          }
-        }
-      ],
-      "fullScopeAllowed": false
-    },
-    {
       "clientId": "jarvis-companion",
       "name": "JARVIS companion",
       "description": "Public PKCE client for the JARVIS companion UI",
@@ -1771,122 +1510,6 @@
     {
       "clientId": "jarvis-events",
       "name": "jarvis-events (event producer)",
-      "description": "Confidential client-credentials client that sends integration events to ASAA. Secret generated by Keycloak.",
-      "enabled": true,
-      "publicClient": false,
-      "clientAuthenticatorType": "client-secret",
-      "standardFlowEnabled": false,
-      "implicitFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": true,
-      "redirectUris": [],
-      "webOrigins": [],
-      "protocol": "openid-connect",
-      "protocolMappers": [
-        {
-          "name": "asaa-api audience",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "consentRequired": false,
-          "config": {
-            "included.custom.audience": "asaa-api",
-            "access.token.claim": "true",
-            "id.token.claim": "false",
-            "introspection.token.claim": "true"
-          }
-        },
-        {
-          "name": "org_id",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-hardcoded-claim-mapper",
-          "consentRequired": false,
-          "config": {
-            "claim.name": "org_id",
-            "claim.value": "asaa",
-            "jsonType.label": "String",
-            "access.token.claim": "true",
-            "id.token.claim": "false",
-            "userinfo.token.claim": "false"
-          }
-        },
-        {
-          "name": "permissions",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-hardcoded-claim-mapper",
-          "consentRequired": false,
-          "config": {
-            "claim.name": "permissions",
-            "claim.value": "[\"integration:event:write\"]",
-            "jsonType.label": "JSON",
-            "access.token.claim": "true",
-            "id.token.claim": "false",
-            "userinfo.token.claim": "false"
-          }
-        }
-      ],
-      "fullScopeAllowed": false
-    },
-    {
-      "clientId": "portfolio-events",
-      "name": "portfolio-events (event producer)",
-      "description": "Confidential client-credentials client that sends integration events to ASAA. Secret generated by Keycloak.",
-      "enabled": true,
-      "publicClient": false,
-      "clientAuthenticatorType": "client-secret",
-      "standardFlowEnabled": false,
-      "implicitFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": true,
-      "redirectUris": [],
-      "webOrigins": [],
-      "protocol": "openid-connect",
-      "protocolMappers": [
-        {
-          "name": "asaa-api audience",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "consentRequired": false,
-          "config": {
-            "included.custom.audience": "asaa-api",
-            "access.token.claim": "true",
-            "id.token.claim": "false",
-            "introspection.token.claim": "true"
-          }
-        },
-        {
-          "name": "org_id",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-hardcoded-claim-mapper",
-          "consentRequired": false,
-          "config": {
-            "claim.name": "org_id",
-            "claim.value": "asaa",
-            "jsonType.label": "String",
-            "access.token.claim": "true",
-            "id.token.claim": "false",
-            "userinfo.token.claim": "false"
-          }
-        },
-        {
-          "name": "permissions",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-hardcoded-claim-mapper",
-          "consentRequired": false,
-          "config": {
-            "claim.name": "permissions",
-            "claim.value": "[\"integration:event:write\"]",
-            "jsonType.label": "JSON",
-            "access.token.claim": "true",
-            "id.token.claim": "false",
-            "userinfo.token.claim": "false"
-          }
-        }
-      ],
-      "fullScopeAllowed": false
-    },
-    {
-      "clientId": "templates-events",
-      "name": "templates-events (event producer)",
       "description": "Confidential client-credentials client that sends integration events to ASAA. Secret generated by Keycloak.",
       "enabled": true,
       "publicClient": false,
@@ -2560,19 +2183,6 @@
       ]
     },
     {
-      "client": "templates-web",
-      "roles": [
-        "templates-owner",
-        "templates-member"
-      ]
-    },
-    {
-      "client": "portfolio-admin",
-      "roles": [
-        "portfolio-admin"
-      ]
-    },
-    {
       "client": "jarvis-companion",
       "roles": [
         "jarvis-owner"
@@ -2580,18 +2190,6 @@
     },
     {
       "client": "jarvis-events",
-      "roles": [
-        "integration:event:write"
-      ]
-    },
-    {
-      "client": "portfolio-events",
-      "roles": [
-        "integration:event:write"
-      ]
-    },
-    {
-      "client": "templates-events",
       "roles": [
         "integration:event:write"
       ]
@@ -2617,7 +2215,7 @@
   "offlineSessionMaxLifespanEnabled": true,
   "offlineSessionMaxLifespan": 36000,
   "attributes": {
-    "asaa.realmVersion": "4",
+    "asaa.realmVersion": "5",
     "asaa.identitySync.fgap": "not-applied"
   },
   "components": {

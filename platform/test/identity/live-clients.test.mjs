@@ -34,8 +34,6 @@ const secretOf = async (clientId) => (await admin("GET", `/clients/${clientsByNa
 const BROWSER_CLIENTS = [
   // clientId, public?, expected audience, redirect used for the live login
   ["asaa-portal", true, "asaa-api", "http://127.0.0.1:5173/cb"],
-  ["templates-web", false, "templates-web", "http://127.0.0.1:5000/cb"],
-  ["portfolio-admin", false, "portfolio-admin", "http://127.0.0.1:5174/cb"],
   ["jarvis-companion", true, "jarvis-companion", "http://127.0.0.1:3000/auth/callback"],
   ["config-admin", true, "config-backend", ADMIN_REDIRECT],
   ["config-portal", true, "config-backend", PORTAL_REDIRECT],
@@ -72,8 +70,8 @@ test("bearer-only resource clients (asaa-api, config-backend) cannot start a log
   assert.equal(r.ok, false);
 });
 
-test("service-account clients for JARVIS, Portfolio and Templates events carry aud=asaa-api and no browser login", { skip }, async () => {
-  for (const id of ["jarvis-events", "portfolio-events", "templates-events"]) {
+test("the service-account client for JARVIS events carries aud=asaa-api and no browser login", { skip }, async () => {
+  for (const id of ["jarvis-events"]) {
     const c = clientsByName[id];
     assert.ok(c, id);
     assert.equal(c.serviceAccountsEnabled, true);
@@ -210,9 +208,9 @@ test("disabling the Keycloak user stops new logins (identity lifecycle) while an
 });
 
 test("a user without an authenticator is led to TOTP enrolment, never signed in on a password alone (any client)", { skip }, async () => {
-  for (const client of ["asaa-portal", "templates-web"]) {
+  for (const [client, redirect] of [["asaa-portal", "http://127.0.0.1:5173/cb"], ["jarvis-companion", "http://127.0.0.1:3000/auth/callback"]]) {
     const u = await createUser({ groups: ["employees"], requiredActions: ["CONFIGURE_TOTP"] });
-    const r = await login(u, { client, redirect: client === "asaa-portal" ? "http://127.0.0.1:5173/cb" : "http://127.0.0.1:5000/cb", secret: client === "templates-web" ? await secretOf(client) : undefined });
+    const r = await login(u, { client, redirect });
     assert.equal(r.ok, false);
     assert.equal(r.kind, "configure-totp", client);
   }

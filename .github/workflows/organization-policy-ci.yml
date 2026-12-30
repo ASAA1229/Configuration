@@ -49,13 +49,6 @@ jobs:
           ref: ${{ github.repository == 'ASAA1229/JARVIS' && github.sha || 'new' }}
           path: JARVIS
 
-      - name: Check out Templates
-        uses: actions/checkout@v4
-        with:
-          repository: ASAA1229/Templates
-          ref: ${{ github.repository == 'ASAA1229/Templates' && github.sha || 'new' }}
-          path: Templates
-
       - name: Check out cloud
         uses: actions/checkout@v4
         with:
