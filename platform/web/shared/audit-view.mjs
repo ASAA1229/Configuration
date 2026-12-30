@@ -20,6 +20,6 @@ export function actorName(r, me) {
 export const targetName = (r) => (r.targetType ? (r.targetType === "session" ? "Session" : r.targetName ?? r.targetId ?? readable(r.targetType)) : r.target || "—");
 
 export const CSV_COLUMNS = [
-  ["Time (UTC)", (r) => r.at], ["Event", (r) => actionLabel(r.action)], ["Result", (r) => r.outcome], ["Done by", (r) => r.actorName ?? r.actor], ["Done by id", (r) => r.actorId], ["About", targetName], ["About type", (r) => r.targetType], ["About id", (r) => r.targetId],
+  ["Time (UTC)", (r) => r.at], ["Event", (r) => actionLabel(r.action)], ["Result", (r) => readable(r.outcome)], ["Done by", (r) => r.actorName ?? r.actor], ["Done by id", (r) => r.actorId], ["About", targetName], ["About type", (r) => r.targetType], ["About id", (r) => r.targetId],
   ["Details", (r) => r.fields ?? r.detail], ["Event code", (r) => r.action], ["Address", (r) => r.ip], ["Request id", (r) => r.requestId],
 ];

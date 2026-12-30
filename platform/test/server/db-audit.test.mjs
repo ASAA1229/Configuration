@@ -57,6 +57,26 @@ function auditedDb() {
   return { dir, path, db, audit };
 }
 
+test("audit result: only finished work is a success, queued work is waiting, and the filter matches what is shown", () => {
+  const { dir, db, audit } = auditedDb();
+  const cases = [
+    ["identity.logout_user.queued", {}, "waiting"], ["identity.disable_user.done", {}, "success"], ["identity.disable_user.failed", {}, "failure"], ["identity.queue.flush", {}, "success"],
+    ["install.status", { status: "installed" }, "success"], ["install.status", { status: "failed" }, "failure"], ["install.status", { status: "downloading" }, "waiting"],
+    ["session.revoke_all", { keycloak: "queued" }, "waiting"], ["session.revoke_all", { keycloak: "failed: timeout" }, "failure"], ["session.revoke_all", { keycloak: "logged_out" }, "success"], ["session.revoke_all", { keycloak: "not_linked" }, "success"],
+    ["access.deny", {}, "failure"], ["device.auth.nonce_replay", {}, "failure"], ["employee.suspend", {}, "success"],
+  ];
+  for (const [action, detail] of cases) audit.append({ actorType: "system", action, detail });
+  const shown = audit.search({}).items.reverse().slice(5);
+  assert.deepEqual(shown.map((r) => [r.action, r.outcome]), cases.map(([a, , o]) => [a, o]));
+  for (const outcome of ["success", "failure", "waiting"]) {
+    const r = audit.search({ outcome });
+    assert.ok(r.total > 0 && r.items.length === r.total && r.items.every((x) => x.outcome === outcome), outcome);
+  }
+  assert.equal(audit.verify().ok, true);
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
 test("audit chain verifies, and each row links to the previous hash", () => {
   const { dir, db, audit } = auditedDb();
   const v = audit.verify();

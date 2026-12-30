@@ -28,6 +28,7 @@ export async function render(ctx) {
     const more = detailPairs(r.fields ?? null);
     const handle = openDialog({ title: actionLabel(r.action), wide: true, actions, body: h("div", { class: "stack" },
       kv([["Result", badge(r.outcome)], ["When", `${fmtExact(r.at)} (${fmtAgo(r.at)})`], ["Done by", actorName(r, me)], ["About", `${targetName(r)}${r.targetType ? ` (${readable(r.targetType).toLowerCase()})` : ""}`]]),
+      r.outcome === "waiting" ? h("div", { class: "alert warn" }, "Not finished when this was recorded. The result here does not change later, because audit entries are never edited.") : null,
       h("h3", {}, "What was recorded"), more.length ? kv(more) : h("p", { class: r.detail ? "" : "muted" }, r.detail || "No further details."),
       h("h3", {}, "For support"), kv([["Event code", h("code", {}, r.action)], ["Done by id", r.actorId ? h("code", {}, r.actorId) : null], ["About id", r.targetId ? h("code", {}, r.targetId) : null], ["Network address", r.ip], ["Request id", r.requestId ? h("code", {}, r.requestId) : null]])) });
   }
@@ -47,7 +48,7 @@ export async function render(ctx) {
 
   const table = dataTable({
     caption: "Newest first", searchLabel: "Search", pageSize: 20,
-    filters: [{ name: "category", label: "Type of event", options: AUDIT_CATEGORIES }, { name: "outcome", label: "Result", options: [{ value: "success", label: "Success" }, { value: "failure", label: "Failure or refused" }] }, { name: "period", label: "Period", allLabel: "Any time", options: PERIODS }],
+    filters: [{ name: "category", label: "Type of event", options: AUDIT_CATEGORIES }, { name: "outcome", label: "Result", options: [{ value: "success", label: "Success" }, { value: "failure", label: "Failure or refused" }, { value: "waiting", label: "Waiting" }] }, { name: "period", label: "Period", allLabel: "Any time", options: PERIODS }],
     columns: [
       { label: "When", render: (r) => h("div", { class: "nowrap" }, timeEl(r.at), h("div", { class: "small muted" }, fmtAgo(r.at))) },
       { label: "What happened", render: (r) => h("div", {}, h("strong", {}, actionLabel(r.action)), h("div", { class: "small muted" }, r.fields ? detailSummary(r.fields) : r.detail)) },

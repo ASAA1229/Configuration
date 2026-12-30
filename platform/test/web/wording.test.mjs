@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { ACTIONS, actionLabel, checkLabel, detailSummary, eventAdvice, eventLabel, failureText, AUDIT_CATEGORIES } from "../../web/shared/wording.mjs";
-import { actorName, auditQuery, targetName } from "../../web/shared/audit-view.mjs";
+import { actorName, auditQuery, CSV_COLUMNS, targetName } from "../../web/shared/audit-view.mjs";
 import { collectPages, csvCell, toCsv } from "../../web/shared/csv.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -62,6 +62,11 @@ test("CSV: quoting, and formulas are stored as text", () => {
   for (const f of ["=1+1", "+1", "-1", "@SUM(A1)", "\t=1"]) assert.ok(csvCell(f).startsWith("'"), JSON.stringify(f));
   assert.equal(csvCell(null), "");
   assert.equal(toCsv([["A", (r) => r.a], ["B", (r) => r.b]], [{ a: 1, b: { x: 1 } }]), 'A,B\r\n1,"{""x"":1}"\r\n');
+});
+
+test("CSV: a queued change is written as Waiting, not Success", () => {
+  const out = toCsv(CSV_COLUMNS, ["waiting", "success", "failure"].map((outcome) => ({ action: "identity.logout_user.queued", outcome })));
+  assert.deepEqual(out.trimEnd().split("\r\n").slice(1).map((l) => l.split(",")[2]), ["Waiting", "Success", "Failure"]);
 });
 
 test("collectPages stops at the limit and says so", async () => {

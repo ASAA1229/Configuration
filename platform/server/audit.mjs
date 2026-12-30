@@ -9,9 +9,13 @@ export const GENESIS_HASH = "0".repeat(64);
 const rowPayload = (r) => canonicalJson({ ts: r.ts, actor_type: r.actor_type, actor_id: r.actor_id ?? null, action: r.action, target_type: r.target_type ?? null, target_id: r.target_id ?? null, detail: r.detail, ip: r.ip ?? null, request_id: r.request_id ?? null });
 const chainHash = (prev, r) => sha256Hex(`${prev}\n${rowPayload(r)}`);
 
-// The outcome is derived from the action name (and, for an agent's install report, the reported status); the chained
-// row itself has no outcome column.
-const FAILED = `(${["denied", "deny", "failed", "rejected", "bad_signature", "nonce_replay", "integrity_failure"].map((s) => `action LIKE '%.${s.replace("_", "\\_")}' ESCAPE '\\'`).join(" OR ")} OR (action = 'install.status' AND json_extract(detail, '$.status') IN ('failed', 'failure', 'error', 'rolled_back')))`;
+// The outcome (success, failure or waiting) is derived when the log is read, from the action name and, where one action
+// covers several results, from the recorded detail. The chained row itself has no outcome column. "waiting" means the
+// change was only queued, or an install was not finished, when the entry was written.
+const DETAIL = (key) => `COALESCE(json_extract(detail, '$.${key}'), '')`;
+const FAILED = `(${["denied", "deny", "failed", "rejected", "bad_signature", "nonce_replay", "integrity_failure"].map((s) => `action LIKE '%.${s.replaceAll("_", "\\_")}' ESCAPE '\\'`).join(" OR ")} OR (action = 'install.status' AND ${DETAIL("status")} IN ('failed', 'failure', 'error', 'rolled_back')) OR (action = 'session.revoke_all' AND ${DETAIL("keycloak")} LIKE 'failed%'))`;
+const WAITING = `(action LIKE '%.queued' OR (action = 'install.status' AND ${DETAIL("status")} NOT IN ('installed', 'success', 'succeeded', 'updated')) OR (action = 'session.revoke_all' AND ${DETAIL("keycloak")} = 'queued'))`;
+const OUTCOME = `(CASE WHEN ${FAILED} THEN 'failure' WHEN ${WAITING} THEN 'waiting' ELSE 'success' END)`; // the filter and the shown result use this one expression
 // Names are looked up when the log is read; the chained row keeps only ids.
 const ACTOR_NAME = "(CASE actor_type WHEN 'device' THEN (SELECT hostname FROM devices WHERE id = audit.actor_id) ELSE (SELECT display_name FROM employees WHERE keycloak_user_id = audit.actor_id) END)";
 const TARGET_NAME = `(CASE target_type
@@ -63,7 +67,7 @@ export function createAudit(db, { now = () => new Date() } = {}) {
     if (actor) { where.push("actor_id = ?"); params.push(actor); }
     if (actorContains) { where.push(`(${ACTOR} LIKE ? ESCAPE '\\')`); params.push(like(actorContains)); }
     if (q) { where.push(`(${ACTOR} LIKE ? ESCAPE '\\' OR action LIKE ? ESCAPE '\\' OR target_type LIKE ? ESCAPE '\\' OR target_id LIKE ? ESCAPE '\\' OR ${TARGET_NAME} LIKE ? ESCAPE '\\'${qDetail ? " OR detail LIKE ? ESCAPE '\\' OR request_id LIKE ? ESCAPE '\\'" : ""})`); params.push(...Array(qDetail ? 7 : 5).fill(like(q))); }
-    if (outcome) where.push(outcome === "failure" ? FAILED : `NOT ${FAILED}`);
+    if (outcome) { where.push(`${OUTCOME} = ?`); params.push(outcome); }
     if (action) { where.push("action = ?"); params.push(action); }
     if (actionPrefix) { where.push("action LIKE ? ESCAPE '\\'"); params.push(`${actionPrefix.replace(/[\\%_]/g, "\\$&")}%`); }
     if (targetType) { where.push("target_type = ?"); params.push(targetType); }
@@ -73,7 +77,7 @@ export function createAudit(db, { now = () => new Date() } = {}) {
     const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
     const lim = Math.min(Math.max(Number(limit) || 100, 1), 500);
     const total = one(db, `SELECT COUNT(*) AS n FROM audit ${clause}`, ...params).n;
-    const rows = all(db, `SELECT audit.*, ${ACTOR_NAME} AS actor_name, ${TARGET_NAME} AS target_name, CASE WHEN ${FAILED} THEN 'failure' ELSE 'success' END AS outcome FROM audit ${clause} ORDER BY id DESC LIMIT ? OFFSET ?`, ...params, lim, Math.max(Number(offset) || 0, 0));
+    const rows = all(db, `SELECT audit.*, ${ACTOR_NAME} AS actor_name, ${TARGET_NAME} AS target_name, ${OUTCOME} AS outcome FROM audit ${clause} ORDER BY id DESC LIMIT ? OFFSET ?`, ...params, lim, Math.max(Number(offset) || 0, 0));
     return { total, items: rows.map((r) => ({ ...r, detail: JSON.parse(r.detail) })) };
   }
 

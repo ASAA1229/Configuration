@@ -446,6 +446,26 @@ test("audit entries name people, devices and packages; a failed install is a fai
   assert.equal((await ctx.api("GET", "/admin/audit/verify", { token: adminToken(kc) })).json.ok, true, "looking up names does not touch the chain");
 });
 
+test("a change that is only queued is Waiting: in the list, the filter, one person's history, Monitoring and the CSV", async () => {
+  const emp = await api.post("/admin/employees", { name: "Queued Person (TEST DATA)", email: "queued@test.invalid", keycloakUserId: "kc-queued-test" });
+  await api.post(`/admin/employees/${emp.id}/activate`);
+  await api.post(`/admin/employees/${emp.id}/suspend`);
+  const list = async (extra = {}) => (await api.list("/admin/audit", { targetId: emp.id, pageSize: 100, ...extra })).items;
+  const all = await list(), queued = all.filter((r) => r.action.endsWith(".queued"));
+  assert.ok(queued.length >= 2 && queued.every((r) => r.outcome === "waiting"), JSON.stringify(all.map((r) => [r.action, r.outcome])));
+  assert.equal(all.find((r) => r.action === "employee.suspend").outcome, "success");
+  assert.deepEqual((await list({ outcome: "waiting" })).map((r) => r.id), queued.map((r) => r.id));
+  assert.ok(!(await list({ outcome: "success" })).some((r) => r.action.endsWith(".queued")));
+  const totals = await Promise.all([undefined, "success", "failure", "waiting"].map(async (outcome) => (await api.list("/admin/audit", { outcome, to: all[0].at, pageSize: 1 })).total));
+  assert.equal(totals[0], totals[1] + totals[2] + totals[3], "every event has exactly one result");
+  const act = (await api.list("/admin/monitoring/activity", { q: "Queued Person", pageSize: 100 })).items.filter((r) => r.kind.endsWith(".queued"));
+  assert.ok(act.length >= 2 && act.every((r) => r.status === "waiting"));
+  assert.ok(toCsv(CSV_COLUMNS, queued).split("\r\n").slice(1, -1).every((l) => l.includes(",Waiting,")));
+  assert.equal((await api.post(`/admin/employees/${emp.id}/sessions/revoke`)).keycloak, "queued");
+  assert.equal((await list({ action: "session.revoke_all" }))[0].outcome, "waiting", "signed out here, but not yet at the sign-in service");
+  assert.equal((await ctx.api("GET", "/admin/audit/verify", { token: adminToken(kc) })).json.ok, true);
+});
+
 test("audit filters and download read every page of the real log", async () => {
   const query = auditQuery({ q: "", filters: { category: "employee.", outcome: "success", period: "24" } }, {});
   const total = (await api.list("/admin/audit", { ...query, pageSize: 1 })).total;
