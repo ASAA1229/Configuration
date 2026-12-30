@@ -74,7 +74,7 @@ PORTAL_URL=https://config.<ip-with-dashes>.sslip.io/portal/
 - `OIDC_JWKS_URL` can stay empty: the server reads `jwks_uri` from the issuer's discovery document, and refuses one that is not on the issuer's origin.
 - `TRUSTED_PROXIES` takes IPs or CIDR ranges. `X-Forwarded-For` is used only on connections from those addresses, and is read from the right, so a client cannot choose its own address. Left empty, the server logs and rate-limits by the proxy's address.
 - `CORS_ALLOWED_ORIGINS` stays empty while the web apps are served by this container (same origin).
-- `ASAA_SERVICE_TOKEN` and `KEYCLOAK_ADMIN_CLIENT_SECRET` are secrets. The owner adds them; leave them empty to keep those integrations off.
+- `ASAA_SERVICE_TOKEN` and `KEYCLOAK_ADMIN_CLIENT_SECRET` are secrets. The owner adds them; leave them empty to keep those integrations off. While `KEYCLOAK_ADMIN_CLIENT_SECRET` is empty, account changes (turn off, turn on, sign out) wait in the server's queue. Once it is set, the server sends them on start and then every minute, less often (up to every 15 minutes) while the sign-in service fails.
 
 ## Sign-in with Auth0
 

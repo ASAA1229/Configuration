@@ -1,4 +1,5 @@
 // Employees: onboarding, suspension (access revoked, devices flagged), departments, assignments.
+import { waitingNotice } from "./identity-queue.mjs";
 import { h } from "/shared/dom.mjs";
 import { dataTable, badge, formDialog, openDialog, tabs, toast } from "/shared/ui.mjs";
 import { fmtAgo, fmtDate } from "/shared/dom.mjs";
@@ -14,6 +15,7 @@ export async function render(ctx) {
   const mock = Boolean(ctx.config.mock); // the TEST DATA mock also stores a job title and lets the email change; the server does not
   const departments = await departmentOptions(api);
 
+  const waiting = waitingNotice(ctx); // read again whenever the list is
   const departmentChoices = mock ? departments : [{ value: "", label: "No department" }, ...departments];
 
   const addEmployee = () => formDialog({
@@ -124,7 +126,7 @@ export async function render(ctx) {
       { label: "Email", key: "email" }, { label: "Department", key: "department" },
       { label: "Status", render: (r) => badge(r.status) }, { label: "Devices", key: "deviceCount" },
     ],
-    load: ({ q, filters, page, pageSize }) => api.list("/admin/employees", { q, status: filters.status, departmentId: filters.departmentId, page, pageSize }),
+    load: ({ q, filters, page, pageSize }) => { waiting.refresh(); return api.list("/admin/employees", { q, status: filters.status, departmentId: filters.departmentId, page, pageSize }); },
     rowActions: (row) => [
       btn("View", () => detail(row)),
       can("employee.update") ? btn("Edit", () => editEmployee(row)) : null,
@@ -154,5 +156,5 @@ export async function render(ctx) {
   };
 
   return h("div", {}, pageHead("Employees", "Onboard people, issue enrollment, and suspend access.", can("employee.create") ? btn("Add employee", addEmployee, { kind: "primary", sm: false }) : null),
-    tabs([{ label: "People", render: () => table.el }, { label: "Departments", render: deptTab }]));
+    tabs([{ label: "People", render: () => h("div", {}, waiting.el, table.el) }, { label: "Departments", render: deptTab }]));
 }

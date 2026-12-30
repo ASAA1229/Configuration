@@ -26,7 +26,7 @@ export function createMonitoringService({ db, audit, config, devices, policies, 
       approvedDevices: { connectivity: conn, syncStatus: sync, compliance: comp },
       employees: Object.fromEntries(all(db, "SELECT status, COUNT(*) AS n FROM employees GROUP BY status").map((r) => [r.status, r.n])),
       eventsLast24h: Object.fromEntries(all(db, "SELECT severity, COUNT(*) AS n FROM events WHERE received_at >= ? GROUP BY severity", new Date(Date.now() - 86400_000).toISOString()).map((r) => [r.severity, r.n])),
-      pendingIdentityActions: one(db, "SELECT COUNT(*) AS n FROM idp_actions WHERE status <> 'done'").n,
+      pendingIdentityActions: one(db, "SELECT (SELECT COUNT(*) FROM idp_actions WHERE status <> 'done') + (SELECT COUNT(*) FROM idp_actions_deleted_employees) AS n").n,
     };
   }
 

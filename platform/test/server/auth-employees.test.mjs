@@ -185,8 +185,7 @@ describe("ending all sessions of an employee reaches the sign-in service, later 
 
       // The same database, restarted with admin credentials.
       second = await startApp({ keycloak: kc, configOverrides: { ...CREDS, dbPath: join(first.dir, "test.db") } });
-      const sent = await second.api("POST", "/admin/identity/actions/flush", { token: admin });
-      assert.ok(sent.json.items.length === 2 && sent.json.items.every((a) => a.status === "done"), sent.text);
+      for (let i = 0; i < 300 && (await pending(second, e.id)).length; i++) await new Promise((r) => setTimeout(r, 10)); // sent on start
       assert.equal(logouts("kc-later"), 1);
       assert.deepEqual(kc.state.admin.filter((c) => c.url.includes("/users/kc-later") && c.method !== "GET").map((c) => c.method), ["PUT", "POST"], "the account is turned off before the sign-out, so nobody can sign in between");
       assert.deepEqual(await pending(second, e.id), []);

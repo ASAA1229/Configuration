@@ -13,6 +13,7 @@ import { createJwtVerifier } from "./jwt.mjs";
 import { createProxyTrust } from "./proxy.mjs";
 import { createSigningKeys } from "./signing-keys.mjs";
 import { createKeycloakAdmin } from "./keycloak.mjs";
+import { createIdentityQueueWorker } from "./services/identity-queue.mjs";
 import { createAsaaClient } from "./asaa-client.mjs";
 import { ApiError, conflict, forbidden, unauthenticated } from "./errors.mjs";
 import { routes } from "./routes.mjs";
@@ -116,6 +117,7 @@ export function createApp(configOverrides = {}, deps = {}) {
   const policies = createPolicyService({ db, audit, signingKey, config, now });
   const devices = createDeviceService({ db, audit, config, signingKey, policyRevision: policies.revision, now });
   const employees = createEmployeeService({ db, audit, keycloak, sessionIdleMinutes: config.sessionIdleMinutes, now });
+  const identityQueue = createIdentityQueueWorker({ configured: keycloak.configured, intervalMs: config.identityQueueIntervalMs, logger, flush: (o) => employees.flushIdpQueue({ actorType: "system" }, { automatic: true, ...o }) });
   const packages = createPackageService({ db, audit, config, signingKey, now });
   const monitoring = createMonitoringService({ db, audit, config, devices, policies, keycloak, asaa, startedAt, now });
   const mfa = createMfaService({ db, audit, signingKey, now });
@@ -296,10 +298,11 @@ export function createApp(configOverrides = {}, deps = {}) {
     server.listen(config.port, config.host, () => {
       const a = server.address();
       logger.info("listening", { host: config.host, port: a.port });
+      identityQueue.start();
       resolve(`http://${config.host === "::" ? "localhost" : config.host}:${a.port}`);
     });
   });
-  const close = () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => { try { db.close(); } catch { /* already closed */ } resolve(); }); });
+  const close = () => identityQueue.stop().then(() => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => { try { db.close(); } catch { /* already closed */ } resolve(); }); }));
 
-  return { server, db, config, svc, signingKey, audit, listen, close };
+  return { server, db, config, svc, signingKey, audit, identityQueue, listen, close };
 }
