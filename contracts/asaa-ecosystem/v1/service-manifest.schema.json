@@ -11,10 +11,10 @@
     "service": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{1,39}$",
-      "description": "Service id, e.g. asaa-api, jarvis, templates-api, portfolio, config-server, asaa-cloud-console"
+      "description": "Service id, e.g. asaa-api, jarvis, templates-api, config-server, asaa-cloud-console"
     },
     "project": {
-      "enum": ["ASAA", "JARVIS", "TEMPLATES", "PORTFOLIO", "CONFIGURATION", "CLOUD"],
+      "enum": ["ASAA", "JARVIS", "TEMPLATES", "CONFIGURATION", "CLOUD"],
       "description": "Canonical ASAA project code (matches the ASAA project register code)"
     },
     "version": { "type": "string", "maxLength": 64 },

@@ -13,7 +13,7 @@ const registry = readJson(join(DIR, "ecosystem-registry.json"));
 const registrySchema = readJson(join(DIR, "ecosystem-registry.schema.json"));
 const manifestSchema = readJson(join(DIR, "service-manifest.schema.json"));
 const envelopeSchema = readJson(join(DIR, "event-envelope.schema.json"));
-const PROJECTS = ["ASAA", "JARVIS", "TEMPLATES", "PORTFOLIO", "CONFIGURATION", "CLOUD"];
+const PROJECTS = ["ASAA", "JARVIS", "TEMPLATES", "CONFIGURATION", "CLOUD"];
 const byCode = (code) => registry.projects.find((p) => p.code === code);
 
 test("registry is valid against the vendored registry schema", () => {
