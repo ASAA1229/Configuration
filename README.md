@@ -70,8 +70,9 @@ The server reads the process environment only (no `.env` loading). `platform/ser
 | `CORS_ALLOWED_ORIGINS`, `MAX_JSON_BODY_BYTES`, `MAX_ARTIFACT_BYTES`, `TIMESTAMP_WINDOW_SECONDS` | none, 1 MiB, 512 MiB, 300 s |
 | `KEYCLOAK_ISSUER`, `KEYCLOAK_JWKS_URL`, `KEYCLOAK_ALLOWED_CLIENTS` | User JWT verification; without an issuer, user endpoints return 401. Allowed clients default to `config-admin,config-portal` |
 | `KEYCLOAK_ADMIN_CLIENT_ID`, `KEYCLOAK_ADMIN_CLIENT_SECRET` | Optional; without them employee suspend/deactivate is recorded as queued identity actions |
-| `MFA_SOURCE`, `REQUIRE_PLATFORM_MFA`, `SESSION_IDLE_MINUTES` | `platform` (own TOTP) or `keycloak` (trust the token `amr`); `false`; `480` |
+| `MFA_SOURCE`, `REQUIRE_PLATFORM_MFA`, `SESSION_IDLE_MINUTES` | `platform` (own TOTP) or `keycloak` (trust the token `amr`); `false`; `480`. When required, it covers administrators without an employee record too; break-glass: [docs/deploy/PRODUCTION_SAFETY.md](docs/deploy/PRODUCTION_SAFETY.md) |
 | `PORTAL_URL`, `UNINSTALL_UNASSIGNED`, `AUTO_SUSPEND_ON_TAMPER`, `WEB_ROOT` | Agent policy hints and static web root |
+| `BACKUP_MAX_AGE_HOURS` | `26` with `CONFIG_ENVIRONMENT=production`, otherwise off. An older, failed, unencrypted or never copied backup shows in `/admin/status`, Monitoring and the service manifest |
 | `POLICY_APPROVAL_REQUIRED` | `false`. When `true`, policy create/publish/rollback answer 202 with a change request that a different `config-admin` must approve (`/admin/policy-changes`); needs at least two admins |
 | `ASAA_API_BASE_URL`, `ASAA_SERVICE_TOKEN` | Read-only ASAA HR employee/department integration; reports not available when unset |
 | `CONFIG_ENVIRONMENT`, `CONFIG_BUILD_COMMIT` | Reported in the `/.well-known/asaa-service` manifest |
@@ -81,6 +82,7 @@ The server reads the process environment only (no `.env` loading). `platform/ser
 ```powershell
 node platform/web/dev-server.mjs --mock          # http://127.0.0.1:8088/admin/ and /portal/ with a mock API and mock identity provider (TEMPORARY / TEST DATA)
 node deploy/ci/run-tests.mjs web                 # web tests; the browser tests skip unless playwright-core is installed in platform/test/web
+node deploy/ci/run-tests.mjs browser             # only the browser tests; a skipped test fails (as in CI)
 ```
 
 ## Identity
@@ -96,8 +98,9 @@ Built and tested on Windows with the .NET 11 SDK: `./agent/windows/build.ps1` (`
 | Workflow | Runs |
 |---|---|
 | `organization-policy-ci.yml` (ASAA Organization Policy CI) | `checks` unit tests and `check-all.mjs --env ci` against the ASAA1229 repositories |
-| `platform-ci.yml` (Platform CI) | backend, core, web, migrations plus restore drill, e2e, identity, static analysis (syntax sweep, unsafe-pattern lint), supply chain (dependency approval, image pin verification, ledger verify), deploy files |
+| `platform-ci.yml` (Platform CI) | backend, core, web, browser tests (a skip fails the job), migrations plus restore drill, encrypted backup and restore in the production image, e2e, identity, static analysis (syntax sweep, unsafe-pattern lint), supply chain (dependency approval, image pin verification, ledger verify), deploy files |
 | `platform-live-identity.yml` | Disposable Keycloak container: live MFA and client tests |
+| `production-live-check.yml` | Daily from `main`: compares the live commit with `main` and reads the backup state (`deploy/ops/check-live-commit.mjs`) |
 | `agent-windows-ci.yml` | `dotnet` build and test on `windows-latest`; signed build only when the `AGENT_SIGNING_CERT_*` secrets exist |
 | `organization-gates.yml` | Shared change-control check from `ASAA1229/organization` (branch flow, owner-authorized promotion, PR body) |
 

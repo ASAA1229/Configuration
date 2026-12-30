@@ -1,0 +1,28 @@
+name: Production live check
+
+# Once a day: does the live server run what is on main, and are its backups fine? Reads one public address
+# (/.well-known/asaa-service) and signs in nowhere. A failed run e-mails the owner. Schedules run only from main.
+# This is not an uptime check: a down server also fails here, but only once a day.
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    name: Live commit and backups
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node deploy/ops/check-live-commit.mjs --ref HEAD

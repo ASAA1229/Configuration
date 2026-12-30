@@ -79,7 +79,7 @@ describe("deploy/oracle files", () => {
       keys.push(m[1]);
     }
     for (const k of ["OIDC_ISSUER", "OIDC_AUDIENCE", "OIDC_ROLES_CLAIM", "OIDC_CLAIM_NAMESPACE", "TRUSTED_PROXIES"]) assert.ok(keys.includes(k), k);
-    const sources = ["platform/server/config.mjs", "platform/server/manifest.mjs", "deploy/oracle/compose.yaml"].map(read).join("\n");
+    const sources = ["platform/server/config.mjs", "platform/server/manifest.mjs", "deploy/oracle/compose.yaml", "deploy/oracle/sqlite-backup.mjs"].map(read).join("\n");
     for (const k of keys) assert.ok(sources.includes(k), `${k} is not used anywhere`);
   });
 

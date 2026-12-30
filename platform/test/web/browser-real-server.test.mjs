@@ -1,0 +1,103 @@
+// The administrator dashboard and the portal in a real browser against the REAL server (platform/server), so a page that
+// only works with the mock API is caught. Sign-in is the mock identity provider. TEMPORARY / TEST DATA only.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { createServer, request } from "node:http";
+import { startApp } from "../server/helpers.mjs";
+import { base32Decode, totp } from "../../server/totp.mjs";
+import { createMockOidc, MOCK_USERS } from "../../web/mock/mock-oidc.mjs";
+import { exe, pw, skip } from "./browser.mjs";
+
+let browser;
+const stacks = [];
+before(async () => { if (!skip) browser = await pw.chromium.launch({ executablePath: exe, headless: true }); });
+after(async () => { await browser?.close(); for (const s of stacks) await s.close(); });
+
+// One origin in front of the server, as the shared edge is in production: identity provider, config.json, then the server.
+async function startStack(configOverrides) {
+  let oidc, app, origin;
+  const front = createServer(async (req, res) => {
+    const url = new URL(req.url, origin);
+    if (await oidc.handle(req, res, url)) return;
+    const m = /^\/(admin|portal)\/config\.json$/.exec(url.pathname);
+    if (m) { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ issuer: oidc.issuer, clientId: `config-${m[1]}`, apiBase: "/api/v1" })); return; }
+    const up = request(app.base + req.url, { method: req.method, headers: req.headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+    up.on("error", () => res.destroy());
+    req.pipe(up);
+  });
+  await new Promise((r) => front.listen(0, "127.0.0.1", r));
+  origin = `http://127.0.0.1:${front.address().port}`;
+  oidc = createMockOidc({ origin });
+  app = await startApp({ keycloak: { issuer: oidc.issuer }, configOverrides });
+  const s = { origin, app, close: async () => { front.closeAllConnections(); await new Promise((r) => front.close(r)); await app.cleanup(); } };
+  stacks.push(s);
+  return s;
+}
+
+async function signIn(stack, app, user) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage();
+  const problems = [];
+  page.on("console", (m) => { if (m.type() === "error") problems.push(`console: ${m.text()}`); });
+  page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
+  page.on("response", (r) => { if (r.status() >= 400) problems.push(`http ${r.status()} ${r.url()}`); });
+  await page.goto(`${stack.origin}/${app}/`);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.selectOption("#user", user);
+  await page.fill("#mfa", "000000");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  return { ctx, page, problems };
+}
+
+test("administrator dashboard: every section renders against the real server", { skip, timeout: 90_000 }, async () => {
+  const stack = await startStack({});
+  const { ctx, page, problems } = await signIn(stack, "admin", "admin");
+  await page.waitForSelector("nav.sidebar");
+  const routes = await page.$$eval("nav.sidebar a[data-route]", (as) => as.map((a) => a.dataset.route));
+  assert.ok(routes.length >= 11 && routes.includes("audit") && routes.includes("security"), routes.join());
+  for (const route of routes) {
+    await page.click(`nav.sidebar a[data-route="${route}"]`);
+    await page.waitForSelector(`nav.sidebar a[data-route="${route}"][aria-current="page"]`);
+    await page.waitForSelector("main#main h1");
+    assert.equal(await page.locator("main .alert.bad[role=alert]:visible").count(), 0, `${route}: ${await page.textContent("main")}`);
+  }
+  await page.click('nav.sidebar a[data-route="monitoring"]');
+  await page.waitForSelector("text=Second factor required");
+  assert.match(await page.textContent("main"), /password alone/, "the switch that is off is explained");
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test("portal: every page renders against the real server for an active employee", { skip, timeout: 90_000 }, async () => {
+  const stack = await startStack({});
+  const { svc } = stack.app.app;
+  const u = MOCK_USERS.employee;
+  const e = await svc.employees.employees.create({ email: u.email, displayName: "Portal Person (TEST DATA)", keycloakUserId: u.sub }, { actorType: "system" });
+  await svc.employees.employees.transition(e.id, "activate", { actorType: "system" });
+  const { ctx, page, problems } = await signIn(stack, "portal", "employee");
+  await page.waitForSelector("nav a[data-route]");
+  for (const route of await page.$$eval("nav a[data-route]", (as) => as.map((a) => a.dataset.route))) {
+    await page.click(`nav a[data-route="${route}"]`);
+    await page.waitForSelector(`nav a[data-route="${route}"][aria-current="page"]`);
+    await page.waitForSelector("main h1");
+    assert.equal(await page.locator("main .alert.bad[role=alert]:visible").count(), 0, `${route}: ${await page.textContent("main")}`);
+  }
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test("second factor on: an administrator without an employee record sets up an authenticator in the dashboard and gets in", { skip, timeout: 90_000 }, async () => {
+  const stack = await startStack({ requireMfa: true });
+  const { ctx, page } = await signIn(stack, "admin", "admin");
+  await page.click("text=Set up your authenticator");
+  await page.click("#mfa-start");
+  const secret = (await page.textContent("#mfa-secret")).replace(/\s/g, "");
+  await page.fill("#mfa-confirm-code", totp(base32Decode(secret), Date.now()));
+  await page.click("#mfa-confirm");
+  await page.waitForSelector("#mfa-codes");
+  await page.check("#mfa-ack");
+  await page.click("#mfa-done");
+  await page.click('nav.sidebar a[data-route="employees"]');
+  await page.waitForSelector('main#main h1:text-is("Employees")');
+  await ctx.close();
+});

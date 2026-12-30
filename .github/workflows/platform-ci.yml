@@ -82,6 +82,20 @@ jobs:
       - name: node:test (platform/web and platform/test/web)
         run: node deploy/ci/run-tests.mjs web
 
+  browser:
+    name: Browser tests (console and portal in Chrome)
+    runs-on: ubuntu-24.04 # Google Chrome is part of this runner image
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Install the approved playwright-core (exact version in platform/test/web/package.json)
+        run: npm install --prefix platform/test/web --ignore-scripts --no-package-lock --no-audit --no-fund
+      - name: Mock and real-server browser tests (a skipped test fails this job)
+        run: node deploy/ci/run-tests.mjs browser
+
   migrations:
     name: Database migration up/down validation
     runs-on: ubuntu-24.04
@@ -166,7 +180,7 @@ jobs:
   deploy-files:
     name: Deployment files (compose, scripts, release tooling)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -179,5 +193,25 @@ jobs:
             [ -f "$f" ] || continue
             KC_BOOTSTRAP_ADMIN_PASSWORD=ci-placeholder docker compose -f "$f" config --quiet
           done
+      - name: Production image - encrypted backup, restore test and restore inside the container
+        run: |
+          set -eu
+          TOOL=deploy/oracle/sqlite-backup.mjs
+          docker build -q -f deploy/oracle/Dockerfile -t config-ci .
+          node deploy/oracle/backup-crypto.mjs keygen "$RUNNER_TEMP/backup-private.pem" > "$RUNNER_TEMP/keygen.txt"
+          PUB="$(sed -n 's/^BACKUP_PUBLIC_KEY=//p' "$RUNNER_TEMP/keygen.txt")"
+          RUN="--read-only --tmpfs /tmp --cap-drop ALL -v ci-data:/data -v ci-backups:/backups -e BACKUP_PUBLIC_KEY=$PUB -e CONFIG_ENVIRONMENT=production"
+          ready() { for _ in $(seq 30); do docker exec config-ci node -e "fetch('http://127.0.0.1:8443/api/v1/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" && return 0; sleep 1; done; docker logs config-ci; return 1; }
+          docker run -d --name config-ci $RUN config-ci
+          ready
+          docker exec config-ci node $TOOL backup
+          NAME="$(docker exec config-ci node $TOOL latest | cut -d' ' -f1)"
+          docker exec config-ci cat "/backups/$NAME" > "$RUNNER_TEMP/$NAME"
+          node $TOOL restore-test "$RUNNER_TEMP/$NAME" --key-file "$RUNNER_TEMP/backup-private.pem"
+          docker exec config-ci node platform/server/cli-db.mjs accounts
+          docker stop config-ci
+          docker run --rm -i $RUN config-ci node $TOOL restore "$NAME" --yes --key-stdin < "$RUNNER_TEMP/backup-private.pem"
+          docker start config-ci
+          ready
       - name: Release tooling tests
         run: node --test "deploy/release/*.test.mjs"

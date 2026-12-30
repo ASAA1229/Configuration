@@ -85,7 +85,7 @@ import { adaptRequest, adaptResponse, intercept } from "./adapt.mjs";
 
 // contract "platform" (default): talk to the real backend through the contract adapter. "mock": the TEMPORARY / TEST DATA mock
 // already speaks the view model, so nothing is adapted.
-export function createApi({ baseUrl = "/api/v1", getToken, onUnauthorized, fetchImpl, crypto: c, contract = "platform" } = {}) {
+export function createApi({ baseUrl = "/api/v1", getToken, onUnauthorized, onSecondFactor, fetchImpl, crypto: c, contract = "platform" } = {}) {
   const doFetch = fetchImpl ?? ((...a) => globalThis.fetch(...a));
   const adapting = contract === "platform";
   const cache = {};
@@ -124,6 +124,8 @@ export function createApi({ baseUrl = "/api/v1", getToken, onUnauthorized, fetch
       const err = await mapError(res, requestId);
       // A mistyped authenticator code also answers 401, but the session is fine: do not send the person back to sign-in.
       if (res.status === 401 && onUnauthorized && !err.code.startsWith("mfa_")) onUnauthorized(err);
+      // Told here as well as thrown, because a page that loads several parts shows an error per part.
+      if (onSecondFactor && (err.code === "mfa_required" || err.code === "mfa_enrollment_required")) onSecondFactor(err);
       throw err;
     }
     if (res.status === 204) return null;
