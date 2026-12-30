@@ -39,9 +39,6 @@
         { "key": "JARVIS_OIDC_ISSUER", "equals": "${identity.issuer}", "whenSet": true }
       ]
     },
-    "Templates": {
-      "expect": []
-    },
     "cloud": {
       "expect": []
     }

@@ -7,8 +7,7 @@
 // Immutability levels, strongest first:
 //   immutable   - pinned by a valid sha256 digest (the content can never change)
 //   exact       - pinned to a fixed version tag (major.minor.patch[-suffix] or rehearsal-N)
-//   conditional - the tag is a variable whose fallback is a fixed tag, or a required variable whose value comes from a
-//                 trusted version-derived source supplied by the caller
+//   conditional - the tag is a variable whose fallback is a fixed tag
 //   mutable     - untagged, "latest", a free-form tag, a variable without a fixed fallback, or a variable repository
 //   invalid     - the reference does not parse
 
@@ -145,8 +144,7 @@ export function parseImageRef(raw) {
   };
 }
 
-// trustedRequiredTags: set of exact raw references whose required tag variable comes from a verified version-derived source.
-export function classifyImageRef(raw, { trustedRequiredTags = new Set() } = {}) {
+export function classifyImageRef(raw) {
   const ref = parseImageRef(raw);
   const result = (level, reason) => ({ ref, level, reason, pinned: level === "immutable" || level === "exact" || level === "conditional" });
   if (!ref.valid) return result("invalid", ref.errors.join("; "));
@@ -161,9 +159,6 @@ export function classifyImageRef(raw, { trustedRequiredTags = new Set() } = {}) 
     if (v.operator === ":-" || v.operator === "-") {
       if (isFixedTag(v.argument ?? "")) return result("conditional", `variable ${v.name} with fixed fallback ${v.argument}`);
       return result("mutable", `variable ${v.name} fallback "${v.argument}" is not a fixed version tag`);
-    }
-    if ((v.operator === ":?" || v.operator === "?") && trustedRequiredTags.has(ref.raw)) {
-      return result("conditional", `required variable ${v.name} set by a verified version-derived source`);
     }
     return result("mutable", `variable ${v.name} has no fixed fallback`);
   }

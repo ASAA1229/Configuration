@@ -29,19 +29,6 @@
       "forwardMechanism": "asaa.event.v1 envelope POSTed to /api/v1/integration/events, with id as the idempotency key"
     },
     {
-      "application": "Templates",
-      "store": "AuditEvent model (apps/api/prisma/schema.prisma)",
-      "mustAudit": [
-        "logins and session changes",
-        "access requests and approvals",
-        "template publication and review",
-        "export and GitHub or deployment actions",
-        "AI-assisted generation runs"
-      ],
-      "forwardToEcosystem": true,
-      "forwardMechanism": "asaa.event.v1 envelope (producer prefix templates.)"
-    },
-    {
       "application": "JARVIS",
       "store": "hash-chained audit log (src/audit/audit.ts)",
       "mustAudit": [
@@ -52,18 +39,6 @@
       ],
       "forwardToEcosystem": true,
       "forwardMechanism": "asaa.event.v1 envelope (producer prefix jarvis.)"
-    },
-    {
-      "application": "Portfolio",
-      "store": "admin audit log (src/lib/admin-audit.ts, append-only from the application view)",
-      "mustAudit": [
-        "admin login and logout",
-        "content, profile and resume changes",
-        "media uploads and deletions",
-        "AI provider configuration changes"
-      ],
-      "forwardToEcosystem": true,
-      "forwardMechanism": "asaa.event.v1 envelope (producer prefix portfolio.)"
     },
     {
       "application": "Keycloak (identity)",
