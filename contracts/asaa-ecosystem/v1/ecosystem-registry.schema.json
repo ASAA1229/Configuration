@@ -18,7 +18,7 @@
         "required": ["code", "repository", "classification", "services"],
         "properties": {
           "code": {
-            "enum": ["ASAA", "JARVIS", "TEMPLATES", "PORTFOLIO", "CONFIGURATION", "CLOUD"]
+            "enum": ["ASAA", "JARVIS", "TEMPLATES", "CONFIGURATION", "CLOUD"]
           },
           "repository": {
             "type": "string",

@@ -49,18 +49,6 @@
       ]
     },
     {
-      "code": "PORTFOLIO",
-      "repository": "https://github.com/ASAA1229/Portfolio",
-      "classification": "Professional",
-      "services": [
-        {
-          "service": "portfolio",
-          "localProdBaseUrl": "http://127.0.0.1:8300",
-          "manifestPath": "/.well-known/asaa-service"
-        }
-      ]
-    },
-    {
       "code": "CONFIGURATION",
       "repository": "https://github.com/ASAA1229/Configuration",
       "classification": "Professional",
