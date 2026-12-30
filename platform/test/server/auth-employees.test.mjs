@@ -2,6 +2,8 @@
 import test, { after, before, describe } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { adminToken, createActiveEmployee, startApp, startFakeKeycloak } from "./helpers.mjs";
 
 let kc, ctx;
@@ -157,6 +159,68 @@ describe("user sessions", () => {
     const rev = await ctx.api("DELETE", `/me/sessions/${sid}`, { token: t });
     assert.equal(rev.json.keycloak, "not_configured");
     expectError(await ctx.api("GET", "/me", { token: t }), 401, "unauthenticated");
+  });
+});
+
+describe("ending all sessions of an employee reaches the sign-in service, later if need be", () => {
+  const CREDS = { keycloak: { adminClientId: "test-admin-client", adminClientSecret: "test-only-not-a-real-secret" } };
+  const logouts = (kcId) => kc.state.admin.filter((c) => c.method === "POST" && c.url.endsWith(`/users/${kcId}/logout`)).length;
+  const pending = async (c, id) => (await c.api("GET", "/admin/identity/actions", { token: adminToken(kc) })).json.items.filter((a) => a.employeeId === id);
+  const revoke = async (c, id) => (await c.api("POST", `/admin/employees/${id}/sessions/revoke`, { token: adminToken(kc) })).json;
+
+  test("not connected: the sign-out is queued once and sent when the service is connected", async () => {
+    const admin = adminToken(kc);
+    const first = await startApp({ keycloak: kc });
+    let second;
+    try {
+      const e = await createActiveEmployee(first, kc, { email: "later@test.invalid", kcId: "kc-later" });
+      assert.equal((await revoke(first, e.id)).keycloak, "queued");
+      assert.deepEqual((await pending(first, e.id)).map((a) => [a.action, a.status]), [["logout_user", "queued"]]);
+      assert.equal((await revoke(first, e.id)).keycloak, "queued");
+      assert.equal((await pending(first, e.id)).length, 1, "a repeat does not queue a second sign-out");
+      await first.api("POST", `/admin/employees/${e.id}/offboard`, { token: admin, body: {} });
+      assert.deepEqual((await pending(first, e.id)).map((a) => a.action).sort(), ["disable_user", "logout_user"]);
+      assert.equal(logouts("kc-later"), 0);
+      await first.app.close();
+
+      // The same database, restarted with admin credentials.
+      second = await startApp({ keycloak: kc, configOverrides: { ...CREDS, dbPath: join(first.dir, "test.db") } });
+      const sent = await second.api("POST", "/admin/identity/actions/flush", { token: admin });
+      assert.ok(sent.json.items.length === 2 && sent.json.items.every((a) => a.status === "done"), sent.text);
+      assert.equal(logouts("kc-later"), 1);
+      assert.deepEqual(kc.state.admin.filter((c) => c.url.includes("/users/kc-later") && c.method !== "GET").map((c) => c.method), ["PUT", "POST"], "the account is turned off before the sign-out, so nobody can sign in between");
+      assert.deepEqual(await pending(second, e.id), []);
+      assert.equal((await second.api("GET", "/admin/audit/verify", { token: admin })).json.ok, true);
+    } finally {
+      if (second) await second.cleanup(); else await first.app.close().catch(() => {});
+      rmSync(first.dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a failed call is kept for a retry; a repeat reuses it and completes it", async () => {
+    let down = true;
+    const fetchImpl = (url, init) => (down && String(url).endsWith("/logout") ? Promise.reject(new Error("TEST outage")) : fetch(url, init));
+    const c = await startApp({ keycloak: kc, configOverrides: CREDS, deps: { fetchImpl } });
+    try {
+      for (const [email, kcId, retry] of [["flush@test.invalid", "kc-retry-1", "flush"], ["again@test.invalid", "kc-retry-2", "repeat"]]) {
+        down = true;
+        const e = await createActiveEmployee(c, kc, { email, kcId });
+        assert.equal((await revoke(c, e.id)).keycloak, "failed: TEST outage");
+        await revoke(c, e.id);
+        assert.deepEqual((await pending(c, e.id)).map((a) => [a.action, a.status]), [["logout_user", "failed"]]);
+        down = false;
+        if (retry === "flush") await c.api("POST", "/admin/identity/actions/flush", { token: adminToken(kc) });
+        else assert.equal((await revoke(c, e.id)).keycloak, "logged_out");
+        assert.equal(logouts(kcId), 1, retry);
+        assert.deepEqual(await pending(c, e.id), [], retry);
+      }
+    } finally { await c.cleanup(); }
+  });
+
+  test("an employee without a sign-in account queues nothing", async () => {
+    const e = (await ctx.api("POST", "/admin/employees", { token: adminToken(kc), body: { email: "unlinked@test.invalid", displayName: "Unlinked (TEST DATA)" } })).json;
+    assert.equal((await revoke(ctx, e.id)).keycloak, "not_linked");
+    assert.deepEqual(await pending(ctx, e.id), []);
   });
 });
 

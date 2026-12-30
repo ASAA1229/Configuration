@@ -64,7 +64,10 @@ export function createEmployeeService({ db, audit, keycloak, sessionIdleMinutes 
     if (!emp.keycloak_user_id) return { status: "not_linked", actions: [], note: "employee has no Keycloak user id; no identity-provider change was possible" };
     const results = [];
     for (const action of actions) {
-      const id = randomUUID();
+      // One sign-out covers every session, so an unsent one is reused and moves behind a newer disable_user.
+      // The other actions are never merged: their order decides the final state.
+      const open = action === "logout_user" ? one(db, "SELECT id FROM idp_actions WHERE employee_id = ? AND keycloak_user_id = ? AND action = 'logout_user' AND status <> 'done'", emp.id, emp.keycloak_user_id) : null;
+      const id = open?.id ?? randomUUID();
       let status = "queued";
       let detail = "Keycloak admin credentials are not configured; change queued";
       if (keycloak.configured) {
@@ -77,7 +80,10 @@ export function createEmployeeService({ db, audit, keycloak, sessionIdleMinutes 
           detail = err.message;
         }
       }
-      run(db, "INSERT INTO idp_actions(id, employee_id, keycloak_user_id, action, status, detail, created_at, completed_at) VALUES (?,?,?,?,?,?,?,?)", id, emp.id, emp.keycloak_user_id, action, status, detail, ts(), status === "done" ? ts() : null);
+      tx(db, () => {
+        if (open) run(db, "DELETE FROM idp_actions WHERE id = ?", id); // written again below, at the end of the queue
+        run(db, "INSERT INTO idp_actions(id, employee_id, keycloak_user_id, action, status, detail, created_at, completed_at) VALUES (?,?,?,?,?,?,?,?)", id, emp.id, emp.keycloak_user_id, action, status, detail, ts(), status === "done" ? ts() : null);
+      });
       audit.append({ ...actor, action: `identity.${action}.${status}`, targetType: "employee", targetId: emp.id, detail: { idpActionId: id, detail } });
       results.push({ id, action, status, detail });
     }
@@ -269,17 +275,13 @@ export function createEmployeeService({ db, audit, keycloak, sessionIdleMinutes 
       audit.append({ actorType: "system", action: "session.expired", targetType: "session", targetId: principal.sid, detail: { idleMinutes: sessionIdleMinutes } });
       return true;
     },
-    // Admin/offboarding: revoke every session of an employee on the platform and, when configured, in Keycloak.
+    // Admin/offboarding: revoke every session of an employee on the platform and in Keycloak. A sign-out that cannot be
+    // sent now stays in the identity action queue, like those of suspend and deactivate.
     async revokeAllForEmployee(employeeId, actor, reason = "admin") {
       const emp = employees.getRow(employeeId);
       const n = run(db, "UPDATE sessions SET revoked_at = ?, revoked_by = ? WHERE revoked_at IS NULL AND (employee_id = ? OR subject = ?)", ts(), `admin:${reason}`, employeeId, emp.keycloak_user_id ?? "").changes;
-      let keycloakStatus = "not_linked";
-      if (emp.keycloak_user_id) {
-        keycloakStatus = "queued";
-        if (keycloak.configured) {
-          try { await keycloak.logoutUser(emp.keycloak_user_id); keycloakStatus = "logged_out"; } catch (err) { keycloakStatus = `failed: ${err.message}`; }
-        }
-      }
+      const idp = await applyIdp(emp, ["logout_user"], actor);
+      const keycloakStatus = idp.status === "applied" ? "logged_out" : idp.status === "failed" ? `failed: ${idp.actions[0].detail}` : idp.status;
       audit.append({ ...actor, action: "session.revoke_all", targetType: "employee", targetId: employeeId, detail: { revoked: Number(n), reason, keycloak: keycloakStatus } });
       return { revoked: Number(n), keycloak: keycloakStatus };
     },
