@@ -1,5 +1,5 @@
 // The vendored ASAA ecosystem registry (contracts/asaa-ecosystem/v1) must stay valid and complete: identical copies live
-// in ASAA, JARVIS, Templates, Configuration and cloud, so drift is caught here. Also checks Configuration's own
+// in ASAA, JARVIS, Configuration and cloud, so drift is caught here. Also checks Configuration's own
 // services: the X-Request-ID correlation and the /.well-known/asaa-service manifest of checks/service.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,7 +13,7 @@ const registry = readJson(join(DIR, "ecosystem-registry.json"));
 const registrySchema = readJson(join(DIR, "ecosystem-registry.schema.json"));
 const manifestSchema = readJson(join(DIR, "service-manifest.schema.json"));
 const envelopeSchema = readJson(join(DIR, "event-envelope.schema.json"));
-const PROJECTS = ["ASAA", "JARVIS", "TEMPLATES", "CONFIGURATION", "CLOUD"];
+const PROJECTS = ["ASAA", "JARVIS", "CONFIGURATION", "CLOUD"];
 const byCode = (code) => registry.projects.find((p) => p.code === code);
 
 test("registry is valid against the vendored registry schema", () => {
@@ -34,9 +34,9 @@ test("service ids are unique and every service has a base URL", () => {
   for (const p of registry.projects) for (const s of p.services) assert.ok(s.devBaseUrl || s.localProdBaseUrl, s.service);
 });
 
-test("schema project enums cover every registry project", () => {
+test("schema project enums list exactly the registry projects", () => {
   for (const schema of [manifestSchema.properties.project, envelopeSchema.properties.project]) {
-    for (const code of PROJECTS) assert.ok(schema.enum.includes(code), code);
+    assert.deepEqual([...schema.enum].sort(), [...PROJECTS].sort());
   }
 });
 

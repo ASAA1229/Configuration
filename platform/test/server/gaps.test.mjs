@@ -115,9 +115,10 @@ describe("MFA gating (REQUIRE_PLATFORM_MFA) and session expiry", () => {
   });
   after(async () => { await gated.cleanup(); await kc2.close(); });
 
-  test("a break-glass admin without a linked employee record is not locked out by platform MFA", async () => {
-    const adm = adminToken(kc2);
-    assert.equal((await gated.api("GET", "/admin/employees", { token: adm })).status, 200);
+  test("an admin without a linked employee record needs a second factor too (account-factor.test.mjs has the whole path)", async () => {
+    const r = await gated.api("GET", "/admin/employees", { token: adminToken(kc2) });
+    assert.equal(r.status, 403);
+    assert.equal(r.json.error.code, "mfa_enrollment_required");
   });
   test("employee flow: enrollment required, then verification per session", async () => {
     const mint = (sid) => kc2.mint({ sub: "kc-gate2", roles: ["employee"], email: "gate2@test.invalid", sid, expIn: 100000 });

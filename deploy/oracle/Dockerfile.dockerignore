@@ -1,5 +1,5 @@
 # Build-context filter for deploy/oracle/Dockerfile (BuildKit reads <Dockerfile>.dockerignore). Keeps local data,
-# secrets and tooling output out of the context; the Dockerfile copies only platform/ and two deploy scripts.
+# secrets and tooling output out of the context; the Dockerfile copies only platform/ and the backup scripts.
 **
 !platform/package.json
 !platform/core/**
@@ -9,6 +9,7 @@
 !checks/lib/schema.mjs
 !deploy/ops/backup-lib.mjs
 !deploy/oracle/sqlite-backup.mjs
+!deploy/oracle/backup-crypto.mjs
 **/.data
 **/.env
 **/.env.*

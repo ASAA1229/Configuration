@@ -34,6 +34,15 @@ On `main` with passing automated tests. Not yet confirmed by use on the live sys
 - Registry policy with drift detection, four-eyes policy changes and compliance-based access decisions.
 - Migrations, backup and restore in CI.
 
+### Production safety: built, not switched on
+
+In the repository with passing tests. The live server does not run it yet; the owner steps are in [deploy/PRODUCTION_SAFETY.md](deploy/PRODUCTION_SAFETY.md).
+
+- Backups encrypted with a public key, a copy off the server (upload or pull), a warning when they stop, and a restore test.
+- `/admin/status` and Monitoring show the second-factor, four-eyes and auto-suspend settings. All three stay off until the owner turns them on.
+- With the second factor on, administrators without an employee record need it too. Break-glass is a timed, audited command on the server.
+- A daily check of the live commit and the backups, and browser tests against the mock and the real server in CI, where a skipped test fails the job.
+
 ### Local acceptance pass, 2026-12-29
 
 Every admin and portal page was used in a real browser against the real server code with a test sign-in and test data (config-admin, config-helpdesk, employee; 1280 and 375 px). The fixes were deployed the same evening as `9fcda549`. The workflows have not been repeated signed in on the live system.

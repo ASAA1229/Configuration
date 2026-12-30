@@ -25,6 +25,10 @@ before(async () => {
   kc = await startFakeKeycloak();
   ctx = await startApp({ keycloak: kc, configOverrides: { requireMfa: true } });
   admin = adminToken(kc);
+  // The administrator has no employee record and still needs a second factor.
+  assert.equal((await ctx.api("GET", "/admin/employees", { token: admin })).json.error.code, "mfa_enrollment_required");
+  const en = await ctx.api("POST", "/me/mfa/enroll", { token: admin });
+  assert.equal((await ctx.api("POST", "/me/mfa/confirm", { token: admin, body: { code: code(en.json.secret) } })).status, 200);
   work = mkdtempSync(join(tmpdir(), "cfg-e2e-agent-"));
 });
 after(async () => { await ctx.cleanup(); await kc.close(); rmSync(work, { recursive: true, force: true }); });
@@ -157,7 +161,7 @@ test("employee workflow, end to end", { skip }, async () => {
   assert.ok(rv.json.revoked >= 1);
   assert.equal((await ctx.api("GET", "/portal/me", { token: t1 })).status, 401);
 
-  // 12. emergency recovery: recovery code, admin MFA reset; break-glass admin never locked out
+  // 12. emergency recovery: recovery code, admin MFA reset
   const t3 = emp("sid-e2e-3");
   assert.equal((await ctx.api("GET", "/portal/me", { token: t3 })).json.error.code, "mfa_required");
   const rec = await ctx.api("POST", "/me/mfa/recover", { token: t3, body: { recoveryCode: recoveryCodes[0] } });
@@ -169,7 +173,7 @@ test("employee workflow, end to end", { skip }, async () => {
   assert.equal(reset.status, 200, reset.text);
   const t4 = emp("sid-e2e-4");
   assert.equal((await ctx.api("GET", "/portal/me", { token: t4 })).json.error.code, "mfa_enrollment_required");
-  assert.equal((await A("GET", "/admin/employees")).status, 200, "break-glass admin (no linked employee) is not locked out by MFA gating");
+  assert.equal((await A("GET", "/admin/employees")).status, 200, "the administrator's own verified session is not affected");
 
   // the whole story is in the tamper-evident audit chain
   const v = (await A("GET", "/admin/audit/verify")).json;

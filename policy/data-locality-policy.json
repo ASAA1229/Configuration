@@ -1,7 +1,7 @@
 {
   "schema": "asaa.configuration.data-locality-policy.v1",
   "owner": "ASAA organization owner",
-  "description": "Personal and employee data stays on this laptop. Every service binds to 127.0.0.1 only, no AI or speech provider outside the machine is allowed, and federated identity providers that would send identity data to Google or Microsoft stay disabled. checks/check-data-locality.mjs enforces these rules against the four project repositories without printing any secret values.",
+  "description": "Personal and employee data stays on this laptop. Every service binds to 127.0.0.1 only, no AI or speech provider outside the machine is allowed, and federated identity providers that would send identity data to Google or Microsoft stay disabled. checks/check-data-locality.mjs enforces these rules against the project repositories without printing any secret values.",
   "principles": [
     {
       "id": "DL-1",
@@ -31,14 +31,14 @@
     },
     {
       "id": "DL-AI-JARVIS-GATEWAY",
-      "project": "Templates",
+      "project": "all",
       "source": "AI_PROVIDER / OLLAMA_URL / JARVIS_AI_URL",
-      "requirement": "AI_PROVIDER must be ollama or jarvis; OLLAMA_URL and JARVIS_AI_URL must point to a loopback host",
+      "requirement": "AI_PROVIDER, if set, must be ollama or jarvis; OLLAMA_URL and JARVIS_AI_URL must point to a loopback host",
       "severity": "fail"
     },
     {
       "id": "DL-AI-JARVIS-LOOPBACK",
-      "project": "Portfolio",
+      "project": "all",
       "source": "JARVIS_AI_URL",
       "requirement": "must be unset or point to a loopback host; in a compose file it may also name a service of the same compose project that has no published port and joins no external network (a private model sidecar)",
       "severity": "fail"
@@ -72,15 +72,8 @@
       "severity": "fail"
     },
     {
-      "id": "DL-PAID-FALLBACK-OFF",
-      "project": "Portfolio",
-      "source": "PORTFOLIO_AI_ALLOW_PAID_FALLBACK",
-      "requirement": "must be unset or not equal to true",
-      "severity": "fail"
-    },
-    {
       "id": "DL-OPENAI-KEY-UNSET",
-      "project": "Portfolio",
+      "project": "all",
       "source": "OPENAI_API_KEY",
       "requirement": "must be unset or empty",
       "severity": "fail"

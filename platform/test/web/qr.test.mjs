@@ -94,5 +94,5 @@ test("renderQrSvg builds an attribute-only SVG (no inline style, no script, acce
 test("web pages and modules load the QR code only from same-origin paths", () => {
   const src = readFileSync(new URL("../../web/shared/qr.mjs", import.meta.url), "utf8");
   assert.ok(!/https?:\/\//.test(src.replace(/\/\/.*$/gm, "")), "no remote URL in qr.mjs code");
-  assert.match(readFileSync(new URL("../../web/portal/security.mjs", import.meta.url), "utf8"), /from "\/shared\/qr\.mjs"/);
+  assert.match(readFileSync(new URL("../../web/shared/security-page.mjs", import.meta.url), "utf8"), /from "\/shared\/qr\.mjs"/);
 });

@@ -8745,7 +8745,7 @@
         "tags": [
           "Monitoring"
         ],
-        "summary": "Operational health (as /admin/status) plus readiness checks; status is degraded unless the database, audit chain and signing key are all ok",
+        "summary": "Operational health (as /admin/status) plus readiness checks; status is degraded unless the database, audit chain, signing key and (in production) the scheduled backups are all ok",
         "operationId": "get_admin_monitoring_health",
         "responses": {
           "200": {
@@ -9347,7 +9347,7 @@
         "tags": [
           "Monitoring"
         ],
-        "summary": "Operational status: database, audit chain, integrations, core",
+        "summary": "Operational status: database, audit chain, security settings, scheduled backups, integrations, core; degraded when the database, the audit chain or the backups need attention",
         "operationId": "get_admin_status",
         "responses": {
           "200": {

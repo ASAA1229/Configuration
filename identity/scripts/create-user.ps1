@@ -28,7 +28,7 @@ param(
 
 . (Join-Path $PSScriptRoot 'common.ps1')
 
-$privileged = @('asaa-administrators', 'jarvis-owners', 'portfolio-admins', 'templates-owners', 'hr', 'payroll', 'finance', 'managers', 'auditors')
+$privileged = @('asaa-administrators', 'jarvis-owners', 'hr', 'payroll', 'finance', 'managers', 'auditors')
 $allowedGroups = @('employees') + $privileged
 
 function New-RealmCompliantPassword {

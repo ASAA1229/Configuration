@@ -6,14 +6,14 @@ import { dirname, join } from "node:path";
 import assert from "node:assert/strict";
 import { installDom, Element_, Text_ } from "./dom-shim.mjs";
 import { createMockApi, MOCK_TOTP_CODE } from "../../web/mock/mock-api.mjs";
-import { groupSecret, normalizeTotp, normalizeRecovery, isOtpauthUri, mfaStage } from "../../web/portal/mfa-logic.mjs";
+import { groupSecret, normalizeTotp, normalizeRecovery, isOtpauthUri, mfaStage } from "../../web/shared/mfa-logic.mjs";
 import { can, ROLE_ADMIN, ROLE_HELPDESK, ROLE_EMPLOYEE } from "../../web/shared/roles.mjs";
 
 installDom();
 // Browser modules import "/shared/..." (site-absolute); map that to platform/web/shared for node.
 const SHARED = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "web", "shared") + "/").href;
 register("data:text/javascript," + encodeURIComponent(`export async function resolve(s, c, n) { return s.startsWith("/shared/") ? n(${JSON.stringify(SHARED)} + s.slice(8), c) : n(s, c); }`));
-const { securityPage } = await import("../../web/portal/security.mjs");
+const { securityPage } = await import("../../web/shared/security-page.mjs");
 
 const claims = (sub, roles) => ({ sub, name: sub, realm_access: { roles } });
 const ADMIN = claims("e-1001", [ROLE_ADMIN]);

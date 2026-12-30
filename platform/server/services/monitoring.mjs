@@ -1,13 +1,13 @@
 // Fleet monitoring summaries and operational status.
 
 import { all, one, schemaVersion } from "../db.mjs";
-import { configSummary } from "../config.mjs";
+import { configSummary, securityPosture } from "../config.mjs";
 import { coreStatus } from "../core-adapter.mjs";
 import { deviceCompliance } from "./access.mjs";
 
 const PASSING = ["pass", "passed", "ok", "compliant"];
 
-export function createMonitoringService({ db, audit, config, devices, policies, keycloak, asaa, startedAt, now = () => new Date() }) {
+export function createMonitoringService({ db, audit, config, devices, policies, backups, keycloak, asaa, startedAt, now = () => new Date() }) {
   function fleetSummary() {
     const byStatus = Object.fromEntries(all(db, "SELECT status, COUNT(*) AS n FROM devices GROUP BY status").map((r) => [r.status, r.n]));
     const rows = all(db, "SELECT * FROM devices WHERE status = 'approved'");
@@ -59,12 +59,15 @@ export function createMonitoringService({ db, audit, config, devices, policies, 
     let dbOk = true;
     try { one(db, "SELECT 1"); } catch { dbOk = false; }
     const chain = audit.verify();
+    const backup = backups.health();
     return {
-      status: dbOk && chain.ok ? "ok" : "degraded",
+      status: dbOk && chain.ok && backup.ok ? "ok" : "degraded",
       startedAt,
       uptimeSeconds: Math.round((Date.now() - Date.parse(startedAt)) / 1000),
       database: { ok: dbOk, schemaVersion: schemaVersion(db) },
       auditChain: chain,
+      security: securityPosture(config),
+      backup,
       integrations: { ...configSummary(config), keycloakAdminActive: keycloak.configured, asaa: asaa.configured ? "enabled" : "disabled (NOT_YET_AVAILABLE)" },
       core: coreStatus(),
     };

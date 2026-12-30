@@ -4,7 +4,7 @@ import { h, replaceChildren, fmtDate, fmtAgo, titleCase } from "/shared/dom.mjs"
 import { brand, initTheme, toast, toastError, badge, simpleTable } from "/shared/ui.mjs";
 import { checkLabel, count as plural } from "/shared/wording.mjs";
 import { describeError } from "/shared/api.mjs";
-import { securityPage } from "./security.mjs";
+import { securityPage } from "/shared/security-page.mjs";
 import { actionFor, filterCatalog, defaultVersionId, hintFor, complianceSummary } from "./logic.mjs";
 
 const root = document.getElementById("root");

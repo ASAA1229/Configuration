@@ -770,6 +770,85 @@
       },
       "prevEntryHash": "f2544c59907d2ae475570661d345f2dd23571f9b5db3ba115116d94ba5a55a1f",
       "entryHash": "dc673e104c74e19a56aa4b8d15fe083d3b3ce02e0ee25d3085e93210aded3f1f"
+    },
+    {
+      "seq": 60,
+      "file": "policy/approved-dependencies.json",
+      "sha256": "5c631fc5c692d17b3c7749c3d9ff483e2496a588480d26a784f9ebdf77824d9e",
+      "action": "snapshot",
+      "reason": "dependency snapshot refreshed",
+      "approvalId": "APPROVAL-2026-12-29-002",
+      "actor": "Claude Code (owner delegate)",
+      "recordedAt": "2026-12-30T17:27:51.583Z",
+      "details": {
+        "added": 0,
+        "removed": 64,
+        "specChanged": 0,
+        "occurrenceChanged": 0,
+        "entries": 74
+      },
+      "prevEntryHash": "dc673e104c74e19a56aa4b8d15fe083d3b3ce02e0ee25d3085e93210aded3f1f",
+      "entryHash": "cf7bb9089022d4f180a21cf89a48a9986030743eb54a74a1021aa89477b58301"
+    },
+    {
+      "seq": 61,
+      "file": "policy/install-import-policy.json",
+      "sha256": "35ee5ed0d9ee500c0f6ba8c74c8b8fc56f8a48ec3532501ff2c634453a40fefb",
+      "action": "record",
+      "reason": "Templates and Portfolio removed from scope: the owner ended both projects on 2026-12-30; recorded by Claude Code as the owner's delegate",
+      "approvalId": null,
+      "actor": "Claude Code (owner delegate)",
+      "recordedAt": "2026-12-30T17:27:52.254Z",
+      "prevEntryHash": "cf7bb9089022d4f180a21cf89a48a9986030743eb54a74a1021aa89477b58301",
+      "entryHash": "eda6d4136aa3058db83b37dc6e1772433c7af87a44cad4e9a2e514988a7b5d8e"
+    },
+    {
+      "seq": 62,
+      "file": "policy/data-locality-policy.json",
+      "sha256": "d9f37441b37666c90b5fa4fdd3e1ee0cee4edd0c410be7b7229200b850b11c1f",
+      "action": "record",
+      "reason": "Templates and Portfolio removed from scope: the owner ended both projects on 2026-12-30; recorded by Claude Code as the owner's delegate",
+      "approvalId": null,
+      "actor": "Claude Code (owner delegate)",
+      "recordedAt": "2026-12-30T17:27:52.947Z",
+      "prevEntryHash": "eda6d4136aa3058db83b37dc6e1772433c7af87a44cad4e9a2e514988a7b5d8e",
+      "entryHash": "3806d7713b744b670174987f2496ada83a9b332308b5892573a13d0d1750a594"
+    },
+    {
+      "seq": 63,
+      "file": "policy/audit-policy.json",
+      "sha256": "c230eb727f6c9ff6ffb63a0d70fb8f7d3ac94d63917d03de443b3426bc797feb",
+      "action": "record",
+      "reason": "Templates and Portfolio removed from scope: the owner ended both projects on 2026-12-30; recorded by Claude Code as the owner's delegate",
+      "approvalId": null,
+      "actor": "Claude Code (owner delegate)",
+      "recordedAt": "2026-12-30T17:27:53.835Z",
+      "prevEntryHash": "3806d7713b744b670174987f2496ada83a9b332308b5892573a13d0d1750a594",
+      "entryHash": "4bcc9ba5c9e40d998db1dac483ffbd9fd06b84118be447efb53d0eff69d675fb"
+    },
+    {
+      "seq": 64,
+      "file": "identity/realm/asaa-realm.json",
+      "sha256": "687c30e2ba966186c3dcea13548138d25d56243162481f7fec37735e5b627841",
+      "action": "record",
+      "reason": "Templates and Portfolio removed from scope: the owner ended both projects on 2026-12-30; recorded by Claude Code as the owner's delegate",
+      "approvalId": null,
+      "actor": "Claude Code (owner delegate)",
+      "recordedAt": "2026-12-30T17:27:54.807Z",
+      "prevEntryHash": "4bcc9ba5c9e40d998db1dac483ffbd9fd06b84118be447efb53d0eff69d675fb",
+      "entryHash": "ddbfce40b98cb766ba1d2587647c57ba66b549d959ed8a1375bd64fc2e9d76d0"
+    },
+    {
+      "seq": 65,
+      "file": "environments/base.json",
+      "sha256": "71ed1602c2f291ab3faec3e7a7470f5f3f96756d76efe5827ef5401e7ea47ec8",
+      "action": "record",
+      "reason": "Templates and Portfolio removed from scope: the owner ended both projects on 2026-12-30; recorded by Claude Code as the owner's delegate",
+      "approvalId": null,
+      "actor": "Claude Code (owner delegate)",
+      "recordedAt": "2026-12-30T17:27:55.895Z",
+      "prevEntryHash": "ddbfce40b98cb766ba1d2587647c57ba66b549d959ed8a1375bd64fc2e9d76d0",
+      "entryHash": "a54f670ebc46dc2321f398caed08daa2a35a30e20fb4ac7e19054fef5f648903"
     }
   ]
 }

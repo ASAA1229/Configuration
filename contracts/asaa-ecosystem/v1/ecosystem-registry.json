@@ -31,24 +31,6 @@
       ]
     },
     {
-      "code": "TEMPLATES",
-      "repository": "https://github.com/ASAA1229/Templates",
-      "classification": "Professional",
-      "services": [
-        {
-          "service": "templates-api",
-          "localProdBaseUrl": "http://127.0.0.1:8201",
-          "devBaseUrl": "http://127.0.0.1:4000",
-          "manifestPath": "/.well-known/asaa-service"
-        },
-        {
-          "service": "templates-web",
-          "localProdBaseUrl": "http://127.0.0.1:8200",
-          "devBaseUrl": "http://127.0.0.1:5000"
-        }
-      ]
-    },
-    {
       "code": "CONFIGURATION",
       "repository": "https://github.com/ASAA1229/Configuration",
       "classification": "Professional",

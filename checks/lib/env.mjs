@@ -13,7 +13,6 @@ export const WORKSPACE_ROOT = process.env.ASAA_WORKSPACE_ROOT ? resolve(process.
 export const PROJECT_REPOS = [
   { name: "ASAA", path: join(WORKSPACE_ROOT, "ASAA") },
   { name: "JARVIS", path: join(WORKSPACE_ROOT, "JARVIS") },
-  { name: "Templates", path: join(WORKSPACE_ROOT, "Templates") },
   { name: "cloud", path: join(WORKSPACE_ROOT, "cloud") },
 ];
 

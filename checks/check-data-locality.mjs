@@ -1,4 +1,4 @@
-// Checks the four project repositories against policy/data-locality-policy.json.
+// Checks the project repositories against policy/data-locality-policy.json.
 // Read-only. Reports key names and pass/fail only. Values are never printed.
 // Usage: node checks/check-data-locality.mjs
 
@@ -23,7 +23,6 @@ export const RULE_FOR_KEY = {
   JARVIS_ALLOW_CLOUD_SPEECH: "DL-CLOUD-SPEECH-OFF",
   JARVIS_SITE_GATEWAY_ALLOW_CLOUD: "DL-CLOUD-SITE-GATEWAY-OFF",
   JARVIS_AI_ALLOW_REMOTE: "DL-AI-JARVIS-LOOPBACK",
-  PORTFOLIO_AI_ALLOW_PAID_FALLBACK: "DL-PAID-FALLBACK-OFF",
   OPENAI_API_KEY: "DL-OPENAI-KEY-UNSET",
   HOST: "DL-BIND-LOOPBACK",
   BIND_HOST: "DL-BIND-LOOPBACK",
@@ -32,7 +31,6 @@ export const RULE_FOR_KEY = {
   ASAA_EVENTS_URL: "DL-BIND-LOOPBACK",
   ASAA_EVENTS_TOKEN_URL: "DL-BIND-LOOPBACK",
   JARVIS_OIDC_ISSUER: "DL-IDP-DISABLED",
-  PORTFOLIO_OIDC_ISSUER: "DL-IDP-DISABLED",
   ASAA_IDENTITY_KEYCLOAK_URL: "DL-IDP-DISABLED",
 };
 const ENFORCED_RULES = new Set([...Object.values(RULE_FOR_KEY), "DL-IDP-DISABLED"]);
@@ -42,10 +40,8 @@ function ruleForLabel(label) {
   if (label.includes("realm identityProvider") || label.includes("realm self-registration")) return "DL-IDP-DISABLED";
   if (label.includes("published port must be loopback")) return "DL-BIND-LOOPBACK";
   if (label.includes("code default")) {
-    if (label.includes("OLLAMA_URL")) return label.startsWith("JARVIS") ? "DL-AI-OLLAMA" : "DL-AI-JARVIS-GATEWAY";
-    if (label.includes("JARVIS_AI_URL") || label.includes("AI_PROVIDER")) return "DL-AI-JARVIS-GATEWAY";
+    if (label.includes("OLLAMA_URL")) return "DL-AI-OLLAMA";
     if (label.includes("CLOUD_ALLOWED_TASKS")) return "DL-CLOUD-ALLOWED-TASKS";
-    if (label.includes("paid fallback")) return "DL-PAID-FALLBACK-OFF";
   }
   return (key && RULE_FOR_KEY[key]) ?? "DL";
 }
@@ -56,14 +52,13 @@ const TRUTHY = new Set(["1", "true", "yes", "on"]);
 // Keys whose value, when set, must point to a loopback host.
 const LOOPBACK_URL_KEYS = new Set([
   "OLLAMA_URL", "JARVIS_AI_URL", "JARVIS_AI_BASE_URL", "JARVIS_CLOUD_OPENAI_BASE_URL", "JARVIS_CLOUD_ANTHROPIC_BASE_URL",
-  "ASAA_EVENTS_URL", "ASAA_EVENTS_TOKEN_URL", "JARVIS_OIDC_ISSUER", "PORTFOLIO_OIDC_ISSUER", "ASAA_IDENTITY_KEYCLOAK_URL",
+  "ASAA_EVENTS_URL", "ASAA_EVENTS_TOKEN_URL", "JARVIS_OIDC_ISSUER", "ASAA_IDENTITY_KEYCLOAK_URL",
 ]);
 // Keys that must be empty or off.
 const MUST_BE_OFF = new Map([
   ["JARVIS_ALLOW_CLOUD_SPEECH", (v) => !TRUTHY.has(v.toLowerCase())],
   ["JARVIS_SITE_GATEWAY_ALLOW_CLOUD", (v) => v === "" || v.toLowerCase() === "false"],
   ["JARVIS_AI_ALLOW_REMOTE", (v) => !TRUTHY.has(v.toLowerCase())],
-  ["PORTFOLIO_AI_ALLOW_PAID_FALLBACK", (v) => v.toLowerCase() !== "true"],
   ["JARVIS_CLOUD_ALLOWED_TASKS", (v) => v === ""],
   ["OPENAI_API_KEY", (v) => v === ""],
   ["JARVIS_CLOUD_OPENAI_API_KEY", (v) => v === ""],
@@ -108,7 +103,7 @@ export function run() {
     lines.push(`${ok ? "PASS" : "FAIL"}  ${label}`);
     if (!ok) {
       failures.push(label);
-      const repo = /^(ASAA|JARVIS|Templates|Portfolio)\b/.exec(label)?.[1] ?? null;
+      const repo = PROJECT_REPOS.find((r) => new RegExp(`^${r.name}\\b`).test(label))?.name ?? null;
       const rule = ruleForLabel(label);
       const severity = (policy.rules.find((r) => r.id === rule)?.severity ?? "fail") === "fail" ? "error" : "warning";
       findings.push(createFinding({ code: "DL-VIOLATION", severity, repo, subject: label, policyRule: rule, message: label, remediation: policy.rules.find((r) => r.id === rule)?.requirement ?? null }));
@@ -167,9 +162,7 @@ export function run() {
 
     // Code defaults must exist and default to the policy.
     const codeDefaults = {
-      Templates: [["apps/api/src/config/env.ts", "templates-defaults"]],
       JARVIS: [["src/ai/providerRouter.ts", "jarvis-router"], ["src/voice/providers.ts", "jarvis-speech"]],
-      Portfolio: [["src/lib/ai-provider.ts", "portfolio-ai"]],
     }[repo.name] ?? [];
     for (const [rel] of codeDefaults) {
       record(existsSync(join(repo.path, rel)), `${repo.name} code-default file present: ${rel}`);
@@ -177,17 +170,7 @@ export function run() {
   }
 
   lines.push("--- code defaults");
-  const templatesEnv = join(PROJECT_REPOS[2].path, "apps", "api", "src", "config", "env.ts");
-  if (existsSync(templatesEnv)) {
-    const src = stripBom(readFileSync(templatesEnv, "utf8"));
-    const ollama = /OLLAMA_URL:\s*z\.string\(\)\.url\(\)\.default\("([^"]+)"\)/.exec(src);
-    const jarvis = /JARVIS_AI_URL:\s*z\.string\(\)\.url\(\)\.default\("([^"]+)"\)/.exec(src);
-    const provider = /AI_PROVIDER:\s*z\.enum\(\[([^\]]+)\]\)\.default\("([^"]+)"\)/.exec(src);
-    record(!!ollama && isLoopbackUrl(ollama[1]), "Templates code default OLLAMA_URL is loopback");
-    record(!!jarvis && isLoopbackUrl(jarvis[1]), "Templates code default JARVIS_AI_URL is loopback");
-    record(!!provider && ["ollama", "jarvis"].includes(provider[2]), "Templates code default AI_PROVIDER is ollama or jarvis");
-  }
-  const jarvisRouter = join(PROJECT_REPOS[1].path, "src", "ai", "providerRouter.ts");
+  const jarvisRouter = join(PROJECT_REPOS.find((r) => r.name === "JARVIS").path, "src", "ai", "providerRouter.ts");
   if (existsSync(jarvisRouter)) {
     const src = stripBom(readFileSync(jarvisRouter, "utf8"));
     const ollamaLine = src.split(/\r?\n/).find((line) => line.includes("env['OLLAMA_URL']")) ?? "";
@@ -195,11 +178,6 @@ export function run() {
     record(literals.length > 0 && literals.every(isLoopbackUrl), "JARVIS code default OLLAMA_URL is loopback");
     const tasks = /JARVIS_CLOUD_ALLOWED_TASKS'\]\s*\|\|\s*'([^']*)'/.exec(src);
     record(!!tasks && tasks[1] === "", "JARVIS code default JARVIS_CLOUD_ALLOWED_TASKS is empty");
-  }
-  const portfolioProvider = join(PROJECT_REPOS[3].path, "src", "lib", "ai-provider.ts");
-  if (existsSync(portfolioProvider)) {
-    const src = stripBom(readFileSync(portfolioProvider, "utf8"));
-    record(/PORTFOLIO_AI_ALLOW_PAID_FALLBACK"\]\s*===\s*"true"/.test(src), "Portfolio paid fallback is opt-in only");
   }
 
   lines.push("--- identity (configuration project)");

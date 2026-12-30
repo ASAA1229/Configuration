@@ -12,8 +12,14 @@ const PARTS = {
   Database: ["Database", "Stores employees, devices, policies and packages."],
   "Audit chain": ["Audit record", "Checks that no past audit entry was changed or removed."],
   "Signing key": ["Signing key", "Signs policies so that devices can trust them."],
+  Backups: ["Backups", "Copies the database and keys every day, encrypted, to a place off this server."],
   "Identity provider": ["Sign-in service", "Signs people in."],
 };
+const SETTINGS = [
+  ["requirePlatformMfa", "Second factor required", "REQUIRE_PLATFORM_MFA"],
+  ["policyApprovalRequired", "Policy changes need a second administrator", "POLICY_APPROVAL_REQUIRED"],
+  ["autoSuspendOnTamper", "Suspend a device that reports tampering", "AUTO_SUSPEND_ON_TAMPER"],
+];
 const PROVIDERS = { keycloak: "Keycloak is configured", oidc: "Company sign-in is configured", not_configured: "No sign-in service is configured" };
 
 export function healthBody(d) {
@@ -21,7 +27,17 @@ export function healthBody(d) {
   const names = bad.map((c) => (PARTS[c.name] ?? [c.name])[0]).join(", ");
   return h("div", { class: "stack" },
     h("div", { class: `alert ${good ? "ok" : "bad"} row between` }, h("div", {}, h("strong", {}, good ? "Everything is working." : names ? `Needs attention: ${names}.` : "The server reports a problem."), h("div", { class: "small" }, d.checkedAt ? ["Checked ", timeEl(d.checkedAt)] : "")), badge(d.status)),
-    simpleTable("Parts of the platform", ["Part", "Status", "Detail"], parts.map((c) => { const [name, about] = PARTS[c.name] ?? [c.name, null]; return [h("div", {}, h("strong", {}, name), about ? h("div", { class: "small muted" }, about) : null), badge(c.status), PROVIDERS[c.detail] ?? c.detail ?? (c.status === "up" ? "No problem found" : "Not working")]; })));
+    simpleTable("Parts of the platform", ["Part", "Status", "Detail"], parts.map((c) => { const [name, about] = PARTS[c.name] ?? [c.name, null]; return [h("div", {}, h("strong", {}, name), about ? h("div", { class: "small muted" }, about) : null), badge(c.status), PROVIDERS[c.detail] ?? c.detail ?? (c.status === "up" ? "No problem found" : "Not working")]; })),
+    d.security ? securitySettings(d.security) : null);
+}
+
+// The switches are set in the server's environment, so this only shows them.
+function securitySettings(s) {
+  const why = (setting) => (s.warnings ?? []).find((w) => w.setting === setting)?.message;
+  const rows = SETTINGS.map(([key, label, setting]) => [h("strong", {}, label), badge(s[key] ? "on" : "off", s[key] ? "ok" : "warn"), why(setting) ?? "No problem found"]);
+  const source = why("MFA_SOURCE");
+  if (source) rows.push([h("strong", {}, "Where the second factor is checked"), badge("problem", "bad"), source]);
+  return simpleTable("Security settings", ["Setting", "Status", "Detail"], rows);
 }
 
 export const TABS = ["health", "devices", "security", "activity"];
