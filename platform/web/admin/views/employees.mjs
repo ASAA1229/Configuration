@@ -1,8 +1,10 @@
 // Employees: onboarding, suspension (access revoked, devices flagged), departments, assignments.
+import { waitingNotice } from "./identity-queue.mjs";
 import { h } from "/shared/dom.mjs";
-import { dataTable, badge, formDialog, openDialog, tabs, toast } from "/shared/ui.mjs";
+import { dataTable, badge, formDialog, openDialog, tabs, toast, simpleTable, actionsDialog, copyText } from "/shared/ui.mjs";
+import { count } from "/shared/wording.mjs";
 import { fmtAgo, fmtDate } from "/shared/dom.mjs";
-import { pageHead, btn, run, kv } from "./util.mjs";
+import { pageHead, btn, run, kv, historyButton } from "./util.mjs";
 
 async function departmentOptions(api) {
   const { items } = await api.list("/admin/departments", { pageSize: 500 });
@@ -14,6 +16,7 @@ export async function render(ctx) {
   const mock = Boolean(ctx.config.mock); // the TEST DATA mock also stores a job title and lets the email change; the server does not
   const departments = await departmentOptions(api);
 
+  const waiting = waitingNotice(ctx); // read again whenever the list is
   const departmentChoices = mock ? departments : [{ value: "", label: "No department" }, ...departments];
 
   const addEmployee = () => formDialog({
@@ -41,11 +44,11 @@ export async function render(ctx) {
     ],
     intro: mock ? undefined : `${row.email}. The work email links this record to the sign-in account and cannot be changed here.`,
     onSubmit: (v) => api.put(`/admin/employees/${row.id}`, mock ? v : { ...v, departmentId: v.departmentId || null }),
-  }).then((r) => r && table.reload());
+  }).then((r) => { if (r) { toast(`${row.name}: changes saved.`); table.reload(); } });
 
   async function suspend(row) {
     const ok = await ctx.confirm({ title: `Suspend ${row.name}?`, danger: true, confirmLabel: "Suspend employee",
-      message: `${row.name} will lose access immediately and their ${row.deviceCount} device(s) will be flagged. You can reactivate them later.` });
+      message: `${row.name} will lose access immediately and their ${count(row.deviceCount ?? 0, "device")} will be flagged. You can reactivate them later.` });
     if (!ok) return;
     await run(() => api.post(`/admin/employees/${row.id}/suspend`), {
       ok: (r) => `${row.name} suspended. Access revoked; ${r?.devicesFlagged ?? 0} device(s) flagged.`,
@@ -60,7 +63,8 @@ export async function render(ctx) {
   }
   async function onboard(row) {
     const r = await run(() => api.post(`/admin/employees/${row.id}/onboard`), { ok: `${row.name} onboarded and active. Share the one-time enrollment token with them.`, after: () => table.reload() });
-    if (r?.enrollmentToken) openDialog({ title: "Enrollment token (shown once)", body: h("div", { class: "stack" }, h("p", {}, "Give this one-time token to the employee. It expires at " + fmtDate(r.enrollmentToken.expiresAt) + "."), h("code", { id: "onboard-token" }, r.enrollmentToken.token), h("p", { class: "small muted" }, "The employee must also enroll an authenticator app in the portal under Security.")) });
+    if (r?.enrollmentToken) openDialog({ title: "Enrollment token (shown once)", actions: [btn("Copy token", async () => { toast((await copyText(r.enrollmentToken.token)) ? "Token copied." : "Copy failed. Select the text and copy it manually."); }, { kind: "primary", sm: false })],
+      body: h("div", { class: "stack" }, h("p", {}, "Give this one-time token to the employee. It expires at " + fmtDate(r.enrollmentToken.expiresAt) + "."), h("code", { id: "onboard-token", class: "token-box", tabindex: "0" }, r.enrollmentToken.token), h("p", { class: "small muted" }, "The employee must also enroll an authenticator app in the portal under Security.")) });
   }
   async function offboard(row) {
     if (!(await ctx.confirm({ title: `Offboard ${row.name}?`, danger: true, confirmLabel: "Offboard", typeToConfirm: row.name,
@@ -68,8 +72,8 @@ export async function render(ctx) {
     await run(() => api.post(`/admin/employees/${row.id}/offboard`, { reason: "Offboarding from admin console" }), { ok: (r) => `${row.name} offboarded. ${Array.isArray(r?.devicesRevoked) ? r.devicesRevoked.length : r?.devicesRevoked ?? 0} device(s) revoked.`, after: () => table.reload() });
   }
   async function resetMfa(row) {
-    if (!(await ctx.confirm({ title: `Reset MFA for ${row.name}?`, danger: true, confirmLabel: "Reset MFA", message: "Removes their authenticator and recovery codes. They must enroll again before using the portal." }))) return;
-    await run(() => api.post(`/admin/employees/${row.id}/mfa/reset`), { ok: `MFA reset for ${row.name}. They must enroll a new authenticator.` });
+    if (!(await ctx.confirm({ title: `Reset the authenticator of ${row.name}?`, danger: true, confirmLabel: "Reset authenticator", message: "Removes their authenticator and recovery codes. They must enroll again before using the portal." }))) return;
+    await run(() => api.post(`/admin/employees/${row.id}/mfa/reset`), { ok: `Authenticator reset for ${row.name}. They must enroll a new authenticator.` });
   }
   async function revokeSessions(row) {
     if (!(await ctx.confirm({ title: `Revoke all sessions for ${row.name}?`, danger: true, confirmLabel: "Revoke sessions", message: "Signs this person out everywhere." }))) return;
@@ -109,36 +113,45 @@ export async function render(ctx) {
         })));
       }
     }
-    const actions = [];
+    const actions = [historyButton(ctx, e.id, () => dlg.close())].filter(Boolean);
     if (can("enrollment.issue") && tokenStatuses.includes(e.status)) actions.push(btn("Issue enrollment token", () => { dlg.close(); ctx.go(`#/enrollment?employee=${encodeURIComponent(e.id)}`); }, { kind: "primary", sm: false }));
     const { close, dialog } = openDialog({ title: e.name, body, wide: true, actions });
     const dlg = { close };
     return dialog;
   }
 
+  // Less common and security-related actions, each with what it does.
+  function moreButton(row) {
+    const items = [
+      can("employee.activate") && ["created", ...(mock ? ["deactivated"] : [])].includes(row.status) ? { label: "Activate", help: "Lets the person sign in, without issuing a device token.", run: () => activate(row) } : null,
+      can("employee.mfa_reset") ? { label: "Reset authenticator", help: "For a lost or new phone. They set up a new authenticator before using the portal again.", danger: true, run: () => resetMfa(row) } : null,
+      can("employee.sessions_revoke") ? { label: "Sign out everywhere", help: "Ends every open session. They can sign in again.", danger: true, run: () => revokeSessions(row) } : null,
+      can("employee.suspend") && row.status === "active" ? { label: "Suspend", help: "Blocks access for now. You can activate them again later.", danger: true, run: () => suspend(row) } : null,
+      can("employee.offboard") && row.status !== "deactivated" ? { label: "Offboard", help: "For someone who is leaving: ends access, removes their devices and authenticator.", danger: true, run: () => offboard(row) } : null,
+      can("employee.deactivate") && row.status !== "deactivated" ? { label: "Deactivate", help: "Closes the record and blocks their devices, but does not remove them.", danger: true, run: () => deactivate(row) } : null,
+      can("employee.delete") && row.status === "deactivated" ? { label: "Delete", help: "Permanently removes the record.", danger: true, run: () => remove(row) } : null,
+    ].filter(Boolean);
+    return items.length ? [h("button", { type: "button", class: "btn sm", "aria-haspopup": "dialog", "aria-label": `More actions for ${row.name}`, onclick: () => actionsDialog(row.name, items) }, "More")] : [];
+  }
+
   const table = dataTable({
     caption: "Employees", searchLabel: "Search employees",
     filters: [{ name: "status", label: "Status", options: ["active", "created", "suspended", "deactivated"] }, { name: "departmentId", label: "Department", options: departments }],
     columns: [
-      { label: "Name", render: (r) => h("div", {}, h("strong", {}, r.name), h("div", { class: "small muted" }, r.title ?? "")) },
+      { label: "Name", render: (r) => h("div", {}, h("strong", {}, r.name), r.title ? h("div", { class: "small muted" }, r.title) : null) },
       { label: "Email", key: "email" }, { label: "Department", key: "department" },
       { label: "Status", render: (r) => badge(r.status) }, { label: "Devices", key: "deviceCount" },
     ],
-    load: ({ q, filters, page, pageSize }) => api.list("/admin/employees", { q, status: filters.status, departmentId: filters.departmentId, page, pageSize }),
+    load: ({ q, filters, page, pageSize }) => { waiting.refresh(); return api.list("/admin/employees", { q, status: filters.status, departmentId: filters.departmentId, page, pageSize }); },
     rowActions: (row) => [
       btn("View", () => detail(row)),
       can("employee.update") ? btn("Edit", () => editEmployee(row)) : null,
       can("enrollment.issue") && tokenStatuses.includes(row.status) ? btn("Issue token", () => ctx.go(`#/enrollment?employee=${encodeURIComponent(row.id)}`)) : null,
       can("employee.onboard") && row.status === "created" ? btn("Onboard", () => onboard(row), { kind: "primary" }) : null,
-      can("employee.mfa_reset") ? btn("Reset MFA", () => resetMfa(row)) : null,
-      can("employee.sessions_revoke") ? btn("Revoke sessions", () => revokeSessions(row), { kind: "danger" }) : null,
-      can("employee.offboard") && row.status !== "deactivated" ? btn("Offboard", () => offboard(row), { kind: "danger" }) : null,
-      can("employee.suspend") && row.status === "active" ? btn("Suspend", () => suspend(row), { kind: "danger" }) : null,
-      can("employee.activate") && ["suspended", "created", ...(mock ? ["deactivated"] : [])].includes(row.status) ? btn("Activate", () => activate(row)) : null,
-      can("employee.deactivate") && row.status !== "deactivated" ? btn("Deactivate", () => deactivate(row), { kind: "danger" }) : null,
-      can("employee.delete") && row.status === "deactivated" ? btn("Delete", () => remove(row), { kind: "danger" }) : null,
+      can("employee.activate") && row.status === "suspended" ? btn("Activate", () => activate(row), { kind: "primary" }) : null,
+      ...moreButton(row),
     ],
-    emptyText: "No employees match.",
+    emptyText: "No employees yet. Choose Add employee to start.",
   });
   // Deep-link: #/employees?status=suspended is not needed; keep default.
 
@@ -147,12 +160,11 @@ export async function render(ctx) {
     const manage = can("department.manage") && !mock;
     return h("div", { class: "stack" },
       can("department.manage") ? btn("Add department", () => formDialog({ title: "Add department", fields: [{ name: "name", label: "Department name", required: true }], onSubmit: (v) => api.post("/admin/departments", v) }).then((r) => { if (r) { toast("Department added."); ctx.refresh(); } }), { kind: "primary", sm: false }) : null,
-      h("div", { class: "table-wrap" }, h("table", {}, h("caption", {}, "Departments"), h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Name"), h("th", { scope: "col" }, "Employees"), manage ? h("th", { scope: "col" }, "Actions") : null)),
-        h("tbody", {}, items.map((d) => h("tr", {}, h("td", {}, d.name), h("td", {}, d.employeeCount ?? "—"), manage ? h("td", { class: "actions" }, h("div", { class: "row" },
+      simpleTable("Departments", ["Name", "Employees", ...(manage ? ["Actions"] : [])], items.map((d) => [h("strong", {}, d.name), String(d.employeeCount ?? "—"), ...(manage ? [h("div", { class: "row" },
           btn("Rename", () => formDialog({ title: `Rename ${d.name}`, fields: [{ name: "name", label: "Department name", required: true, value: d.name }], onSubmit: (v) => api.patch(`/admin/departments/${d.id}`, v) }).then((r) => { if (r) { toast("Department renamed."); ctx.refresh(); } })),
-          btn("Delete", async () => { if (await ctx.confirm({ title: `Delete ${d.name}?`, danger: true, confirmLabel: "Delete", message: "Only a department without employees can be deleted." })) await run(() => api.del(`/admin/departments/${d.id}`), { ok: "Department deleted.", after: () => ctx.refresh() }); }, { kind: "danger" }))) : null))))));
+          btn("Delete", async () => { if (await ctx.confirm({ title: `Delete ${d.name}?`, danger: true, confirmLabel: "Delete", message: "Only a department without employees can be deleted." })) await run(() => api.del(`/admin/departments/${d.id}`), { ok: "Department deleted.", after: () => ctx.refresh() }); }, { kind: "danger" }))] : [])]), "No departments yet."));
   };
 
   return h("div", {}, pageHead("Employees", "Onboard people, issue enrollment, and suspend access.", can("employee.create") ? btn("Add employee", addEmployee, { kind: "primary", sm: false }) : null),
-    tabs([{ label: "People", render: () => table.el }, { label: "Departments", render: deptTab }]));
+    tabs([{ label: "People", render: () => h("div", {}, waiting.el, table.el) }, { label: "Departments", render: deptTab }]));
 }

@@ -1,5 +1,5 @@
 // Enrollment: issue a one-time enrollment token for an employee, then approve the device that registers with it.
-import { h, fmtDate } from "/shared/dom.mjs";
+import { h, fmtDate, timeEl } from "/shared/dom.mjs";
 import { dataTable, badge, formField, openDialog, copyText, toast, toastError } from "/shared/ui.mjs";
 import { pageHead, btn, card } from "./util.mjs";
 import { deviceActionButtons } from "./devices.mjs";
@@ -15,7 +15,7 @@ export async function render(ctx) {
 
   const pending = dataTable({
     caption: "Devices waiting for approval", searchable: false, pageSize: 5,
-    columns: [{ label: "Device", key: "name" }, { label: "Owner", key: "ownerName" }, { label: "OS", render: (r) => `${r.os} ${r.osVersion}` }, { label: "Enrolled", render: (r) => fmtDate(r.enrolledAt) }, { label: "Status", render: (r) => badge(r.status) }],
+    columns: [{ label: "Device", key: "name" }, { label: "Owner", key: "ownerName" }, { label: "OS", render: (r) => `${r.os} ${r.osVersion}` }, { label: "Enrolled", render: (r) => timeEl(r.enrolledAt) }, { label: "Status", render: (r) => badge(r.status) }],
     load: ({ page, pageSize }) => api.list("/admin/devices", { status: "pending", page, pageSize }),
     rowActions: (row, reload) => deviceActionButtons(ctx, row, reload),
     emptyText: "No devices are waiting. After an employee registers with a token, the device appears here.",
@@ -46,6 +46,7 @@ export async function render(ctx) {
     catch (ex) { toastError(ex); err.textContent = ex.message; err.classList.remove("hidden"); } finally { submit.disabled = false; }
   } },
   err, h("div", { class: "field" }, h("label", { for: "enroll-employee" }, "Employee"), sel), exp, submit);
+  if (!people.length) form.prepend(h("div", { class: "alert warn" }, "There is no active employee to issue a token to. ", h("a", { href: "#/employees" }, "Add or activate one first"), "."));
 
   return h("div", { class: "stack" },
     pageHead("Enrollment", "Onboarding flow: add the employee, issue a token, then approve the device they register."),

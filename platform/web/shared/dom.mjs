@@ -69,6 +69,26 @@ export function fmtDate(iso) {
   return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
+// A <time> element: the date and time, with seconds and time zone on hover.
+export function timeEl(iso) {
+  const d = new Date(iso ?? NaN);
+  if (Number.isNaN(d.getTime())) return h("span", {}, "—");
+  return h("time", { datetime: d.toISOString(), title: fmtExact(iso) }, fmtDate(iso));
+}
+
+export function fmtExact(iso) {
+  const d = new Date(iso ?? NaN);
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString(undefined, { dateStyle: "full", timeStyle: "long" });
+}
+
+export function fmtDuration(seconds) {
+  if (!Number.isFinite(seconds)) return "—";
+  const m = Math.floor(seconds / 60), hrs = Math.floor(m / 60), d = Math.floor(hrs / 24);
+  if (d) return `${d} d ${hrs % 24} h`;
+  if (hrs) return `${hrs} h ${m % 60} min`;
+  return m ? `${m} min` : "less than a minute";
+}
+
 export function fmtAgo(iso, now = Date.now()) {
   if (!iso) return "never";
   const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));

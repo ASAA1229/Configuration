@@ -59,12 +59,21 @@ export function createEmployeeService({ db, audit, keycloak, sessionIdleMinutes 
     return keycloak.logoutUser(userId);
   }
 
-  async function applyIdp(emp, actions, actor) {
+  // Runs tasks one after another, in the order they were asked for.
+  const queueOf = () => { let tail = Promise.resolve(); return (task) => { const result = tail.then(task); tail = result.catch(() => {}); return result; }; };
+  const oneRun = queueOf();
+  const oneChange = queueOf(); // an administrator's change and a queue run never talk to the provider at the same time
+
+  const applyIdp = (emp, actions, actor) => oneChange(() => applyIdpNow(emp, actions, actor));
+  async function applyIdpNow(emp, actions, actor) {
     if (!actions.length) return { status: "none", actions: [] };
     if (!emp.keycloak_user_id) return { status: "not_linked", actions: [], note: "employee has no Keycloak user id; no identity-provider change was possible" };
     const results = [];
     for (const action of actions) {
-      const id = randomUUID();
+      // One sign-out covers every session, so an unsent one is reused and moves behind a newer disable_user.
+      // The other actions are never merged: their order decides the final state.
+      const open = action === "logout_user" ? one(db, "SELECT id, created_at FROM idp_actions WHERE employee_id = ? AND keycloak_user_id = ? AND action = 'logout_user' AND status <> 'done'", emp.id, emp.keycloak_user_id) : null;
+      const id = open?.id ?? randomUUID();
       let status = "queued";
       let detail = "Keycloak admin credentials are not configured; change queued";
       if (keycloak.configured) {
@@ -77,7 +86,12 @@ export function createEmployeeService({ db, audit, keycloak, sessionIdleMinutes 
           detail = err.message;
         }
       }
-      run(db, "INSERT INTO idp_actions(id, employee_id, keycloak_user_id, action, status, detail, created_at, completed_at) VALUES (?,?,?,?,?,?,?,?)", id, emp.id, emp.keycloak_user_id, action, status, detail, ts(), status === "done" ? ts() : null);
+      tx(db, () => {
+        if (open) run(db, "DELETE FROM idp_actions WHERE id = ?", id); // written again below, at the end of the queue
+        // The account is now on or off as last decided: an older unsent change must not undo that.
+        if (status === "done" && action !== "logout_user") run(db, "UPDATE idp_actions SET status = 'done', detail = 'replaced by a later change', completed_at = ? WHERE keycloak_user_id = ? AND action <> 'logout_user' AND status <> 'done'", ts(), emp.keycloak_user_id);
+        run(db, "INSERT INTO idp_actions(id, employee_id, keycloak_user_id, action, status, detail, created_at, completed_at) VALUES (?,?,?,?,?,?,?,?)", id, emp.id, emp.keycloak_user_id, action, status, detail, open?.created_at ?? ts(), status === "done" ? ts() : null);
+      });
       audit.append({ ...actor, action: `identity.${action}.${status}`, targetType: "employee", targetId: emp.id, detail: { idpActionId: id, detail } });
       results.push({ id, action, status, detail });
     }
@@ -85,21 +99,52 @@ export function createEmployeeService({ db, audit, keycloak, sessionIdleMinutes 
     return { status, actions: results };
   }
 
-  async function flushIdpQueue(actor) {
-    if (!keycloak.configured) throw new ApiError(501, "NOT_YET_AVAILABLE", "Keycloak admin credentials are not configured; queued identity actions cannot be applied");
-    const out = [];
-    for (const q of all(db, "SELECT * FROM idp_actions WHERE status IN ('queued','failed') ORDER BY created_at")) {
-      try {
-        await execIdp(q.action, q.keycloak_user_id);
-        run(db, "UPDATE idp_actions SET status = 'done', detail = 'applied', completed_at = ? WHERE id = ?", ts(), q.id);
-        out.push({ id: q.id, action: q.action, status: "done" });
-      } catch (err) {
-        run(db, "UPDATE idp_actions SET status = 'failed', detail = ? WHERE id = ?", err.message, q.id);
-        out.push({ id: q.id, action: q.action, status: "failed", detail: err.message });
-      }
+  // Unsent changes in the order they were made. Those of deleted employees come first: they are older than anything
+  // recorded for the same account since. rowid is the order of recording (created_at can repeat within a millisecond).
+  const unsentIdpActions = () => [
+    ...all(db, "SELECT *, 1 AS employee_deleted FROM idp_actions_deleted_employees ORDER BY rowid"),
+    ...all(db, "SELECT *, 0 AS employee_deleted FROM idp_actions WHERE status <> 'done' ORDER BY rowid"),
+  ];
+
+  async function sendIdpAction(q, actor) {
+    const table = q.employee_deleted ? "idp_actions_deleted_employees" : "idp_actions";
+    if (!one(db, `SELECT 1 FROM ${table} WHERE id = ? AND status <> 'done'`, q.id)) return null; // settled while this run was waiting
+    if (q.employee_deleted && one(db, "SELECT 1 FROM employees WHERE keycloak_user_id = ? AND status = 'active'", q.keycloak_user_id)) {
+      run(db, "DELETE FROM idp_actions_deleted_employees WHERE id = ?", q.id); // the person was added again and activated
+      return { id: q.id, action: q.action, status: "superseded" };
     }
-    audit.append({ ...actor, action: "identity.queue.flush", detail: { processed: out.length } });
-    return out;
+    try {
+      await execIdp(q.action, q.keycloak_user_id);
+    } catch (err) {
+      run(db, `UPDATE ${table} SET status = 'failed', detail = ? WHERE id = ?`, err.message, q.id);
+      return { id: q.id, action: q.action, status: "failed", detail: err.message };
+    }
+    tx(db, () => {
+      if (q.employee_deleted) run(db, "DELETE FROM idp_actions_deleted_employees WHERE id = ?", q.id);
+      else run(db, "UPDATE idp_actions SET status = 'done', detail = 'applied', completed_at = ? WHERE id = ?", ts(), q.id);
+    });
+    audit.append({ ...actor, action: `identity.${q.action}.done`, targetType: "employee", targetId: q.employee_id, detail: { idpActionId: q.id, detail: "applied" } });
+    return { id: q.id, action: q.action, status: "done" };
+  }
+
+  // Used by the administrator endpoint and by the automatic runs (services/identity-queue.mjs). Runs follow one another.
+  // An automatic run that settles nothing is not audited, so an outage does not fill the audit log.
+  function flushIdpQueue(actor, { automatic = false, shouldStop = () => false } = {}) {
+    if (!keycloak.configured) throw new ApiError(501, "NOT_YET_AVAILABLE", "Keycloak admin credentials are not configured; queued identity actions cannot be applied");
+    return oneRun(async () => {
+      const out = [];
+      const failedAccounts = new Set();
+      for (const q of unsentIdpActions()) {
+        if (shouldStop()) break;
+        if (failedAccounts.has(q.keycloak_user_id)) continue; // keep the order of changes to one account
+        const r = await oneChange(() => (shouldStop() ? null : sendIdpAction(q, actor)));
+        if (!r) continue;
+        if (r.status === "failed") failedAccounts.add(q.keycloak_user_id);
+        out.push(r);
+      }
+      if (!automatic || out.some((r) => r.status !== "failed")) audit.append({ ...actor, action: "identity.queue.flush", detail: { processed: out.length } });
+      return out;
+    });
   }
 
   // ----- employees
@@ -158,6 +203,8 @@ export function createEmployeeService({ db, audit, keycloak, sessionIdleMinutes 
       if (one(db, "SELECT 1 FROM devices WHERE employee_id = ? LIMIT 1", id)) throw conflict("Employee still owns devices; devices keep their audit history and block deletion");
       tx(db, () => {
         run(db, "DELETE FROM enrollment_tokens WHERE employee_id = ?", id);
+        // Unsent account changes outlive the employee (their idp_actions rows are removed with the row below).
+        run(db, "INSERT INTO idp_actions_deleted_employees(id, employee_id, keycloak_user_id, action, status, detail, created_at) SELECT id, employee_id, keycloak_user_id, action, status, detail, created_at FROM idp_actions WHERE employee_id = ? AND status <> 'done' ORDER BY rowid", id);
         run(db, "DELETE FROM employees WHERE id = ?", id);
       });
       audit.append({ ...actor, action: "employee.delete", targetType: "employee", targetId: id, detail: { email: cur.email } });
@@ -269,17 +316,13 @@ export function createEmployeeService({ db, audit, keycloak, sessionIdleMinutes 
       audit.append({ actorType: "system", action: "session.expired", targetType: "session", targetId: principal.sid, detail: { idleMinutes: sessionIdleMinutes } });
       return true;
     },
-    // Admin/offboarding: revoke every session of an employee on the platform and, when configured, in Keycloak.
+    // Admin/offboarding: revoke every session of an employee on the platform and in Keycloak. A sign-out that cannot be
+    // sent now stays in the identity action queue, like those of suspend and deactivate.
     async revokeAllForEmployee(employeeId, actor, reason = "admin") {
       const emp = employees.getRow(employeeId);
       const n = run(db, "UPDATE sessions SET revoked_at = ?, revoked_by = ? WHERE revoked_at IS NULL AND (employee_id = ? OR subject = ?)", ts(), `admin:${reason}`, employeeId, emp.keycloak_user_id ?? "").changes;
-      let keycloakStatus = "not_linked";
-      if (emp.keycloak_user_id) {
-        keycloakStatus = "queued";
-        if (keycloak.configured) {
-          try { await keycloak.logoutUser(emp.keycloak_user_id); keycloakStatus = "logged_out"; } catch (err) { keycloakStatus = `failed: ${err.message}`; }
-        }
-      }
+      const idp = await applyIdp(emp, ["logout_user"], actor);
+      const keycloakStatus = idp.status === "applied" ? "logged_out" : idp.status === "failed" ? `failed: ${idp.actions[0].detail}` : idp.status;
       audit.append({ ...actor, action: "session.revoke_all", targetType: "employee", targetId: employeeId, detail: { revoked: Number(n), reason, keycloak: keycloakStatus } });
       return { revoked: Number(n), keycloak: keycloakStatus };
     },
@@ -287,5 +330,5 @@ export function createEmployeeService({ db, audit, keycloak, sessionIdleMinutes 
     touch: touchSession,
   };
 
-  return { departments, employees, assignments, sessions, flushIdpQueue, pendingIdpActions: () => all(db, "SELECT id, employee_id AS employeeId, action, status, detail, created_at AS createdAt FROM idp_actions WHERE status <> 'done' ORDER BY created_at") };
+  return { departments, employees, assignments, sessions, flushIdpQueue, pendingIdpActions: () => unsentIdpActions().map((r) => ({ id: r.id, employeeId: r.employee_id, action: r.action, status: r.status, detail: r.detail, createdAt: r.created_at, employeeDeleted: Boolean(r.employee_deleted) })) };
 }

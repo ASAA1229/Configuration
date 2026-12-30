@@ -3,6 +3,7 @@ import { h, fmtBytes, fmtDate, replaceChildren } from "/shared/dom.mjs";
 import { dataTable, badge, formField, formDialog, readForm, openDialog, toast, toastError } from "/shared/ui.mjs";
 import { describeError } from "/shared/api.mjs";
 import { b64uEncode } from "/shared/oidc.mjs";
+import { count } from "/shared/wording.mjs";
 import { pageHead, btn, card, run, kv } from "./util.mjs";
 
 export async function sha256Hex(buffer, c = globalThis.crypto) {
@@ -62,7 +63,7 @@ export async function render(ctx) {
       go.disabled = true; errBox.classList.add("hidden");
       try {
         const res = await api.post(`/admin/packages/${row.id}/assign`, { target: { type: typeSel.value, id: tSel.value } });
-        handle.close(); toast(res.rollout?.total != null ? `Rollout started: ${res.rollout.total} device(s) targeted.` : "Assigned. Devices pick the package up on their next sync."); table.reload(); if (ctx.config.mock) ctx.go("#/rollouts"); // on the server a rollout is a separate, staged step
+        handle.close(); toast(res.rollout?.total != null ? `Rollout started: ${count(res.rollout.total, "device")} targeted.` : "Assigned. Devices pick the package up on their next sync."); table.reload(); if (ctx.config.mock) ctx.go("#/rollouts"); // on the server a rollout is a separate, staged step
       } catch (ex) { errBox.textContent = describeError(ex); errBox.classList.remove("hidden"); go.disabled = false; }
     } }, ctx.config.mock ? "Assign and start rollout" : "Assign");
     const handle = openDialog({ title: `Assign ${row.name}`, body: h("div", {}, errBox, h("p", { class: "muted" }, ctx.config.mock ? "Assigning starts a rollout. You can pause or roll it back from Rollouts." : "Every matching device installs the package on its next sync. To reach only some devices first, start a Staged rollout before you assign."), fields), actions: [btn("Cancel", () => handle.close(), { sm: false }), go] });
@@ -91,13 +92,13 @@ export async function render(ctx) {
     caption: "Packages", searchLabel: "Search packages",
     filters: [{ name: "signatureStatus", label: "Signature", options: ctx.config.mock ? ["verified", "unsigned", "invalid", "pending"] : ["verified", "invalid", "pending", "revoked"] }],
     columns: [{ label: "Package", render: (r) => h("div", {}, h("strong", {}, r.name), h("div", { class: "small muted" }, `${r.fileName} · ${fmtBytes(r.sizeBytes)}`)) }, { label: "Signature", render: (r) => badge(r.signatureStatus) },
-      { label: "Install status", render: (r) => `${r.installStatus.installed} ok / ${r.installStatus.pending} pending / ${r.installStatus.failed} failed` }, { label: "Assigned to", render: (r) => r.assignments?.map((a) => a.label).join(", ") || "—" }],
+      { label: "Install status", render: (r) => h("div", {}, `${r.installStatus.installed} installed, ${r.installStatus.pending} waiting`, r.installStatus.failed ? h("div", {}, badge(`${r.installStatus.failed} failed`, "bad")) : null) }, { label: "Assigned to", render: (r) => r.assignments?.map((a) => a.label).join(", ") || "Nobody yet" }],
     load: ({ q, filters, page, pageSize }) => api.list("/admin/packages", { q, signatureStatus: filters.signatureStatus, page, pageSize }),
     rowActions: (row) => [btn("Details", () => showDetail(row)),
       can("package.revoke") && row.signatureStatus !== "revoked" ? btn("Revoke", () => revoke(row), { kind: "danger" }) : null,
       can("package.assign") && !ctx.config.mock && row.signatureStatus === "verified" ? btn("Staged rollout", () => stage(row)) : null,
       can("package.assign") ? btn("Assign", () => assign(row), { kind: "primary", disabled: row.signatureStatus !== "verified", title: row.signatureStatus !== "verified" ? "Only packages with a verified signature can be assigned." : undefined }) : null],
-    emptyText: "No packages yet.",
+    emptyText: "No packages yet. Upload a signed installer above.",
   });
 
   return h("div", { class: "stack" },
