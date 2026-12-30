@@ -6,7 +6,7 @@
 
 ## Update — 2026-12-30
 
-**Not a full GO:** no protection has been verified on a real endpoint. Version `9fcda549` was promoted to `main` and deployed to the Oracle server on 2026-12-29 with owner approval. Automated tests: 473 passed, 0 failed, 47 skipped locally (37 of them need a live Keycloak and ASAA). What is finalised, tested and still pending is listed in [PROJECT_STATUS.md](PROJECT_STATUS.md#testing-status--2026-12-30). Where the gate table below differs, this update is newer.
+**Not a full GO:** no protection has been verified on a real endpoint. Version `5a0a065b` was promoted to `main` and deployed to the Oracle server on 2026-12-30 with owner approval. Automated tests in Platform CI: 434 passed, 0 failed, 66 skipped (37 of them need a live Keycloak and ASAA). What is finalised, tested and still pending is listed in [PROJECT_STATUS.md](PROJECT_STATUS.md#testing-status--2026-12-30). Where the gate table below differs, this update is newer.
 
 | Gate | State | Evidence |
 |---|---|---|
