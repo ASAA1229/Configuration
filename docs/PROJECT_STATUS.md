@@ -7,15 +7,15 @@
 
 ## Testing status — 2026-12-30
 
-This is the current status. Older sections below are kept as history. Results come from the organization-wide test audit of 2026-12-29, the release of the same evening and the CI runs named here. Feature counts come from [CAPABILITY-REGISTER.md](CAPABILITY-REGISTER.md); they were not recounted on 2026-12-29.
+This is the current status. Older sections below are kept as history. Results come from the organization-wide test audit of 2026-12-29, the releases up to 2026-12-30 and the CI runs named here. Feature counts come from [CAPABILITY-REGISTER.md](CAPABILITY-REGISTER.md); they were not recounted on 2026-12-29.
 
 | Measure | Result |
 |---|---|
-| Release on `main` | `9fcda549` (2026-12-29 17:49 UTC); later commits change documentation only |
+| Release on `main` | `5a0a065b` (2026-12-30); later commits change documentation only |
 | Live on | Oracle server; web on Vercel |
-| Automated tests | Audit of 2026-12-29: 473 passed, 0 failed, 47 skipped locally (37 of them need a live Keycloak and ASAA). Platform CI on the release: 406 passed, 0 failed, 66 skipped (37 live identity, 20 Windows agent end-to-end that run in the Windows job, 9 web) |
+| Automated tests | Audit of 2026-12-29: 473 passed, 0 failed, 47 skipped locally (37 of them need a live Keycloak and ASAA). Platform CI on the release: 434 passed, 0 failed, 66 skipped (37 live identity, 20 Windows agent end-to-end that run in the Windows job, 9 web) |
 | Coverage | Server 92% of lines, web 76% |
-| CI | Platform CI 52578840753, Organization Policy CI 52578840688 on the release; Windows agent CI 52538476079 on `dev`: all passed |
+| CI | Platform CI 52717093206, Organization Policy CI 52717093247 on the release; Windows agent CI 52538476079 on `dev`: all passed |
 | Features | 39 implemented with passing tests, 10 partly built, 7 not built, 2 blocked (58 rows) |
 
 ### Finalised
@@ -23,7 +23,7 @@ This is the current status. Older sections below are kept as history. Results co
 On `main`, covered by checks, and confirmed working where it runs.
 
 - Administrator sign-in for the owner, including the dashboard and Monitoring.
-- Server release `9fcda549` on the Oracle server: health, database and signing key ok, pages load. The image of `cb101048` is kept for rollback.
+- Server release `5a0a065b` on the Oracle server (migration `005`): health, database and signing key ok, pages load. The database was backed up first, and the image of `9fcda549` is kept for rollback.
 - Private routes refuse anonymous requests (401).
 
 ### Implemented and tested
@@ -44,10 +44,13 @@ Every admin and portal page was used in a real browser against the real server c
 - Still without a screen (API only): emergency overrides, agent releases, database backups, ASAA sync, and device or role targets for assignments.
 - Open decision: `architecture.v1.json` says helpdesk may suspend employees, but the server refuses it; the server lets helpdesk issue enrollment tokens, which the record does not list. The console now offers helpdesk neither.
 
-### Console and portal improvements, 2026-12-30 (not released)
+### Console and portal improvements, released 2026-12-30
+
+On `main` and on the Oracle server as `5a0a065b`. Not yet tried signed in on the live server.
 
 - Audit and Monitoring show events in plain words with names instead of ids, a details window for each event, and filters for type, result and period. A failed install report and a refused app access now count as failures, and a change that is only queued (for example at the sign-in service) shows "Waiting" instead of "Success".
 - New on screen: the list of devices that need attention, with the reason and the fix (Monitoring, Devices; the report existed only in the API); a CSV download of the filtered audit log (newest 10,000 events at most); the audit history of one employee or device.
+- Ending all sessions of an employee now really queues the sign-out at the sign-in service; before, it was recorded as queued but never sent. Waiting account changes are sent automatically once that service is configured, and they survive the deletion of the employee. It is not configured on the live server, so nothing is sent there. Tested with a stand-in service only.
 - On phones each table row is shown as a card. Pages were checked in a browser at 1280, 375 and 320 px, light and dark, against the real server code with test data.
 
 ### Implemented, testing pending
