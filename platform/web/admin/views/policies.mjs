@@ -1,6 +1,6 @@
 // Policies: edit -> validate -> check conflicts -> publish a new version -> assign -> roll back.
 import { h, fmtDate, replaceChildren } from "/shared/dom.mjs";
-import { dataTable, badge, formDialog, openDialog, confirmDialog, toast, toastError } from "/shared/ui.mjs";
+import { dataTable, badge, formDialog, openDialog, confirmDialog, toast, toastError, simpleTable } from "/shared/ui.mjs";
 import { pageHead, btn, card, run, targetLabel, json } from "./util.mjs";
 
 // Parses editor text; returns { value } or { error }.
@@ -59,6 +59,7 @@ async function list(ctx) {
     columns: [{ label: "Name", render: (r) => h("div", {}, h("strong", {}, r.name), h("div", { class: "small muted" }, r.description)) }, { label: "Versions", key: "versionCount" }, { label: "Assigned to", render: (r) => r.assignments.map((a) => targetLabel(a)).join(", ") || "Nobody" }],
     load: ({ q, page, pageSize }) => api.list("/admin/policies", { q, page, pageSize }),
     rowActions: (row) => [btn("Open", () => ctx.go(`#/policies/${row.id}`), { kind: "primary" })],
+    emptyText: can("policy.write") ? "No policies yet. Choose New policy to create one." : "No policies yet.",
   });
   const changes = mock ? null : changeRequests(ctx, () => table.reload());
   return h("div", { class: "stack" }, pageHead("Policies", "Versioned device settings. Every change is a new version you can roll back to.", can("policy.write") ? btn("New policy", create, { kind: "primary", sm: false }) : null), table.el, changes ? card("Change requests", changes.el) : null);
@@ -118,17 +119,15 @@ async function detail(ctx, id) {
     ask?.addEventListener("click", () => run(() => api.post("/admin/policy-changes", { kind: "publish", policyName: policy.name, document: JSON.parse(state.validatedText), note: note.value || undefined }), { ok: FILED, after: () => stale() }));
 
     // ----- versions -----
-    const versions = h("div", { class: "table-wrap" }, h("table", {}, h("caption", {}, `Versions of ${policy.name}`),
-      h("thead", {}, h("tr", {}, ["Version", "Created", "By", "Note", "State"].map((t) => h("th", { scope: "col" }, t)), h("th", { scope: "col" }, "Actions"))),
-      h("tbody", {}, [...policy.versions].reverse().map((v) => h("tr", {},
-        h("td", {}, `v${v.number}`), h("td", {}, fmtDate(v.createdAt)), h("td", {}, v.createdBy), h("td", {}, v.note || "—"), h("td", {}, v.id === policy.activeVersionId ? badge("active", "ok") : badge("older")),
-        h("td", { class: "actions" }, h("div", { class: "row" },
+    const versions = simpleTable(`Versions of ${policy.name}`, ["Version", "Created", "By", "Note", "State", "Actions"], [...policy.versions].sort((a, b) => b.number - a.number).map((v) => [
+        h("strong", {}, `v${v.number}`), fmtDate(v.createdAt), h("span", { class: "break" }, v.createdBy === ctx.me ? "You" : v.createdBy || "—"), v.note || "—", v.id === policy.activeVersionId ? badge("active", "ok") : badge("older"),
+        h("div", { class: "row" },
           btn("View", () => openDialog({ title: `${policy.name} v${v.number}`, body: h("pre", { class: "mono" }, json(v.content)) })),
           v.id !== policy.activeVersionId ? btn("Compare to active", async () => { try { const d = await api.get(`/admin/policies/${policy.id}/diff`, { from: v.id, to: policy.activeVersionId }); showDiff(v, active, d); } catch (e) { toastError(e); } }) : null,
           v.id !== policy.activeVersionId && can("policy.rollback") ? btn("Roll back to this", async () => {
             if (!(await ctx.confirm({ title: `Roll back to v${v.number}?`, danger: true, confirmLabel: "Roll back", message: gated ? "This files a request; a different administrator must approve it." : `Agents will receive the content of v${v.number} as a new active version. Nothing is deleted.` }))) return;
             await run(() => api.post(`/admin/policies/${policy.id}/rollback`, { versionId: v.id }), { ok: (r) => (filed(r) ? FILED : `Rolled back. v${r?.number} is now active.`), after: async () => { policy = await api.get(`/admin/policies/${policy.id}`); draw(); } });
-          }, { kind: "danger" }) : null)))))));
+          }, { kind: "danger" }) : null)]));
 
     function showDiff(from, to, d) {
       const rows = d.changes.length ? d.changes.map(changeLine) : [h("div", {}, "No differences.")];

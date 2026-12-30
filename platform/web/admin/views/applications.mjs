@@ -1,6 +1,6 @@
 // Applications: catalog CRUD, versions, lifecycle and availability rules.
 import { h, fmtDate } from "/shared/dom.mjs";
-import { dataTable, badge, formDialog, openDialog } from "/shared/ui.mjs";
+import { dataTable, badge, formDialog, openDialog, simpleTable, toast } from "/shared/ui.mjs";
 import { pageHead, btn, run, kv } from "./util.mjs";
 
 const LIFECYCLE_NEXT = { draft: ["published", "retired"], published: ["deprecated", "retired"], deprecated: ["published", "retired"], retired: [] };
@@ -15,8 +15,8 @@ export async function render(ctx) {
     { name: "name", label: "Name", required: true, value: a.name ?? "" }, { name: "vendor", label: "Vendor", value: a.vendor ?? "" },
     { name: "category", label: "Category", value: a.category ?? "General" }, { name: "description", label: "Description", type: "textarea", rows: 3, value: a.description ?? "" },
   ];
-  const create = () => formDialog({ title: "Add application", submitLabel: "Create (as draft)", fields: appFields(), onSubmit: (v) => api.post("/admin/applications", v) }).then((r) => r && table.reload());
-  const edit = (row) => formDialog({ title: `Edit ${row.name}`, fields: appFields(row), onSubmit: (v) => api.put(`/admin/applications/${row.id}`, v) }).then((r) => r && table.reload());
+  const create = () => formDialog({ title: "Add application", submitLabel: "Create (as draft)", fields: appFields(), onSubmit: (v) => api.post("/admin/applications", v) }).then((r) => { if (r) { toast(`${r.name} added as a draft. Publish it to show it to employees.`); table.reload(); } });
+  const edit = (row) => formDialog({ title: `Edit ${row.name}`, fields: appFields(row), onSubmit: (v) => api.put(`/admin/applications/${row.id}`, v) }).then((r) => { if (r) { toast(`${r.name}: changes saved.`); table.reload(); } });
 
   async function lifecycle(row, to, after) {
     const danger = to === "retired" || to === "deprecated";
@@ -47,9 +47,8 @@ export async function render(ctx) {
       kv([["Vendor", a.vendor], ["Category", a.category], ["Lifecycle", badge(a.lifecycle)], ["Description", a.description]]),
       h("div", { class: "row" }, can("application.lifecycle") ? LIFECYCLE_NEXT[a.lifecycle].map((to) => btn(to === "published" ? (a.lifecycle === "draft" ? "Publish" : "Restore to published") : to === "deprecated" ? "Deprecate" : "Retire", () => lifecycle(a, to, () => { handle.close(); detail(a); }), { kind: to === "retired" ? "danger" : "primary" })) : null),
       h("h3", {}, "Versions"),
-      h("div", { class: "table-wrap" }, h("table", {}, h("caption", {}, `Versions of ${a.name}`), h("thead", {}, h("tr", {}, ["Version", "Status", "Released", "Package"].map((t) => h("th", { scope: "col" }, t)))),
-        h("tbody", {}, a.versions.length ? a.versions.map((v) => h("tr", {}, h("td", {}, v.version), h("td", {}, badge(v.status)), h("td", {}, fmtDate(v.releasedAt)), h("td", {}, v.packageId ?? "—"))) : h("tr", {}, h("td", { colspan: 4, class: "empty" }, "No versions yet."))))),
-      canWrite ? btn("Add version", () => formDialog({ title: `Add version to ${a.name}`, fields: [{ name: "version", label: "Version (for example 1.2.3)", required: true }], onSubmit: (v) => api.post(`/admin/applications/${a.id}/versions`, v) }).then((r) => { if (r) { handle.close(); detail(a); table.reload(); } })) : null,
+      simpleTable(`Versions of ${a.name}`, ["Version", "Status", "Released", "Package"], a.versions.map((v) => [h("strong", {}, v.version), badge(v.status), fmtDate(v.releasedAt), v.packageId ? h("code", { class: "break" }, v.packageId) : "—"]), "No versions yet. Upload a package under Packages to add one."),
+      canWrite ? btn("Add version", () => formDialog({ title: `Add version to ${a.name}`, fields: [{ name: "version", label: "Version (for example 1.2.3)", required: true }], onSubmit: (v) => api.post(`/admin/applications/${a.id}/versions`, v) }).then((r) => { if (r) { toast("Version added."); handle.close(); detail(a); table.reload(); } })) : null,
       availBox);
     const handle = openDialog({ title: a.name, body, wide: true });
   }
@@ -62,7 +61,7 @@ export async function render(ctx) {
     rowActions: (row) => [btn("Open", () => detail(row)), canWrite ? btn("Edit", () => edit(row)) : null,
       can("application.lifecycle") && row.lifecycle !== "retired" && row.lifecycle !== "published" ? btn("Publish", () => lifecycle(row, "published")) : null,
       canWrite && row.lifecycle !== "published" ? btn("Delete", () => remove(row), { kind: "danger" }) : null],
-    emptyText: "No applications match.",
+    emptyText: canWrite ? "No applications yet. Choose Add application to start the catalog." : "No applications yet.",
   });
   return h("div", {}, pageHead("Applications", "The catalog employees can install from. Draft apps are invisible to them.", canWrite ? btn("Add application", create, { kind: "primary", sm: false }) : null), table.el);
 }

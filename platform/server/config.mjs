@@ -53,6 +53,7 @@ export function loadConfig(env = process.env, overrides = {}) {
     // Reverse proxies (IPs or CIDR ranges) whose X-Forwarded-For header is believed. Empty: the header is ignored.
     trustedProxies: list(env.TRUSTED_PROXIES),
     sessionIdleMinutes: int(env.SESSION_IDLE_MINUTES, 480),
+    identityQueueIntervalMs: 60_000, // how often waiting sign-in account changes are sent (services/identity-queue.mjs)
     requireMfa: env.REQUIRE_PLATFORM_MFA === "true",
     // Single source of truth for the second factor. "keycloak": the company login (realm flow asaa-browser, password + TOTP, which
     // the realm tags amr=otp) is the only factor and the platform honours that assertion. "platform": the platform's own TOTP

@@ -8,6 +8,7 @@
 // features (migration 003); rollouts in the view are agent releases plus package rollouts (ids "pkg:<packageId>").
 
 import { ApiError } from "./api.mjs";
+import { fmtDuration } from "./dom.mjs";
 
 const EMP = /^\/admin\/employees(\/[^/]+)?$/;
 const EMP_ASSIGN = /^\/admin\/employees\/([^/]+)\/assignments(?:\/([^/]+))?$/;
@@ -268,7 +269,7 @@ export function healthView(d) {
   const up = (ok) => (ok ? "up" : "down");
   const rd = d?.readiness ?? {};
   const components = [
-    { name: "API", status: "up", detail: d?.uptimeSeconds !== undefined ? `Up ${d.uptimeSeconds} s` : null },
+    { name: "API", status: "up", detail: d?.uptimeSeconds !== undefined ? `Running for ${fmtDuration(d.uptimeSeconds)}` : null },
     { name: "Database", status: up(d?.database?.ok === true), detail: d?.database?.schemaVersion !== undefined ? `Schema version ${d.database.schemaVersion}` : null },
     { name: "Audit chain", status: up(d?.auditChain?.ok === true), detail: d?.auditChain?.ok === false ? "Verification failed" : null },
   ];
@@ -279,7 +280,8 @@ export function healthView(d) {
 }
 
 const detailText = (d) => (d && typeof d === "object" ? Object.entries(d).filter(([, v]) => v !== null && v !== undefined && v !== "").map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(", ") : String(d ?? ""));
-const auditRow = (r) => (r.ts === undefined ? r : { id: r.id, at: r.ts, actor: r.actor_name ?? r.actor_id ?? r.actor_type, action: r.action, target: r.target_type ? `${r.target_type} ${r.target_id ?? ""}`.trim() : "—", outcome: r.outcome, detail: detailText(r.detail), requestId: r.request_id });
+const auditRow = (r) => (r.ts === undefined ? r : { id: r.id, at: r.ts, actor: r.actor_name ?? r.actor_id ?? r.actor_type, action: r.action, target: r.target_type ? `${r.target_type} ${r.target_name ?? r.target_id ?? ""}`.trim() : "—", outcome: r.outcome, detail: detailText(r.detail), requestId: r.request_id,
+  actorId: r.actor_id, actorType: r.actor_type, actorName: r.actor_name ?? null, targetType: r.target_type, targetId: r.target_id, targetName: r.target_name ?? null, fields: r.detail, ip: r.ip });
 const eventRow = (e) => ({ ...e, at: e.at ?? e.occurredAt, message: e.message ?? [e.hostname, detailText(e.data)].filter(Boolean).join(" · ") });
 
 export async function adaptResponse(path, data, ctx, query) {

@@ -26,7 +26,7 @@ export function createMonitoringService({ db, audit, config, devices, policies, 
       approvedDevices: { connectivity: conn, syncStatus: sync, compliance: comp },
       employees: Object.fromEntries(all(db, "SELECT status, COUNT(*) AS n FROM employees GROUP BY status").map((r) => [r.status, r.n])),
       eventsLast24h: Object.fromEntries(all(db, "SELECT severity, COUNT(*) AS n FROM events WHERE received_at >= ? GROUP BY severity", new Date(Date.now() - 86400_000).toISOString()).map((r) => [r.severity, r.n])),
-      pendingIdentityActions: one(db, "SELECT COUNT(*) AS n FROM idp_actions WHERE status <> 'done'").n,
+      pendingIdentityActions: one(db, "SELECT (SELECT COUNT(*) FROM idp_actions WHERE status <> 'done') + (SELECT COUNT(*) FROM idp_actions_deleted_employees) AS n").n,
     };
   }
 
@@ -100,7 +100,7 @@ export function createMonitoringService({ db, audit, config, devices, policies, 
 
   function activity(auditLog, { limit, offset, q }) {
     const r = auditLog.search({ limit, offset, q, qDetail: false }); // helpdesk reads this feed: search only what it shows, not audit details
-    return { total: r.total, items: r.items.map((a) => ({ id: a.id, at: a.ts, kind: a.action, actor: a.actor_name ?? a.actor_id, status: a.outcome, message: `${a.action}${a.target_type ? ` (${a.target_type} ${a.target_id ?? ""})` : ""}`.trim() })) };
+    return { total: r.total, items: r.items.map((a) => ({ id: a.id, at: a.ts, kind: a.action, actor: a.actor_name ?? a.actor_id, actorType: a.actor_type, targetType: a.target_type, targetId: a.target_id, targetName: a.target_name, status: a.outcome, message: `${a.action}${a.target_type ? ` (${a.target_type} ${a.target_id ?? ""})` : ""}`.trim() })) };
   }
 
   function portalMe(employee) {

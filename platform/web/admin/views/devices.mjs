@@ -1,7 +1,8 @@
 // Devices: inventory with compliance and check-in, plus approve / reject / suspend / revoke.
 import { h, fmtAgo, fmtDate } from "/shared/dom.mjs";
 import { dataTable, badge, openDialog } from "/shared/ui.mjs";
-import { pageHead, btn, run, kv } from "./util.mjs";
+import { checkFix, checkLabel, count } from "/shared/wording.mjs";
+import { pageHead, btn, run, kv, historyButton } from "./util.mjs";
 
 export const DEVICE_ACTIONS = [
   // verb, role action, statuses where it applies, danger, confirm text
@@ -20,22 +21,22 @@ export function deviceActionButtons(ctx, row, after) {
 }
 
 export function complianceCell(r) {
-  return h("div", {}, badge(r.compliance), r.complianceIssues?.length ? h("div", { class: "small muted" }, `${r.complianceIssues.length} issue(s)`) : null);
+  return h("div", {}, badge(r.compliance), r.complianceIssues?.length ? h("div", { class: "small muted" }, count(r.complianceIssues.length, "problem")) : null);
 }
 
 export async function render(ctx) {
   const { api } = ctx;
   const showDetail = async (row) => {
     const d = await api.get(`/admin/devices/${row.id}`);
-    openDialog({ title: d.name, wide: true, body: h("div", { class: "stack" }, kv([
+    const handle = openDialog({ title: d.name, wide: true, actions: [historyButton(ctx, d.id, () => handle.close())].filter(Boolean), body: h("div", { class: "stack" }, kv([
       ["Owner", d.ownerName], ["Operating system", `${d.os} ${d.osVersion}`], ["Status", badge(d.status)], ["Compliance", badge(d.compliance)],
       ["Last check-in", d.lastCheckInAt ? `${fmtDate(d.lastCheckInAt)} (${fmtAgo(d.lastCheckInAt)})` : "never"], ["Enrolled", fmtDate(d.enrolledAt)],
       ["Flagged", d.flagged ? `Yes: ${d.flagReason ?? ""}` : "No"],
-    ]), h("h3", {}, "Compliance issues"), d.complianceIssues?.length ? h("ul", {}, d.complianceIssues.map((i) => h("li", {}, i.message))) : h("p", { class: "muted" }, "None reported.")) });
+    ]), h("h3", {}, "Problems found"), d.complianceIssues?.length ? h("ul", {}, d.complianceIssues.map((i) => h("li", {}, h("strong", {}, i.code ? checkLabel(i.code) : i.message), i.code && i.message !== i.code ? `: ${i.message}` : "", checkFix(i.code) ? h("div", { class: "small muted" }, checkFix(i.code)) : null))) : h("p", { class: "muted" }, "None reported.")) });
   };
   const table = dataTable({
     caption: "Devices", searchLabel: "Search devices",
-    filters: [{ name: "status", label: "Status", options: ["pending", "approved", "suspended", "revoked", "rejected"] }, { name: "compliance", label: "Compliance", options: ["compliant", "non_compliant", "unknown"] }, { name: "os", label: "OS", options: ["windows", "macos", "linux"] }],
+    filters: [{ name: "status", label: "Status", options: ["pending", "approved", "suspended", "revoked", "rejected"], value: ctx.params?.status }, { name: "compliance", label: "Compliance", options: ["compliant", "non_compliant", "unknown"], value: ctx.params?.compliance }, { name: "os", label: "OS", options: ["windows", "macos", "linux"] }],
     columns: [
       { label: "Device", render: (r) => h("div", {}, h("strong", {}, r.name), r.flagged ? [" ", badge("flagged", "bad")] : null) },
       { label: "Owner", render: (r) => r.ownerName || "—" }, { label: "OS", render: (r) => `${r.os} ${r.osVersion}` },
@@ -43,7 +44,7 @@ export async function render(ctx) {
     ],
     load: ({ q, filters, page, pageSize }) => api.list("/admin/devices", { q, ...filters, page, pageSize }),
     rowActions: (row, reload) => [btn("Details", () => showDetail(row)), ...deviceActionButtons(ctx, row, reload)],
-    emptyText: "No devices match.",
+    emptyText: "No devices yet. Issue a token under Enrollment so an employee can register one.",
   });
   return h("div", {}, pageHead("Devices", "Compliance, last check-in and approval for every enrolled device."), table.el);
 }

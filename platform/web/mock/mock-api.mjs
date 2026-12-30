@@ -472,6 +472,7 @@ export function createMockApi({ now = () => Date.now(), autoEnrollMs = 0 } = {})
     for (const d of devices) for (const i of d.complianceIssues) issues[i.message] = (issues[i.message] ?? 0) + 1;
     return { total: devices.length, compliant: c("compliant"), nonCompliant: c("non_compliant"), unknown: c("unknown"), topIssues: Object.entries(issues).map(([message, count]) => ({ message, count })).sort((a, b) => b.count - a.count) };
   });
+  route("GET", "/admin/reports/non-compliant", ({ roles }) => { requireRole(roles, ADMIN, HELP); return { items: devices.filter((d) => d.status === "approved" && d.compliance !== "compliant").map((d) => ({ id: d.id, hostname: d.name, employeeId: d.ownerId, reportedAt: d.lastCheckInAt, failures: d.complianceIssues.length ? d.complianceIssues.map((i) => ({ id: i.code, reason: "failed", detail: i.message })) : [{ id: "report", reason: "no-report" }], failedChecks: [] })) }; });
   route("GET", "/admin/monitoring/security-events", ({ query, roles }) => { requireRole(roles, ADMIN, HELP); return page(secEvents, query, ["message", "type"], ["severity"]); });
   route("GET", "/admin/monitoring/activity", ({ query, roles }) => { requireRole(roles, ADMIN, HELP); return page([...activity, ...requests.map((r) => ({ id: r.id, at: r.requestedAt, kind: `install_${r.status}`, message: `${r.applicationName} ${r.version} (${r.action})`, status: r.status }))].sort((a, b) => b.at.localeCompare(a.at)), query, ["message", "kind"], ["status"]); });
 
