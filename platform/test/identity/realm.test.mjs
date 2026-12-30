@@ -12,6 +12,7 @@ const realm = JSON.parse(readFileSync(join(root, "identity", "realm", "asaa-real
 const client = (id) => realm.clients.find((c) => c.clientId === id);
 const flow = (alias) => realm.authenticationFlows.find((f) => f.alias === alias);
 const uiClients = ["config-admin", "config-portal"];
+const CLIENTS = ["asaa-api", "asaa-api-docs", "asaa-identity-sync", "asaa-portal", "config-admin", "config-backend", "config-breakglass-check", "config-portal", "jarvis-companion", "jarvis-events"];
 
 test("realm identity and version marker", () => {
   assert.equal(realm.realm, "asaa");
@@ -20,8 +21,25 @@ test("realm identity and version marker", () => {
   assert.equal(realm.sslRequired, "external");
 });
 
-test("existing clients are preserved", () => {
-  for (const id of ["asaa-api", "asaa-portal", "asaa-api-docs", "templates-web", "portfolio-admin"]) assert.ok(client(id), id);
+test("the realm holds exactly the clients of the active projects", () => {
+  assert.deepEqual(realm.clients.map((c) => c.clientId).sort(), CLIENTS);
+});
+
+test("no group, scope mapping or service account points at a missing role or client", () => {
+  const roles = new Set(realm.roles.realm.map((r) => r.name));
+  for (const g of realm.groups) for (const r of g.realmRoles) assert.ok(roles.has(r), `${g.name}: ${r}`);
+  for (const s of realm.scopeMappings) {
+    assert.ok(client(s.client), s.client);
+    for (const r of s.roles) assert.ok(roles.has(r), `${s.client}: ${r}`);
+  }
+  for (const u of realm.users) assert.ok(client(u.serviceAccountClientId), u.username);
+});
+
+test("employees keep exactly their ASAA self-service roles", () => {
+  assert.deepEqual([...realm.groups.find((g) => g.name === "employees").realmRoles].sort(), [
+    "expense:claim:read", "expense:claim:submit", "hr:leave:read", "hr:leave:request", "procurement:request:read",
+    "procurement:request:submit", "tms:timesheet:read", "tms:timesheet:submit", "tms:timesheet:write",
+  ]);
 });
 
 for (const id of uiClients) {

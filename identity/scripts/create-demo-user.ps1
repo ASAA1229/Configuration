@@ -2,8 +2,8 @@
 # Creates or updates the owner's LOCAL DEMO login in the asaa realm (E3:D1.10). TEMPORARY / TEST DATA: the user is named
 # 'Demo Owner TEMPORARY / TEST DATA' and carries the attribute data_class=TEMPORARY_TEST_DATA (E3:D1.11).
 #
-# One demo identity signs in to every project through the shared realm: ASAA (portal and API docs), JARVIS
-# (jarvis-companion), Templates (templates-web, linked by verified email) and Portfolio (portfolio-admin).
+# One demo identity signs in to every project through the shared realm: ASAA (portal and API docs) and
+# JARVIS (jarvis-companion).
 #
 # Local development only: the Keycloak base URL is pinned to loopback (common.ps1), and the script asks for typed
 # confirmation because the demo user joins the privileged owner/administrator groups.
@@ -24,7 +24,7 @@ param()
 
 . (Join-Path $PSScriptRoot 'common.ps1')
 
-$demoGroups = @('asaa-administrators', 'jarvis-owners', 'portfolio-admins', 'templates-owners')
+$demoGroups = @('asaa-administrators', 'jarvis-owners')
 # Every temporary identity is visibly labelled (owner rule: TEMPORARY / TEST DATA) and carries a machine-readable marker.
 $demoFirstName = 'Demo Owner'
 $demoLastName = 'TEMPORARY / TEST DATA'
@@ -73,7 +73,7 @@ try {
         Invoke-KcApi -Token $token -Method PUT -Path "/admin/realms/asaa/users/$userId" -Body @{ email = $email; emailVerified = $true; enabled = $true; firstName = $demoFirstName; lastName = $demoLastName; attributes = $demoAttributes } | Out-Null
         Write-Host "OK   demo user '$username' exists; updating it."
     } else {
-        # Email is marked verified so Templates SSO can link the local owner account by verified email (local demo only).
+        # Email is marked verified: the owner enters their own address (local demo only).
         $body = @{ username = $username; email = $email; firstName = $demoFirstName; lastName = $demoLastName; attributes = $demoAttributes; enabled = $true; emailVerified = $true; requiredActions = @('CONFIGURE_TOTP') }
         Invoke-KcApi -Token $token -Method POST -Path '/admin/realms/asaa/users' -Body $body | Out-Null
         $userId = (Invoke-KcApi -Token $token -Method GET -Path "/admin/realms/asaa/users?username=$username&exact=true")[0].id

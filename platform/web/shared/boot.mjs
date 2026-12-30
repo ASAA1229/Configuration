@@ -27,7 +27,7 @@ function showServerOffline(root, { subtitle, claims, oidc, state = "offline" }) 
 }
 
 // Resolves with { oidc, api, roles, claims, config } when signed in with the required permission; otherwise renders a screen and never resolves.
-export async function boot({ root, subtitle, title, requiredAction, deniedMessage }) {
+export async function boot({ root, subtitle, title, requiredAction, deniedMessage, onSecondFactor }) {
   let config;
   try { config = await loadConfig(); } catch (e) {
     replaceChildren(root, h("main", { class: "signin" }, h("div", { class: "card" }, h("h1", {}, "Configuration problem"), h("p", {}, e.message))));
@@ -60,6 +60,7 @@ export async function boot({ root, subtitle, title, requiredAction, deniedMessag
     baseUrl: config.apiBase,
     contract: config.mock ? "mock" : "platform",
     getToken: () => oidc.getAccessToken(),
+    onSecondFactor,
     onUnauthorized: () => {
       // Re-authenticate once; if the server keeps rejecting a fresh sign-in, stop instead of looping.
       let last = 0;

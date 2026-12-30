@@ -11,10 +11,10 @@
     "service": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{1,39}$",
-      "description": "Service id, e.g. asaa-api, jarvis, templates-api, config-server, asaa-cloud-console"
+      "description": "Service id, e.g. asaa-api, jarvis, config-server, asaa-cloud-console"
     },
     "project": {
-      "enum": ["ASAA", "JARVIS", "TEMPLATES", "CONFIGURATION", "CLOUD"],
+      "enum": ["ASAA", "JARVIS", "CONFIGURATION", "CLOUD"],
       "description": "Canonical ASAA project code (matches the ASAA project register code)"
     },
     "version": { "type": "string", "maxLength": 64 },
@@ -35,7 +35,7 @@
       "type": "array",
       "uniqueItems": true,
       "items": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{1,63}$" },
-      "description": "e.g. ai.chat-completions, templates.generation, events.produce, events.ingest"
+      "description": "e.g. ai.chat-completions, events.produce, events.ingest"
     },
     "contracts": {
       "type": "object",

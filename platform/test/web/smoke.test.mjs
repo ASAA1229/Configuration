@@ -1,30 +1,9 @@
 // Headless browser smoke test against the mock dev server.
-// Uses playwright-core ONLY if it is already installed globally (or PLAYWRIGHT_CORE_PATH points at one) and a
-// Chromium-family browser (Edge/Chrome) exists locally. Nothing is added to this repo; otherwise the tests skip with a note.
+// Needs playwright-core and a local Edge/Chrome, see browser.mjs; otherwise the tests skip (in CI that fails the job).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { execSync } from "node:child_process";
-import { createRequire } from "node:module";
-import { join } from "node:path";
 import { startDevServer } from "../../web/dev-server.mjs";
-
-function findPlaywright() {
-  const candidates = [process.env.PLAYWRIGHT_CORE_PATH];
-  try { candidates.push(join(execSync("npm root -g", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(), "playwright-core")); } catch { /* npm not available */ }
-  for (const c of candidates.filter(Boolean)) { try { return createRequire(import.meta.url)(c); } catch { /* try next */ } }
-  return null;
-}
-function findBrowser() {
-  const c = [process.env.CHROMIUM_PATH, "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe",
-    "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/microsoft-edge"];
-  return c.find((p) => p && existsSync(p)) ?? null;
-}
-
-const pw = findPlaywright();
-const exe = findBrowser();
-const skip = !pw ? "SKIPPED: playwright-core is not installed globally (set PLAYWRIGHT_CORE_PATH to use one)" : !exe ? "SKIPPED: no local Edge/Chrome found (set CHROMIUM_PATH)" : false;
-if (skip) console.log(`# ${skip}`);
+import { exe, pw, skip } from "./browser.mjs";
 
 let srv, browser;
 before(async () => {

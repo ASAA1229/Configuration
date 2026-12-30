@@ -209,27 +209,27 @@ export function createMockApi({ now = () => Date.now(), autoEnrollMs = 0 } = {})
   const sessionsRevoked = new Map();
   const mfaView = (id) => { const f = mfa.get(id); return { enrolled: f?.status === "active", pending: f?.status === "pending", recoveryCodesRemaining: f?.status === "active" ? f.codes.length : 0 }; };
   const newCodes = () => Array.from({ length: 10 }, () => { const t = randomBytes(5).toString("hex").toUpperCase().slice(0, 10); return `${t.slice(0, 5)}-${t.slice(5)}`; });
-  route("GET", "/me/mfa", ({ claims, roles }) => { requireRole(roles, EMP); return mfaView(meEmployee(claims).id); });
+  route("GET", "/me/mfa", ({ claims, roles }) => { requireRole(roles, EMP, ADMIN, HELP); return mfaView(meEmployee(claims).id); });
   route("POST", "/me/mfa/enroll", ({ claims, roles }) => {
-    requireRole(roles, EMP); const e = meEmployee(claims);
+    requireRole(roles, EMP, ADMIN, HELP); const e = meEmployee(claims);
     if (mfa.get(e.id)?.status === "active") throw conflict("mfa_already_enrolled", "MFA is already enrolled; ask an administrator to reset it.");
     const secret = "JBSWY3DPEHPK3PXP"; mfa.set(e.id, { status: "pending", secret, codes: [] });
     return { status: 201, body: { secret, otpauthUri: `otpauth://totp/ASAA%20Configuration:${encodeURIComponent(e.email)}?secret=${secret}&issuer=ASAA%20Configuration&algorithm=SHA1&digits=6&period=30`, algorithm: "SHA1", digits: 6, period: 30 } };
   });
   const badCode = () => new HttpError(401, "mfa_invalid_code", "The code is invalid or expired");
   route("POST", "/me/mfa/confirm", ({ claims, body, roles }) => {
-    requireRole(roles, EMP); const e = meEmployee(claims); const f = mfa.get(e.id);
+    requireRole(roles, EMP, ADMIN, HELP); const e = meEmployee(claims); const f = mfa.get(e.id);
     if (!f || f.status !== "pending") throw conflict("mfa_not_pending", "No pending MFA enrollment.");
     if (body.code !== MOCK_TOTP_CODE) throw badCode();
     f.status = "active"; f.codes = newCodes(); return { enrolled: true, recoveryCodes: [...f.codes] };
   });
   route("POST", "/me/mfa/verify", ({ claims, body, roles }) => {
-    requireRole(roles, EMP); const f = mfa.get(meEmployee(claims).id);
+    requireRole(roles, EMP, ADMIN, HELP); const f = mfa.get(meEmployee(claims).id);
     if (f?.status !== "active") throw conflict("mfa_not_enrolled", "MFA is not enrolled.");
     if (body.code !== MOCK_TOTP_CODE) throw badCode(); return { verified: true };
   });
   route("POST", "/me/mfa/recover", ({ claims, body, roles }) => {
-    requireRole(roles, EMP); const e = meEmployee(claims); const f = mfa.get(e.id);
+    requireRole(roles, EMP, ADMIN, HELP); const e = meEmployee(claims); const f = mfa.get(e.id);
     if (f?.status !== "active") throw conflict("mfa_not_enrolled", "MFA is not enrolled.");
     const code = String(body.recoveryCode ?? "").toUpperCase();
     if (!f.codes.includes(code)) throw badCode();

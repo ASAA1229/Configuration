@@ -28,13 +28,15 @@ export function manifestEnvironment(env = process.env) {
   return ENVIRONMENTS.has(value) ? value : "development";
 }
 
-export function buildManifest({ config, dbOk, env = process.env, now = new Date() }) {
+export function buildManifest({ config, dbOk, backup, env = process.env, now = new Date() }) {
   const summary = configSummary(config);
   const checks = {
     database: dbOk ? "ok" : "down",
     keycloakJwtVerification: summary.keycloakJwtVerification ? "ok" : "disabled",
     keycloakAdmin: summary.keycloakAdmin ? "ok" : "disabled",
     asaaIntegration: summary.asaaIntegration ? "ok" : "disabled",
+    // Only whether the scheduled backups are fine, so an unauthenticated monitor can raise the alarm. Not part of `status`.
+    backups: !backup || backup.state === "not_monitored" ? "disabled" : backup.ok ? "ok" : "degraded",
   };
   return {
     schema: "asaa.service-manifest.v1",

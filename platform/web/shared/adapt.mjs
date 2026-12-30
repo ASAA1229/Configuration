@@ -275,8 +275,10 @@ export function healthView(d) {
   ];
   if (rd.signingKey !== undefined) components.push({ name: "Signing key", status: up(rd.signingKey === "ok"), detail: null });
   if (rd.userAuth !== undefined) components.push({ name: "Identity provider", status: rd.userAuth === "not_configured" ? "down" : "up", detail: rd.userAuth });
+  // Scheduled backups: shown only where the server checks them.
+  if (d?.backup && d.backup.state !== "not_monitored") components.push({ name: "Backups", status: up(d.backup.ok === true), detail: d.backup.message ?? null });
   const healthy = d?.status === "ok" && components.every((c) => c.status === "up");
-  return { status: healthy ? "healthy" : "degraded", checkedAt: d?.checkedAt ?? null, components };
+  return { status: healthy ? "healthy" : "degraded", checkedAt: d?.checkedAt ?? null, components, ...(d?.security ? { security: d.security } : {}) };
 }
 
 const detailText = (d) => (d && typeof d === "object" ? Object.entries(d).filter(([, v]) => v !== null && v !== undefined && v !== "").map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(", ") : String(d ?? ""));

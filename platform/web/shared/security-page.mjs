@@ -1,4 +1,4 @@
-// Portal "Security" page: authenticator (TOTP) enrollment, verification, recovery codes shown once, recovery-code sign-in.
+// "Security" page of the portal and the administrator dashboard: authenticator (TOTP) enrollment, verification, recovery codes shown once, recovery-code sign-in.
 // The QR image is drawn locally with the vendored MIT encoder (shared/vendor/qrcodegen); the
 // otpauth link and the manual key work in Google Authenticator and every RFC 6238 app.
 import { h, replaceChildren } from "/shared/dom.mjs";

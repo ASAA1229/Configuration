@@ -54,7 +54,6 @@
       "properties": {
         "ASAA": { "$ref": "#/$defs/project" },
         "JARVIS": { "$ref": "#/$defs/project" },
-        "Templates": { "$ref": "#/$defs/project" },
         "cloud": { "$ref": "#/$defs/project" }
       }
     }

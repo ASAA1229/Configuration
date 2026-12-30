@@ -41,7 +41,7 @@ export function createMockOidc({ origin, now = () => Date.now() }) {
 
   function claimsFor(user, clientId, extra = {}) {
     const t = Math.floor(now() / 1000);
-    return { iss: base, sub: user.sub, aud: clientId, azp: clientId, iat: t, exp: t + 300, name: user.name, preferred_username: user.preferred_username, email: user.email, realm_access: { roles: user.roles }, ...extra };
+    return { iss: base, sub: user.sub, aud: clientId, azp: clientId, iat: t, exp: t + 300, name: user.name, preferred_username: user.preferred_username, email: user.email, email_verified: true, realm_access: { roles: user.roles }, ...extra };
   }
 
   const redirect = (res, url) => { res.writeHead(302, { Location: url, "Cache-Control": "no-store" }); res.end(); };
@@ -56,9 +56,9 @@ export function createMockOidc({ origin, now = () => Date.now() }) {
     return null;
   }
 
-  function issueCode(res, q, userKey) {
+  function issueCode(res, q, userKey, sid) {
     const code = randomBytes(18).toString("base64url");
-    codes.set(code, { q, userKey, at: now() });
+    codes.set(code, { q, userKey, sid, at: now() });
     const u = new URL(q.redirect_uri); u.searchParams.set("code", code); u.searchParams.set("state", q.state);
     redirect(res, u.toString());
   }
@@ -92,13 +92,13 @@ export function createMockOidc({ origin, now = () => Date.now() }) {
         if (!err) {
           if (!MOCK_USERS[f.user]) err = "Pick a test user.";
           else if (f.mfa !== TEST_MFA_CODE) { page(res, loginHtml(params, "Wrong one-time code (test code is 000000).")); return true; }
-          else { const sid = randomUUID(); sessions.set(sid, f.user); res.setHeader("Set-Cookie", `mock_sid=${sid}; Path=/mock-oidc; HttpOnly; SameSite=Lax`); return issueCode(res, params, f.user), true; }
+          else { const sid = randomUUID(); sessions.set(sid, f.user); res.setHeader("Set-Cookie", `mock_sid=${sid}; Path=/mock-oidc; HttpOnly; SameSite=Lax`); return issueCode(res, params, f.user, sid), true; }
         }
       }
       if (err) { page(res, `<!doctype html><title>Error</title><p>${esc(err)}</p>`, 400); return true; }
       const user = sessions.get(cookieSid(req));
       if (params.prompt === "none") {
-        if (user) return issueCode(res, params, user), true;
+        if (user) return issueCode(res, params, user, cookieSid(req)), true;
         const u = new URL(params.redirect_uri); u.searchParams.set("error", "login_required"); u.searchParams.set("state", params.state); redirect(res, u.toString()); return true;
       }
       page(res, loginHtml(params)); return true;
@@ -112,7 +112,7 @@ export function createMockOidc({ origin, now = () => Date.now() }) {
       if (createHash("sha256").update(f.code_verifier ?? "").digest("base64url") !== rec.q.code_challenge) return fail("PKCE verification failed.");
       const user = MOCK_USERS[rec.userKey];
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-      res.end(JSON.stringify({ token_type: "Bearer", expires_in: 300, access_token: sign(claimsFor(user, "config-api", { azp: rec.q.client_id, typ: "Bearer" })), id_token: sign(claimsFor(user, rec.q.client_id, { nonce: rec.q.nonce })) }));
+      res.end(JSON.stringify({ token_type: "Bearer", expires_in: 300, access_token: sign(claimsFor(user, "config-api", { azp: rec.q.client_id, typ: "Bearer", sid: rec.sid })), id_token: sign(claimsFor(user, rec.q.client_id, { nonce: rec.q.nonce })) }));
       return true;
     }
 

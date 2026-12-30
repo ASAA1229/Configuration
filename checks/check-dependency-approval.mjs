@@ -1,5 +1,5 @@
 // Dependency and image approval check (policy/install-import-policy.json).
-//   --snapshot --approval-id <id> : records every npm, Python and Docker dependency found in the four project
+//   --snapshot --approval-id <id> : records every npm, Python and Docker dependency found in the project
 //                                   repositories and this configuration project into policy/approved-dependencies.json.
 //                                   The id must match a record in policy/install-import-approvals.json.
 //   (default)                     : compares the current state with the snapshot and fails on any new or changed
@@ -35,7 +35,6 @@ const REQUESTS_PATH = join(CONFIG_ROOT, "policy", "approval-requests.json");
 
 const ALL_REPOS = [...PROJECT_REPOS, { name: "configuration", path: CONFIG_ROOT }];
 const NPM_SECTIONS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
-const TEMPLATE_LOCAL_IMAGE = "templates-local-prod:${TEMPLATES_IMAGE_TAG:?set by common.ps1 (version-derived tag)}";
 
 function collectNpm(repo) {
   const found = [];
@@ -131,20 +130,8 @@ export function collectAll() {
 }
 
 // Compatibility wrapper kept for existing callers and tests: true when the reference is pinned (IIP-3).
-export function isExactDockerTag(image, { versionDerivedTemplateTag = false } = {}) {
-  const trusted = versionDerivedTemplateTag ? new Set([TEMPLATE_LOCAL_IMAGE]) : new Set();
-  return classifyImageRef(image, { trustedRequiredTags: trusted }).pinned;
-}
-
-function hasVersionDerivedTemplateTagSource() {
-  const templates = PROJECT_REPOS.find((repo) => repo.name === "Templates");
-  if (!templates) return false;
-  const sourcePath = join(templates.path, "deploy", "local-prod", "common.ps1");
-  if (!existsSync(sourcePath)) return false;
-  const source = readFileSync(sourcePath, "utf8");
-  return source.includes("function Get-ImageVersionTag")
-    && source.includes('return "$version-$sha"')
-    && source.includes("$env:TEMPLATES_IMAGE_TAG = if ($runningTag) { $runningTag } else { Get-ImageVersionTag }");
+export function isExactDockerTag(image) {
+  return classifyImageRef(image).pinned;
 }
 
 function loadRecords() {
@@ -246,13 +233,12 @@ export function evaluate() {
 
   // Docker images: approved list (IIP-4) and immutable or exact reference (IIP-3).
   const approvedImages = new Set(install.approvedDockerImages.map((i) => i.image));
-  const trusted = hasVersionDerivedTemplateTagSource() ? new Set([TEMPLATE_LOCAL_IMAGE]) : new Set();
   const seen = new Set();
   for (const d of current.filter((x) => x.ecosystem === "docker")) {
     const id = `${d.repo} ${d.name}`;
     if (seen.has(id)) continue;
     seen.add(id);
-    const cls = classifyImageRef(d.name, { trustedRequiredTags: trusted });
+    const cls = classifyImageRef(d.name);
     const invId = inventoryId(d);
     if (cls.level === "invalid") {
       findings.push(createFinding({ code: "IMG-INVALID", repo: d.repo, inventoryId: invId, file: d.manifest, subject: id, message: `INVALID    ${d.repo}: image ${d.name} (${cls.reason})`, remediation: "correct the image reference" }));

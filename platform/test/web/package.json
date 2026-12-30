@@ -1,7 +1,7 @@
 {
   "name": "asaa-configuration-web-browser-tests",
   "private": true,
-  "description": "Declares the one dev-only dependency of the opt-in browser tests (smoke.test.mjs, dom.test.mjs). NOT installed by CI or by any script; the tests skip when playwright-core is absent. Owner-approved (policy/install-import-approvals.json).",
+  "description": "The one dev-only dependency of the browser tests (smoke.test.mjs, browser-real-server.test.mjs). Installed only by the Browser tests job in platform-ci.yml, or by hand; elsewhere those tests skip. Owner-approved (policy/install-import-approvals.json).",
   "devDependencies": {
     "playwright-core": "1.66.0"
   }

@@ -15,7 +15,7 @@
         "required": ["id", "project", "source", "requirement", "severity"],
         "properties": {
           "id": { "type": "string", "pattern": "^DL-[A-Z0-9-]+$" },
-          "project": { "enum": ["ASAA", "JARVIS", "Templates", "Portfolio", "configuration", "all"] },
+          "project": { "enum": ["ASAA", "JARVIS", "configuration", "all"] },
           "severity": { "enum": ["fail", "warn"] }
         }
       }

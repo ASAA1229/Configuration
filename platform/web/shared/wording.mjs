@@ -8,7 +8,7 @@ export const ACTIONS = {
   "agent_release.upload.failed": "Agent release upload failed", "agent_release.verified": "Agent release file verified",
   "application.availability": "App availability changed", "application.create": "App added", "application.delete": "App deleted", "application.lifecycle": "App status changed", "application.update": "App details changed", "application.version.add": "App version added",
   "asaa.sync": "People synced from ASAA", "assignment.create": "Role or department label added", "assignment.delete": "Role or department label removed",
-  "auth.denied": "Access refused", "auth.session.started": "Signed in", "backup.create": "Database backup created",
+  "auth.break_glass.ended": "Emergency access ended", "auth.break_glass.granted": "Emergency access opened on the server", "auth.break_glass.used": "Emergency access used", "auth.denied": "Access refused", "auth.session.started": "Signed in", "backup.create": "Database backup created",
   "department.create": "Department added", "department.delete": "Department deleted", "department.update": "Department renamed",
   "device.approve": "Device approved", "device.auth.bad_signature": "Device request refused: wrong signature", "device.auth.nonce_replay": "Device request refused: sent twice", "device.enroll": "Device registered", "device.enroll.rejected": "Device registration refused",
   "device.reject": "Device rejected", "device.revoke": "Device access removed", "device.suspend": "Device suspended", "device.update": "Device settings changed",

@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { loadConfig, resolveUserAuth } from "./config.mjs";
+import { loadConfig, resolveUserAuth, securityPosture } from "./config.mjs";
 import { migrate, one, openDb } from "./db.mjs";
 import { createAudit } from "./audit.mjs";
 import { createLogger } from "./logger.mjs";
@@ -16,7 +16,7 @@ import { createKeycloakAdmin } from "./keycloak.mjs";
 import { createIdentityQueueWorker } from "./services/identity-queue.mjs";
 import { createAsaaClient } from "./asaa-client.mjs";
 import { ApiError, conflict, forbidden, unauthenticated } from "./errors.mjs";
-import { routes } from "./routes.mjs";
+import { ADMIN, STAFF, routes } from "./routes.mjs";
 import { REQUEST_ID_HEADER, resolveRequestId, runWithRequestId } from "./request-context.mjs";
 import { buildManifest } from "./manifest.mjs";
 import { createEmployeeService } from "./services/employees.mjs";
@@ -26,6 +26,7 @@ import { createPackageService } from "./services/packages.mjs";
 import { createMonitoringService } from "./services/monitoring.mjs";
 import { createAsaaSync } from "./services/asaa-sync.mjs";
 import { createMfaService } from "./services/mfa.mjs";
+import { createBreakGlass } from "./services/break-glass.mjs";
 import { createLifecycleService } from "./services/lifecycle.mjs";
 import { createAccessService } from "./services/access.mjs";
 import { createBackupService } from "./services/backups.mjs";
@@ -119,11 +120,12 @@ export function createApp(configOverrides = {}, deps = {}) {
   const employees = createEmployeeService({ db, audit, keycloak, sessionIdleMinutes: config.sessionIdleMinutes, now });
   const identityQueue = createIdentityQueueWorker({ configured: keycloak.configured, intervalMs: config.identityQueueIntervalMs, logger, flush: (o) => employees.flushIdpQueue({ actorType: "system" }, { automatic: true, ...o }) });
   const packages = createPackageService({ db, audit, config, signingKey, now });
-  const monitoring = createMonitoringService({ db, audit, config, devices, policies, keycloak, asaa, startedAt, now });
+  const backups = createBackupService({ db, audit, config, now });
+  const monitoring = createMonitoringService({ db, audit, config, devices, policies, backups, keycloak, asaa, startedAt, now });
   const mfa = createMfaService({ db, audit, signingKey, now });
+  const breakGlass = createBreakGlass({ db, audit, now });
   const lifecycle = createLifecycleService({ db, audit, employees, devices, mfa });
   const access = createAccessService({ db, audit, policies, now });
-  const backups = createBackupService({ db, audit, config, now });
   // Readiness (GET /api/v1/ready): the database answers and the server signing key is loaded. Booleans only, never values.
   const readiness = () => {
     let database = true;
@@ -167,15 +169,20 @@ export function createApp(configOverrides = {}, deps = {}) {
     if (employee && employee.status === "deactivated") throw forbidden("Your employee record is deactivated", "EMPLOYEE_NOT_ACTIVE");
     const seen = principal.sid ? employees.sessions.touch(principal, { ip: base.ip, userAgent: req.headers["user-agent"] }) : null;
     if (seen?.created) audit.append({ ...actor, action: "auth.session.started", targetType: "session", targetId: principal.sid, detail: { client: principal.clientId } });
-    // Linked employees only: an unlinked break-glass admin is never locked out by platform MFA (Keycloak MFA still applies).
+    // Second factor: every linked employee, and every administrator or helpdesk account even without an employee record.
+    // The only way around it is a break-glass grant made on the server itself (cli-db.mjs break-glass): timed and audited.
+    const staff = STAFF.some((r) => principal.roles.includes(r));
+    principal.mfaOwner = employee || staff ? mfa.ownerFor(principal) : null;
+    const gated = config.requireMfa && !route.mfaExempt && principal.mfaOwner && !(ADMIN.some((r) => principal.roles.includes(r)) && breakGlass.use(principal, actor));
     if (config.mfaSource === "keycloak" && route.path.startsWith("/me/mfa") && req.method !== "GET") {
       throw conflict("MFA is managed by the company login (Keycloak); use its account console or ask an administrator to reset your authenticator", "MFA_MANAGED_BY_IDP");
     }
-    if (config.requireMfa && config.mfaSource === "keycloak" && !route.mfaExempt && employee) {
+    if (gated && config.mfaSource === "keycloak") {
       // honour the identity provider's assertion: the realm browser flow requires password + TOTP and marks the token amr=otp
       if (!principal.amr.some((m) => m === "otp" || m === "mfa")) throw forbidden("Sign in with your authenticator app (company login) to continue", "MFA_REQUIRED");
-    } else if (config.requireMfa && !route.mfaExempt && employee) {
-      if (!mfa.isEnrolled(employee.id)) throw forbidden("Enroll an authenticator app before continuing", "MFA_ENROLLMENT_REQUIRED");
+    } else if (gated) {
+      if (!mfa.isEnrolled(principal.mfaOwner)) throw forbidden("Enroll an authenticator app before continuing", "MFA_ENROLLMENT_REQUIRED");
+      if (!principal.sid) throw forbidden("Your sign-in has no session id, so the second factor cannot be recorded for it. The sign-in service must add one to the token", "MFA_REQUIRED");
       if (!mfa.isSessionVerified(principal.sid)) throw forbidden("Verify your authenticator code to continue", "MFA_REQUIRED");
     }
     return principal;
@@ -231,7 +238,7 @@ export function createApp(configOverrides = {}, deps = {}) {
         let dbOk = true;
         try { one(db, "SELECT 1"); } catch { dbOk = false; }
         status = 200;
-        const manifest = JSON.stringify(buildManifest({ config, dbOk, now: now() }));
+        const manifest = JSON.stringify(buildManifest({ config, dbOk, backup: backups.health(), now: now() }));
         res.writeHead(200, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(manifest) });
         return res.end(req.method === "HEAD" ? undefined : manifest);
       }
@@ -299,6 +306,10 @@ export function createApp(configOverrides = {}, deps = {}) {
       const a = server.address();
       logger.info("listening", { host: config.host, port: a.port });
       identityQueue.start();
+      for (const w of securityPosture(config).warnings) logger.warn("security setting needs attention", w);
+      if (config.requireMfa) logger.warn("administrators without an employee record now need a second factor too; if nobody can sign in, use break-glass on the server (docs/deploy/PRODUCTION_SAFETY.md)", { mfaSource: config.mfaSource });
+      const b = backups.health();
+      if (!b.ok) logger.warn("backups need attention", { state: b.state, message: b.message });
       resolve(`http://${config.host === "::" ? "localhost" : config.host}:${a.port}`);
     });
   });

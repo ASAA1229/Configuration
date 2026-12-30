@@ -98,7 +98,7 @@ export async function agentCall(ctx, device, method, path, bodyObj, opts = {}) {
 }
 
 // ---- seeding helpers
-export const adminToken = (kc) => kc.mint({ sub: "admin-sub", roles: ["config-admin"], azp: "config-admin", email: "admin@test.invalid" });
+export const adminToken = (kc) => kc.mint({ sub: "admin-sub", roles: ["config-admin"], azp: "config-admin", email: "admin@test.invalid", extra: { amr: ["pwd", "otp"] } }); // amr counts only with MFA_SOURCE=keycloak
 
 export async function createActiveEmployee(ctx, kc, { email = "alice@test.invalid", displayName = `Alice (${TEST_LABEL})`, kcId = "kc-alice" } = {}) {
   const admin = adminToken(kc);

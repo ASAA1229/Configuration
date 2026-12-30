@@ -4,6 +4,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
+import { backupHealth, readBackupStatus } from "../backup-status.mjs";
 import { backupDb } from "../db.mjs";
 
 const NAME = /^configuration-\d{8}T\d{6}Z-[0-9a-f]{8}\.db$/;
@@ -11,6 +12,8 @@ const NAME = /^configuration-\d{8}T\d{6}Z-[0-9a-f]{8}\.db$/;
 export function createBackupService({ db, audit, config, now = () => new Date() }) {
   const stamp = () => now().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   return {
+    // The scheduled backups (deploy/oracle), not the ones made here through the API.
+    health: () => backupHealth(readBackupStatus(config.backupDir), { maxAgeHours: config.backupMaxAgeHours, now: now() }),
     create(actor) {
       mkdirSync(config.backupDir, { recursive: true });
       const file = join(config.backupDir, `configuration-${stamp()}-${randomUUID().slice(0, 8)}.db`);
