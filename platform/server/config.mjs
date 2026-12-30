@@ -64,6 +64,8 @@ export function loadConfig(env = process.env, overrides = {}) {
     uninstallUnassigned: env.UNINSTALL_UNASSIGNED === "true",
     // Four-eyes policy change control: create/publish/rollback become change requests that a different admin approves.
     policyApprovalRequired: env.POLICY_APPROVAL_REQUIRED === "true",
+    // The oldest a good backup may be before the server reports it. Production always checks; elsewhere 0 turns it off.
+    backupMaxAgeHours: int(env.BACKUP_MAX_AGE_HOURS, env.CONFIG_ENVIRONMENT === "production" ? 26 : 0),
     webRoot: p(env.WEB_ROOT, resolve(SERVER_DIR, "..", "web")),
     asaa: { baseUrl: env.ASAA_API_BASE_URL || "", serviceToken: env.ASAA_SERVICE_TOKEN || "" },
   };
@@ -97,6 +99,16 @@ export function resolveUserAuth(cfg) {
   }
   const k = cfg.keycloak ?? {};
   return { provider: "keycloak", issuer: k.issuer || "", jwksUrl: k.jwksUrl || "", discovery: false, audiences: [], allowedClients: k.allowedClients ?? [], rolesClaim: "", claimNamespace: "" };
+}
+
+// The security switches as the server applies them, with a plain warning for each one that leaves a gap. No values.
+export function securityPosture(cfg) {
+  const warnings = [];
+  if (!cfg.requireMfa) warnings.push({ setting: "REQUIRE_PLATFORM_MFA", message: "The server does not ask for a second factor. Administrators can work with a password alone unless the sign-in service asks for more." });
+  if (!cfg.policyApprovalRequired) warnings.push({ setting: "POLICY_APPROVAL_REQUIRED", message: "One administrator can change policies without a second person." });
+  if (!cfg.autoSuspendOnTamper) warnings.push({ setting: "AUTO_SUSPEND_ON_TAMPER", message: "A device that reports tampering keeps its access until somebody suspends it." });
+  if (cfg.requireMfa && cfg.mfaSource === "keycloak" && resolveUserAuth(cfg).provider === "oidc") warnings.push({ setting: "MFA_SOURCE", message: "The server relies on the sign-in service to confirm the second factor (the amr claim in the access token). Auth0 does not add it, so everybody is refused until it does. Use MFA_SOURCE=platform." });
+  return { requirePlatformMfa: cfg.requireMfa, policyApprovalRequired: cfg.policyApprovalRequired, autoSuspendOnTamper: cfg.autoSuspendOnTamper, mfaSource: cfg.mfaSource, warnings };
 }
 
 // Safe view of the configuration for status endpoints: booleans only, never values.

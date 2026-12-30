@@ -15,7 +15,9 @@ function parseHash() {
   return { name: ROUTES[name] ? name : "overview", rest, params: Object.fromEntries(new URLSearchParams(qs ?? "")) };
 }
 
+let secondFactor = null; // set when the server asks for the second step while a page loads
 const session = await boot({
+  onSecondFactor: (err) => { secondFactor = err; },
   root,
   title: "Administrator dashboard",
   subtitle: "Administrator",
@@ -55,6 +57,9 @@ replaceChildren(root,
     nav, main));
 initTheme(themeBtn);
 
+const secondFactorPrompt = (err) => h("div", { class: "alert warn", role: "alert" }, h("p", {}, describeError(err)),
+  h("a", { class: "btn sm primary", href: "#/security" }, err.code === "mfa_required" ? "Enter your code" : "Set up your authenticator"));
+
 let navSeq = 0;
 async function route() {
   leaveHooks.splice(0).forEach((f) => { try { f(); } catch { /* ignore */ } });
@@ -64,16 +69,18 @@ async function route() {
   nav.classList.remove("open"); menuBtn.setAttribute("aria-expanded", "false");
   document.title = `${def.title} · Configuration Administrator`;
   const mine = ++navSeq;
+  secondFactor = null;
   replaceChildren(main, h("div", { class: "loading" }, "Loading…"));
   try {
     if (def.action && !can(roles, def.action)) throw new Error(`Your role cannot open ${def.title}. Ask an administrator.`);
     const view = await def.load();
     const el = await view.render({ ...ctx, params, rest });
     if (mine !== navSeq) return;
-    replaceChildren(main, el);
+    replaceChildren(main, secondFactor ? secondFactorPrompt(secondFactor) : el);
     main.focus({ preventScroll: true });
   } catch (err) {
     if (mine !== navSeq) return;
+    if (secondFactor) { replaceChildren(main, secondFactorPrompt(secondFactor)); return; }
     replaceChildren(main, h("div", { class: "alert bad", role: "alert" }, h("p", {}, describeError(err)), h("button", { type: "button", class: "btn sm", onclick: () => route() }, "Try again")));
   }
 }

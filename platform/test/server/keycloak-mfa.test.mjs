@@ -5,6 +5,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createBreakGlass } from "../../server/services/break-glass.mjs";
 import { createActiveEmployee, startApp, startFakeKeycloak } from "./helpers.mjs";
 
 let kc, ctx;
@@ -53,7 +54,15 @@ test("the committed realm requires password + Google-Authenticator-compatible TO
   assert.equal(realm.authenticatorConfig.find((c) => c.alias === "asaa-otp-amr").config["default.reference.value"], "otp");
 });
 
-test("keycloak mode: an unlinked break-glass admin is not locked out", async () => {
-  const admin = kc.mint({ sub: "bg", roles: ["config-admin"], azp: "config-admin", email: "bg@test.invalid" });
-  assert.equal((await ctx.api("GET", "/admin/employees", { token: admin })).status, 200);
+test("keycloak mode: an administrator without an employee record needs the second factor too; break-glass opens the door for a while", async () => {
+  const mint = (amr) => kc.mint({ sub: "bg", sid: "bg-session", roles: ["config-admin"], azp: "config-admin", email: "bg@test.invalid", extra: { amr } });
+  const refused = await ctx.api("GET", "/admin/employees", { token: mint(["pwd"]) });
+  assert.equal(refused.status, 403);
+  assert.equal(refused.json.error.code, "mfa_required");
+  assert.equal((await ctx.api("GET", "/admin/employees", { token: mint(["pwd", "otp"]) })).status, 200, "the Keycloak emergency-admin signs in with password and TOTP");
+  const glass = createBreakGlass({ db: ctx.app.db, audit: ctx.app.audit });
+  glass.grant("bg", { reason: "TEST sign-in service lost amr", minutes: 5 });
+  assert.equal((await ctx.api("GET", "/admin/employees", { token: mint(["pwd"]) })).status, 200);
+  glass.end("bg");
+  assert.equal((await ctx.api("GET", "/admin/employees", { token: mint(["pwd"]) })).status, 403);
 });

@@ -6,8 +6,8 @@
 
 import { parseLimit, parseOffset } from "./validate.mjs";
 
-const ADMIN = ["config-admin"];
-const STAFF = ["config-admin", "config-helpdesk"];
+export const ADMIN = ["config-admin"];
+export const STAFF = ["config-admin", "config-helpdesk"];
 const EMPLOYEE = ["employee"];
 const ANY_USER = ["config-admin", "config-helpdesk", "employee"];
 
@@ -56,11 +56,11 @@ route("GET", "/me", { auth: "user", roles: ANY_USER, tag: "Me", summary: "Signed
     devices: c.principal.employee ? c.svc.devices.list({ employeeId: c.principal.employee.id }).items : [],
   },
 }));
-route("GET", "/me/mfa", { auth: "user", roles: ANY_USER, mfaExempt: true, tag: "MFA", summary: "Own MFA (TOTP) status" }, (c) => ({ body: { ...c.svc.mfa.status(c.principal.employee), source: c.config.mfaSource, idpAssertsOtp: c.principal.amr.includes("otp") } }));
-route("POST", "/me/mfa/enroll", { auth: "user", roles: ANY_USER, mfaExempt: true, tag: "MFA", summary: "Start TOTP enrollment (RFC 6238, Google Authenticator); returns the secret and otpauth URI once" }, (c) => ({ status: 201, body: c.svc.mfa.enroll(c.principal.employee, c.actor) }));
-route("POST", "/me/mfa/confirm", { auth: "user", roles: ANY_USER, mfaExempt: true, tag: "MFA", summary: "Confirm enrollment with a current code; returns one-time recovery codes", req: obj({ code: "string!" }) }, (c) => ({ body: c.svc.mfa.confirm(c.principal.employee, c.body, c.principal.sid, c.actor) }));
-route("POST", "/me/mfa/verify", { auth: "user", roles: ANY_USER, mfaExempt: true, tag: "MFA", summary: "Verify a TOTP code and mark this session MFA-verified (replay-protected, locks after repeated failures)", req: obj({ code: "string!" }) }, (c) => ({ body: c.svc.mfa.verify(c.principal.employee, c.body, c.principal.sid, c.actor) }));
-route("POST", "/me/mfa/recover", { auth: "user", roles: ANY_USER, mfaExempt: true, tag: "MFA", summary: "Lost authenticator: use a one-time recovery code; the old factor is invalidated and re-enrollment is required", req: obj({ recoveryCode: "string!" }) }, (c) => ({ body: c.svc.mfa.recover(c.principal.employee, c.body, c.principal.sid, c.actor) }));
+route("GET", "/me/mfa", { auth: "user", roles: ANY_USER, mfaExempt: true, tag: "MFA", summary: "Own MFA (TOTP) status" }, (c) => ({ body: { ...c.svc.mfa.status(c.principal.mfaOwner), source: c.config.mfaSource, idpAssertsOtp: c.principal.amr.includes("otp") } }));
+route("POST", "/me/mfa/enroll", { auth: "user", roles: ANY_USER, mfaExempt: true, tag: "MFA", summary: "Start TOTP enrollment (RFC 6238, Google Authenticator); returns the secret and otpauth URI once" }, (c) => ({ status: 201, body: c.svc.mfa.enroll(c.principal.mfaOwner, c.actor) }));
+route("POST", "/me/mfa/confirm", { auth: "user", roles: ANY_USER, mfaExempt: true, tag: "MFA", summary: "Confirm enrollment with a current code; returns one-time recovery codes", req: obj({ code: "string!" }) }, (c) => ({ body: c.svc.mfa.confirm(c.principal.mfaOwner, c.body, c.principal.sid, c.actor) }));
+route("POST", "/me/mfa/verify", { auth: "user", roles: ANY_USER, mfaExempt: true, tag: "MFA", summary: "Verify a TOTP code and mark this session MFA-verified (replay-protected, locks after repeated failures)", req: obj({ code: "string!" }) }, (c) => ({ body: c.svc.mfa.verify(c.principal.mfaOwner, c.body, c.principal.sid, c.actor) }));
+route("POST", "/me/mfa/recover", { auth: "user", roles: ANY_USER, mfaExempt: true, tag: "MFA", summary: "Lost authenticator: use a one-time recovery code; the old factor is invalidated and re-enrollment is required", req: obj({ recoveryCode: "string!" }) }, (c) => ({ body: c.svc.mfa.recover(c.principal.mfaOwner, c.body, c.principal.sid, c.actor) }));
 route("GET", "/me/sessions", { auth: "user", roles: ANY_USER, tag: "Me", summary: "List the user's own sessions (via Keycloak when configured)" }, async (c) => ({ body: await c.svc.employees.sessions.list(c.principal) }));
 route("DELETE", "/me/sessions/{id}", { auth: "user", roles: ANY_USER, tag: "Me", summary: "Revoke one of the user's own sessions" }, async (c) => ({ body: await c.svc.employees.sessions.revoke(c.principal, c.params.id, c.actor) }));
 
@@ -87,7 +87,7 @@ route("GET", "/admin/employees", { auth: "user", roles: STAFF, tag: "Employees",
 route("POST", "/admin/employees/{id}/onboard", { auth: "user", roles: ADMIN, tag: "Employees", summary: "Onboard a created employee: activate, optional departmentId/role, one-time enrollment token" }, async (c) => ({ body: await c.svc.lifecycle.onboard(c.params.id, c.body, c.actor) }));
 route("POST", "/admin/employees/{id}/offboard", { auth: "user", roles: ADMIN, tag: "Employees", summary: "Offboard: deactivate, revoke all devices and sessions, reset MFA", req: obj({ reason: "string" }) }, async (c) => ({ body: await c.svc.lifecycle.offboard(c.params.id, c.body, c.actor) }));
 route("POST", "/admin/employees/{id}/mfa/reset", { auth: "user", roles: ADMIN, tag: "Employees", summary: "Emergency/lost-device MFA reset: removes the factor and recovery codes; the employee must re-enroll" }, (c) => { c.svc.employees.employees.getRow(c.params.id); return { body: c.svc.mfa.adminReset(c.params.id, c.actor) }; });
-route("GET", "/admin/employees/{id}/mfa", { auth: "user", roles: STAFF, tag: "Employees", summary: "MFA enrollment status of an employee" }, (c) => ({ body: c.svc.mfa.status(c.svc.employees.employees.getRow(c.params.id)) }));
+route("GET", "/admin/employees/{id}/mfa", { auth: "user", roles: STAFF, tag: "Employees", summary: "MFA enrollment status of an employee" }, (c) => ({ body: c.svc.mfa.status(c.svc.mfa.employeeOwner(c.svc.employees.employees.getRow(c.params.id))) }));
 route("POST", "/admin/employees/{id}/sessions/revoke", { auth: "user", roles: ADMIN, tag: "Employees", summary: "Revoke all sessions of an employee" }, async (c) => ({ body: await c.svc.employees.sessions.revokeAllForEmployee(c.params.id, c.actor) }));
 route("POST", "/admin/employees", { auth: "user", roles: ADMIN, tag: "Employees", summary: "Create an employee (status: created)", req: obj({ email: "string!", displayName: "string!", departmentId: "string", keycloakUserId: "string", asaaRef: "string" }) }, (c) => ({ status: 201, body: c.svc.employees.employees.create(c.body, c.actor) }));
 route("GET", "/admin/employees/{id}", { auth: "user", roles: STAFF, tag: "Employees", summary: "Employee detail" }, (c) => ({ body: c.svc.employees.employees.get(c.params.id) }));
@@ -187,7 +187,7 @@ route("POST", "/admin/backups", { auth: "user", roles: ADMIN, tag: "Operations",
 
 // ---- admin: monitoring, audit, identity, ASAA
 // Operational status plus the readiness checks (database, signing key): "ok" only when every critical check passes.
-route("GET", "/admin/monitoring/health", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Operational health (as /admin/status) plus readiness checks; status is degraded unless the database, audit chain and signing key are all ok" }, (c) => {
+route("GET", "/admin/monitoring/health", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Operational health (as /admin/status) plus readiness checks; status is degraded unless the database, audit chain, signing key and (in production) the scheduled backups are all ok" }, (c) => {
   const op = c.svc.monitoring.operationalStatus();
   const r = c.svc.readiness();
   return { body: { ...op, status: op.status === "ok" && r.ready ? "ok" : "degraded", checkedAt: new Date().toISOString(), readiness: r.checks } };
@@ -199,7 +199,7 @@ route("GET", "/admin/monitoring/activity", { auth: "user", roles: STAFF, tag: "M
 route("GET", "/admin/reports/summary", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Fleet summary: devices, connectivity, sync, compliance, events" }, (c) => ({ body: c.svc.monitoring.fleetSummary() }));
 route("GET", "/admin/reports/non-compliant", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Approved devices that are not compliant: failing, missing a required check, stale or never reported" }, (c) => ({ body: { items: c.svc.monitoring.nonCompliantDevices() } }));
 route("GET", "/admin/events", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Search device events" }, (c) => ({ body: c.svc.devices.listEvents({ deviceId: c.query.deviceId, severity: c.query.severity, type: c.query.type, ...q(c) }) }));
-route("GET", "/admin/status", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Operational status: database, audit chain, integrations, core" }, (c) => ({ body: c.svc.monitoring.operationalStatus() }));
+route("GET", "/admin/status", { auth: "user", roles: STAFF, tag: "Monitoring", summary: "Operational status: database, audit chain, security settings, scheduled backups, integrations, core; degraded when the database, the audit chain or the backups need attention" }, (c) => ({ body: c.svc.monitoring.operationalStatus() }));
 route("GET", "/admin/audit", { auth: "user", roles: ADMIN, tag: "Audit", summary: "Search the audit log (actor, actorContains, action, actionPrefix, targetType, targetId, outcome, q, from, to)" }, (c) => ({ body: c.svc.audit.search({ actor: c.query.actor, actorContains: c.query.actorContains, outcome: c.query.outcome, q: c.query.q, action: c.query.action, actionPrefix: c.query.actionPrefix, targetType: c.query.targetType, targetId: c.query.targetId, from: c.query.from, to: c.query.to, ...q(c) }) }));
 route("GET", "/admin/audit/verify", { auth: "user", roles: ADMIN, tag: "Audit", summary: "Verify the audit hash chain" }, (c) => ({ body: c.svc.audit.verify() }));
 route("GET", "/admin/identity/actions", { auth: "user", roles: ADMIN, tag: "Identity", summary: "Identity-provider changes that are queued or failed" }, (c) => ({ body: { items: c.svc.employees.pendingIdpActions() } }));

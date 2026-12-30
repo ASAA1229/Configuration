@@ -10,10 +10,10 @@ Production runs this kit on the Oracle Always Free VM `144.24.159.137` (E2.1.Mic
 
 | Data | Where | Protection | Backup |
 | --- | --- | --- | --- |
-| Database (SQLite, WAL) | volume `asaa-configuration_config-data` at `/data/configuration.db` | written only by the `node` user in a read-only container | `VACUUM INTO` snapshot in `./backup.sh` |
+| Database (SQLite, WAL) | volume `asaa-configuration_config-data` at `/data/configuration.db` | written only by the `node` user in a read-only container | `VACUUM INTO` snapshot in `./backup.sh`; the audit log is part of it |
 | Package artifacts | same volume, `/data/packages` | files written with mode 0600 | copied by `./backup.sh` |
 | Server signing key (Ed25519) | same volume, `/data/keys/server-signing.pem` | file 0600, directory 0700 for a newly created key; never in the image (`Dockerfile.dockerignore` keeps keys and databases out of the build context) | copied by `./backup.sh` |
-| Backups | volume `asaa-configuration_config-backups` at `/backups` | holds user data and the signing key: keep private | copy off the VM, see below |
+| Backups | volume `asaa-configuration_config-backups` at `/backups` | one encrypted file each once `BACKUP_PUBLIC_KEY` is set; plain folders before that, which hold user data and the signing key | copied off the VM by upload or `./pull-backup.sh` |
 
 SQLite on a persistent volume is the production database. The server has no PostgreSQL driver (it uses `node:sqlite` from the Node standard library, with no npm dependencies), and one small VM with one writer does not need one. The compose project name is fixed (`asaa-configuration`), so rebuilding or moving the folder keeps the same volumes. `docker compose down -v` would delete them: never use `-v` here.
 
@@ -36,6 +36,8 @@ SQLite on a persistent volume is the production database. The server has no Post
 | `compose.yaml` | Service `configuration` on the external network `asaa-edge`; named volumes `config-data` (database, packages, signing key) and `config-backups`; read-only root file system, all capabilities dropped. |
 | `.env.example` | Setting names only. Copy to `.env` (git-ignored) and fill in. |
 | `backup.sh` | Verified backup into the `config-backups` volume. Safe while the server runs. |
+| `pull-backup.sh` | Run on the operator's machine: copies the newest encrypted backup there, checks it and reports it to the server. |
+| `backup-crypto.mjs` | Encryption of backups (X25519 and AES-256-GCM, Node standard library) and the key generator. |
 | `restore.sh` | Stops the server, restores a backup (old files kept aside), starts it again. |
 | `install-backup-cron.sh` | Installs a daily 03:17 cron entry for `backup.sh` (idempotent). |
 | `ship.sh` | Run on the operator's machine: ships one commit to the VM with `git archive` over SSH and rebuilds detached. |
@@ -85,19 +87,16 @@ The web apps pick the `hosted` block of `platform/web/{admin,portal}/config.json
 ```sh
 ./backup.sh            # keeps the newest 14; ./backup.sh 30 keeps 30
 ./restore.sh           # lists backups
-./restore.sh 20261219T120000Z
-docker compose cp configuration:/backups/20261219T120000Z ./20261219T120000Z   # copy one off the VM
+./restore.sh 20261219T120000Z                              # a plain backup
+./restore.sh 20261219T120000Z.cfgbak /dev/shm/key.pem      # an encrypted one
 ```
 
-A backup is a consistent SQLite snapshot (`VACUUM INTO`), the package artifacts and the server signing key, with a SHA-256 manifest that is checked after writing and before restoring. Keep backups private: they hold user data and the signing key, and the encryption of enrolled authenticator secrets is derived from that key. Restore moves the current database, its `-wal`/`-shm` files, packages and key aside as `*.pre-restore-<time>` instead of deleting them.
+A backup is a consistent SQLite snapshot (`VACUUM INTO`), the package artifacts and the server signing key, with a SHA-256 manifest that is checked after writing and before restoring. With `BACKUP_PUBLIC_KEY` in `.env` each backup is one encrypted file and the private key is never on the VM; setting it up, the copy off the VM and the restore test are in [docs/deploy/PRODUCTION_SAFETY.md](../../docs/deploy/PRODUCTION_SAFETY.md). Keep plain backups private: they hold user data and the signing key, and the encryption of enrolled authenticator secrets is derived from that key. Restore moves the current database, its `-wal`/`-shm` files, packages and key aside as `*.pre-restore-<time>` instead of deleting them.
 
-Schedule it once on the VM: `./install-backup-cron.sh` (daily, keeps 14). Copy backups off the VM regularly, because the volume is on the same disk as the data:
+Schedule it once on the VM: `./install-backup-cron.sh` (daily, keeps 14). Copy backups off the VM as well, because the volume is on the same disk as the data. From the operator's machine:
 
 ```sh
-# on the VM
-docker compose cp configuration:/backups/20261219T120000Z ~/20261219T120000Z
-# on the operator's machine
-scp -r -i ~/.ssh/asaa1229_oracle ubuntu@144.24.159.137:20261219T120000Z ./config-backups/
+deploy/oracle/pull-backup.sh ~/config-backups
 ```
 
 ## Updating

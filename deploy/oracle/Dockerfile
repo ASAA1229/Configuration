@@ -25,6 +25,7 @@ COPY platform/web platform/web
 COPY checks/lib/schema.mjs checks/lib/schema.mjs
 COPY deploy/ops/backup-lib.mjs deploy/ops/backup-lib.mjs
 COPY deploy/oracle/sqlite-backup.mjs deploy/oracle/sqlite-backup.mjs
+COPY deploy/oracle/backup-crypto.mjs deploy/oracle/backup-crypto.mjs
 # Runtime data lives in volumes, never in the image: /data (database, packages, signing key) and /backups.
 # Local runtime state that may sit in the build context is removed in case the ignore file was not applied.
 RUN rm -rf platform/server/.data \
