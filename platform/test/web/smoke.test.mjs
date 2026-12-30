@@ -93,7 +93,7 @@ test("admin workflow: onboard employee, issue token (once), approve device, susp
   await page.waitForSelector('tr:has-text("Zed"):has-text("Active")');
   await page.getByRole("button", { name: "More actions for Zed Smoketest" }).click(); // less common actions are explained in a dialog
   await page.locator("dialog").getByRole("button", { name: "Suspend" }).click();
-  assert.match(await page.textContent("dialog"), /lose access immediately/);
+  assert.match(await page.textContent("dialog[open]"), /lose access immediately/);
   await page.locator("dialog").getByRole("button", { name: "Suspend employee" }).click();
   await page.waitForSelector('.toast:has-text("Access revoked; 1 device(s) flagged")');
   assert.deepEqual(problems, []);
