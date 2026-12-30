@@ -44,6 +44,12 @@ Every admin and portal page was used in a real browser against the real server c
 - Still without a screen (API only): emergency overrides, agent releases, database backups, ASAA sync, and device or role targets for assignments.
 - Open decision: `architecture.v1.json` says helpdesk may suspend employees, but the server refuses it; the server lets helpdesk issue enrollment tokens, which the record does not list. The console now offers helpdesk neither.
 
+### Console and portal improvements, 2026-12-30 (not released)
+
+- Audit and Monitoring show events in plain words with names instead of ids, a details window for each event, and filters for type, result and period. A failed install report and a refused app access now count as failures, and a change that is only queued (for example at the sign-in service) shows "Waiting" instead of "Success".
+- New on screen: the list of devices that need attention, with the reason and the fix (Monitoring, Devices; the report existed only in the API); a CSV download of the filtered audit log (newest 10,000 events at most); the audit history of one employee or device.
+- On phones each table row is shown as a card. Pages were checked in a browser at 1280, 375 and 320 px, light and dark, against the real server code with test data.
+
 ### Implemented, testing pending
 
 - The company portal, signed in as an employee on the live server (passed locally, see above).

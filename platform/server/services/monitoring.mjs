@@ -100,7 +100,7 @@ export function createMonitoringService({ db, audit, config, devices, policies, 
 
   function activity(auditLog, { limit, offset, q }) {
     const r = auditLog.search({ limit, offset, q, qDetail: false }); // helpdesk reads this feed: search only what it shows, not audit details
-    return { total: r.total, items: r.items.map((a) => ({ id: a.id, at: a.ts, kind: a.action, actor: a.actor_name ?? a.actor_id, status: a.outcome, message: `${a.action}${a.target_type ? ` (${a.target_type} ${a.target_id ?? ""})` : ""}`.trim() })) };
+    return { total: r.total, items: r.items.map((a) => ({ id: a.id, at: a.ts, kind: a.action, actor: a.actor_name ?? a.actor_id, actorType: a.actor_type, targetType: a.target_type, targetId: a.target_id, targetName: a.target_name, status: a.outcome, message: `${a.action}${a.target_type ? ` (${a.target_type} ${a.target_id ?? ""})` : ""}`.trim() })) };
   }
 
   function portalMe(employee) {

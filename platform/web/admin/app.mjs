@@ -37,7 +37,7 @@ const ctx = {
 const nav = h("nav", { class: "sidebar", id: "sidebar", "aria-label": "Main" });
 const list = h("ul");
 for (const [key, def] of Object.entries(ROUTES)) if (!def.action || can(roles, def.action)) list.append(h("li", {}, h("a", { href: `#/${key}`, dataset: { route: key } }, def.title)));
-nav.append(list);
+nav.append(h("p", { class: "who small" }, `Signed in as ${claims.name ?? claims.preferred_username ?? "you"}`), list);
 
 const main = h("main", { id: "main", tabindex: "-1" });
 const themeBtn = h("button", { type: "button", class: "btn sm", "aria-label": "Dark mode", "aria-pressed": "false" }, "Dark mode");
@@ -50,7 +50,7 @@ replaceChildren(root,
   config.mock ? h("div", { class: "banner-test", role: "note" }, "MOCK MODE: TEMPORARY / TEST DATA. Nothing here is real.") : null,
   h("div", { class: "shell" },
     h("header", { class: "topbar" }, menuBtn, brand("Administrator"), h("span", { class: "spacer" }),
-      h("span", { class: "small" }, claims.name ?? claims.preferred_username ?? "Signed in", " · ", h("span", { class: "badge info" }, primaryRoleLabel(roles))),
+      h("span", { class: "small role" }, h("span", { class: "name" }, claims.name ?? claims.preferred_username ?? "Signed in", " · "), h("span", { class: "badge info" }, primaryRoleLabel(roles))),
       themeBtn, h("button", { type: "button", class: "btn sm", onclick: () => oidc.logout() }, "Sign out")),
     nav, main));
 initTheme(themeBtn);
@@ -74,7 +74,7 @@ async function route() {
     main.focus({ preventScroll: true });
   } catch (err) {
     if (mine !== navSeq) return;
-    replaceChildren(main, h("div", { class: "alert bad", role: "alert" }, describeError(err)));
+    replaceChildren(main, h("div", { class: "alert bad", role: "alert" }, h("p", {}, describeError(err)), h("button", { type: "button", class: "btn sm", onclick: () => route() }, "Try again")));
   }
 }
 addEventListener("hashchange", route);
