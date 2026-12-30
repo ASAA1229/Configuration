@@ -95,7 +95,7 @@ Status values: **Implemented** (on `new`, tests pass), **Partial**, **Missing**,
 | CFG-AUD-01 | Hash-chained, append-only audit log with verification | — | db-audit tests; `/admin/audit/verify` | Enforced | Implemented | — | — | — |
 | CFG-AUD-02 | Compliance evaluation for access: required checks present, fresh report | Intune compliance | PR #69 | Enforced (server) | Implemented | — | — | — |
 | CFG-AUD-03 | Tamper detection: integrity manifest, service DACL and config | Falcon tamper protection | agent unit tests | Audit-only (events; auto-suspend is opt-in) | Implemented | Not run on a device | P2 | — |
-| CFG-AUD-04 | Export audit and events to a SIEM | Falcon, Intune diagnostics | none | None | Missing | — | P2 | — |
+| CFG-AUD-04 | Export audit and events to a SIEM | Falcon, Intune diagnostics | none | None | Missing | No SIEM feed. Administrators can download the filtered audit log as CSV (2026-12-30, not released) | P2 | — |
 | CFG-AUD-05 | Dependency-approval ledger and CI gate | — | `check-dependency-approval.mjs`; CI | Enforced (CI) | Implemented | — | — | — |
 | CFG-ADM-01 | Admin web console | Intune admin center | web tests (mock API and real backend) | UI-demo when hosted (the server enforces when local) | Partial | The Vercel deployment proxies `/api/*` to the Oracle VM server (`platform/web/vercel.json`); live after the next Vercel deploy, not yet verified there | P0 | ADM-04 |
 | CFG-ADM-02 | Server-side RBAC (config-admin, config-helpdesk, employee) | Intune RBAC | auth tests | Enforced | Implemented | — | — | — |

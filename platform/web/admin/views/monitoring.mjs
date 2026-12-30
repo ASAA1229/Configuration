@@ -1,53 +1,80 @@
-// Monitoring: health, connectivity, compliance summary, security events, install/update activity.
-import { h, fmtDate, replaceChildren } from "/shared/dom.mjs";
+// Monitoring: server health, devices that need attention, security events and recent activity.
+import { h, fmtAgo, fmtExact, timeEl, replaceChildren } from "/shared/dom.mjs";
 import { describeError } from "/shared/api.mjs";
-import { dataTable, badge, tabs } from "/shared/ui.mjs";
-import { pageHead, card } from "./util.mjs";
+import { dataTable, badge, tabs, simpleTable, openDialog } from "/shared/ui.mjs";
+import { actionLabel, checkFix, checkLabel, count, detailPairs, detailSummary, eventAdvice, eventLabel, failureText, readable } from "/shared/wording.mjs";
+import { pageHead, btn, kv, stat } from "./util.mjs";
 import { pollHealth, HEALTH_POLL_MS, HEALTH_TIMEOUT_MS } from "/shared/poll.mjs";
 
-const stat = (label, value, kind) => h("div", { class: "card" }, h("div", { class: "muted small" }, label), h("div", { class: "stat" }, String(value ?? "—")), kind ? badge(kind) : null);
+// What each part does, in plain words. The keys are the component names from shared/adapt.mjs healthView.
+const PARTS = {
+  API: ["Server", "Answers this console, the company portal and the devices."],
+  Database: ["Database", "Stores employees, devices, policies and packages."],
+  "Audit chain": ["Audit record", "Checks that no past audit entry was changed or removed."],
+  "Signing key": ["Signing key", "Signs policies so that devices can trust them."],
+  "Identity provider": ["Sign-in service", "Signs people in."],
+};
+const PROVIDERS = { keycloak: "Keycloak is configured", oidc: "Company sign-in is configured", not_configured: "No sign-in service is configured" };
 
-const healthBody = (d) => h("div", { class: "stack" }, h("p", {}, "Overall: ", badge(d.status), " ", h("span", { class: "muted small" }, d.checkedAt ? `checked ${fmtDate(d.checkedAt)}` : "")),
-  h("div", { class: "table-wrap" }, h("table", {}, h("caption", {}, "Components"), h("thead", {}, h("tr", {}, ["Component", "Status", "Detail"].map((t) => h("th", { scope: "col" }, t)))),
-    h("tbody", {}, (d.components ?? []).map((c) => h("tr", {}, h("td", {}, c.name), h("td", {}, badge(c.status)), h("td", {}, c.detail ?? "—")))))),
-  h("p", { class: "muted small" }, `Refreshes every ${HEALTH_POLL_MS / 1000} seconds while this tab is open.`));
+export function healthBody(d) {
+  const parts = d.components ?? [], bad = parts.filter((c) => c.status !== "up"), good = d.status === "healthy";
+  const names = bad.map((c) => (PARTS[c.name] ?? [c.name])[0]).join(", ");
+  return h("div", { class: "stack" },
+    h("div", { class: `alert ${good ? "ok" : "bad"} row between` }, h("div", {}, h("strong", {}, good ? "Everything is working." : names ? `Needs attention: ${names}.` : "The server reports a problem."), h("div", { class: "small" }, d.checkedAt ? ["Checked ", timeEl(d.checkedAt)] : "")), badge(d.status)),
+    simpleTable("Parts of the platform", ["Part", "Status", "Detail"], parts.map((c) => { const [name, about] = PARTS[c.name] ?? [c.name, null]; return [h("div", {}, h("strong", {}, name), about ? h("div", { class: "small muted" }, about) : null), badge(c.status), PROVIDERS[c.detail] ?? c.detail ?? (c.status === "up" ? "No problem found" : "Not working")]; })));
+}
+
+export const TABS = ["health", "devices", "security", "activity"];
 
 export async function render(ctx) {
   const { api } = ctx;
+  const mock = Boolean(ctx.config?.mock);
   let poller = null;
   ctx.onLeave?.(() => poller?.stop());
   const health = async () => {
     poller?.stop();
     const load = () => api.request("GET", "/admin/monitoring/health", { timeoutMs: HEALTH_TIMEOUT_MS });
-    const wrap = h("div", {}, healthBody(await load()));
+    const body = h("div", {}, healthBody(await load()));
     const errBox = h("div", { role: "status" });
-    wrap.prepend(errBox);
-    poller = pollHealth({
-      load,
-      onData: (d) => { replaceChildren(errBox); replaceChildren(wrap, errBox, healthBody(d)); },
-      onError: (err) => replaceChildren(errBox, h("div", { class: "alert bad", role: "alert" }, `Health check failed: ${describeError(err)}. Status below may be out of date.`)),
-      isActive: () => wrap.isConnected !== false,
-      isHidden: () => Boolean(globalThis.document?.hidden),
-    });
+    const show = (d) => { replaceChildren(errBox); replaceChildren(body, healthBody(d)); };
+    const fail = (err) => replaceChildren(errBox, h("div", { class: "alert bad", role: "alert" }, `Health check failed: ${describeError(err)}. Status below may be out of date.`));
+    const now = btn("Check now", async () => { now.disabled = true; now.textContent = "Checking…"; try { show(await load()); } catch (err) { fail(err); } finally { now.disabled = false; now.textContent = "Check now"; } });
+    const wrap = h("div", { class: "stack" }, errBox, body, h("div", { class: "row" }, now, h("span", { class: "muted small" }, `Checked again every ${HEALTH_POLL_MS / 1000} seconds while this page is open.`)));
+    poller = pollHealth({ load, onData: show, onError: fail, isActive: () => wrap.isConnected !== false, isHidden: () => Boolean(globalThis.document?.hidden) });
     return wrap;
   };
-  const posture = async () => {
-    const [c, k] = await Promise.all([api.get("/admin/monitoring/connectivity"), api.get("/admin/monitoring/compliance")]);
+
+  const devices = async () => {
+    const [c, k, report] = await Promise.all([api.get("/admin/monitoring/connectivity"), api.get("/admin/monitoring/compliance"), api.get("/admin/reports/non-compliant")]);
+    const rows = report?.items ?? [];
     return h("div", { class: "stack" },
-      h("h2", {}, "Connectivity"), h("div", { class: "grid cols-3" }, stat("Online (under 15 min)", c.online, "online"), stat("Stale (under 24 h)", c.stale, "stale"), stat("Offline", c.offline, "offline")),
-      h("h2", {}, "Compliance"), h("div", { class: "grid cols-3" }, stat("Compliant", k.compliant, "compliant"), stat("Non-compliant", k.nonCompliant, "non_compliant"), stat("Unknown", k.unknown, "unknown")),
-      h("h3", {}, "Most common issues"), k.topIssues?.length ? h("ul", {}, k.topIssues.map((i) => h("li", {}, `${i.message} (${i.count})`))) : h("p", { class: "muted" }, "No issues reported."));
+      h("h2", {}, "Contact with devices"), h("div", { class: "grid stats" }, stat("Online", c.online, { note: "Checked in during the last 15 minutes" }), stat("Quiet", c.stale, { note: "Last checked in 15 minutes to 24 hours ago", tone: c.stale ? "warn" : "" }), stat("Offline", c.offline, { note: "No contact for more than 24 hours", tone: c.offline ? "bad" : "" })),
+      h("h2", {}, "Company requirements"), h("div", { class: "grid stats" }, stat("Meet the requirements", k.compliant, { href: "#/devices?compliance=compliant", note: "Compliant in their last report" }), stat("Do not meet them", k.nonCompliant, { href: "#/devices?compliance=non_compliant", note: "Not compliant in their last report", tone: k.nonCompliant ? "bad" : "" }), stat("Not known", k.unknown, { href: "#/devices?compliance=unknown", note: "No complete report yet", tone: k.unknown ? "warn" : "" })),
+      k.topIssues?.length ? h("div", {}, h("h3", {}, "Most common problems"), h("ul", {}, k.topIssues.map((i) => h("li", {}, `${checkLabel(i.message)}: ${count(i.count, "device")}`)))) : null,
+      h("div", {}, h("h2", {}, "Devices that need attention"), h("p", { class: "muted" }, "Approved devices that fail a requirement, or whose last report is missing or too old. Access rules treat these as not compliant.")),
+      simpleTable(count(rows.length, "device"), ["Device", "What is wrong", "How to fix it", "Last report"], rows.map((d) => {
+        const fixes = [...new Set((d.failures ?? []).map((f) => checkFix(f.id)).filter(Boolean))];
+        return [h("strong", { class: "nowrap" }, d.hostname), h("ul", { class: "plain" }, (d.failures ?? []).map((f) => h("li", {}, failureText(f)))), fixes.length ? h("ul", { class: "plain" }, fixes.map((f) => h("li", {}, f))) : "Review the device under Devices.", d.reportedAt ? timeEl(d.reportedAt) : "Never"];
+      }), "Every approved device meets the requirements."));
   };
+
+  const eventDetails = (r) => openDialog({ title: eventLabel(r.type), wide: true, body: h("div", { class: "stack" },
+    eventAdvice(r.type) ? h("div", { class: "alert" }, eventAdvice(r.type)) : null,
+    kv([["Severity", badge(r.severity)], ["Device", r.hostname], ["When", `${fmtExact(r.at)} (${fmtAgo(r.at)})`], ...(r.data ? detailPairs(r.data) : [["Message", r.message]]), ["Event code", h("code", {}, r.type)]])) });
   const events = () => dataTable({
-    caption: "Security events", searchLabel: "Search events", filters: [{ name: "severity", label: "Severity", options: ctx.config?.mock ? ["high", "medium", "low"] : ["critical", "error", "warning"] }],
-    columns: [{ label: "When", render: (r) => fmtDate(r.at) }, { label: "Severity", render: (r) => badge(r.severity) }, { label: "Type", key: "type" }, { label: "Message", key: "message" }],
+    caption: "Warnings and problems, latest report first", searchLabel: "Search events", filters: [{ name: "severity", label: "Severity", options: mock ? ["high", "medium", "low"] : ["critical", "error", "warning"] }],
+    columns: [{ label: "When", render: (r) => h("div", { class: "nowrap" }, timeEl(r.at), h("div", { class: "small muted" }, fmtAgo(r.at))) }, { label: "What happened", render: (r) => h("div", {}, h("strong", {}, eventLabel(r.type)), h("div", { class: "small muted break" }, r.data ? detailSummary(r.data) : r.message)) }, { label: "Device", render: (r) => h("span", { class: "nowrap" }, r.hostname ?? "—") }, { label: "Severity", render: (r) => badge(r.severity) }],
     load: ({ q, filters, page, pageSize }) => api.list("/admin/monitoring/security-events", { q, severity: filters.severity, page, pageSize }),
+    rowActions: (r) => [h("button", { type: "button", class: "btn sm", "aria-label": `Details of ${eventLabel(r.type)}, ${r.at}`, onclick: () => eventDetails(r) }, "Details")],
+    emptyText: "No warnings. Events appear here when a device reports a blocked app, a changed setting or tampering.",
   }).el;
   const activity = () => dataTable({
-    caption: "Platform activity (newest first)", searchLabel: "Search activity",
-    columns: [{ label: "When", render: (r) => fmtDate(r.at) }, { label: "Event", key: "kind" }, { label: "Detail", key: "message" }, { label: "Status", render: (r) => badge(r.status) }],
+    caption: "Newest first", searchLabel: "Search activity",
+    columns: [{ label: "When", render: (r) => h("div", { class: "nowrap" }, timeEl(r.at), h("div", { class: "small muted" }, fmtAgo(r.at))) }, { label: "What happened", render: (r) => h("strong", {}, actionLabel(r.kind)) },
+      { label: "About", render: (r) => (mock ? r.message : r.targetType && r.targetType !== "session" ? h("div", { class: "clip" }, h("div", {}, r.targetName ?? r.targetId ?? "—"), h("div", { class: "small muted" }, readable(r.targetType))) : "—") }, { label: "Result", render: (r) => badge(r.status) }],
     load: ({ q, page, pageSize }) => api.list("/admin/monitoring/activity", { q, page, pageSize }),
+    emptyText: "Nothing has happened yet.",
   }).el;
-  return h("div", {}, pageHead("Monitoring", "Platform health and fleet posture."), tabs([
-    { label: "Health", render: health }, { label: "Connectivity and compliance", render: posture }, { label: "Security events", render: events }, { label: "Activity", render: activity }]));
+  return h("div", {}, pageHead("Monitoring", "Is the platform working, and do any devices need attention?"), tabs([
+    { label: "Health", render: health }, { label: "Devices", render: devices }, { label: "Security events", render: events }, { label: "Activity", render: activity }], { initial: Math.max(0, TABS.indexOf(ctx.params?.tab)) }));
 }

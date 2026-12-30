@@ -273,6 +273,9 @@ import { can } from "../../web/shared/roles.mjs";
 import { routes } from "../../server/routes.mjs";
 import { describeError } from "../../web/shared/api.mjs";
 import { agentCall } from "../server/helpers.mjs";
+import { auditQuery, CSV_COLUMNS } from "../../web/shared/audit-view.mjs";
+import { collectPages, toCsv } from "../../web/shared/csv.mjs";
+import { failureText } from "../../web/shared/wording.mjs";
 
 const apiFor = (token, base = ctx.base) => createApi({ baseUrl: `${base}/api/v1`, getToken: () => token });
 
@@ -414,4 +417,53 @@ test("the console offers a role only what the server allows it", () => {
   for (const [action, [method, path]] of Object.entries(server)) for (const role of ["config-admin", "config-helpdesk"]) {
     assert.equal(can([role], action), routes.find((r) => r.method === method && r.path === path).roles.includes(role), `${role} ${action}`);
   }
+});
+
+test("audit entries name people, devices and packages; a failed install is a failure; one item's history can be opened", async () => {
+  const emp = await api.post("/admin/employees", { name: "Named Person (TEST DATA)", email: "named@test.invalid" });
+  await api.post(`/admin/employees/${emp.id}/activate`);
+  const d = await enrollRaw(emp.id, "NAMED-1");
+  await api.post(`/admin/devices/${d.id}/approve`);
+  const about = async (targetId, extra = {}) => (await api.list("/admin/audit", { targetId, pageSize: 100, ...extra })).items;
+  const history = await about(emp.id);
+  assert.ok(history.length >= 2 && history.every((r) => r.targetId === emp.id && r.targetName === "Named Person (TEST DATA)"));
+  assert.equal((await about(d.id))[0].targetName, "TEST-LAPTOP-1");
+  assert.ok((await api.list("/admin/audit", { q: "Named Person" })).total >= 2, "search finds events about a person by name");
+
+  const app = await api.post("/admin/applications", { name: "Named App (TEST DATA)" });
+  const bytes = Buffer.from("TEMPORARY / TEST DATA named app");
+  const rec = await api.post("/admin/packages", { applicationId: app.id, version: "1.0.0", fileName: "n.msi", sizeBytes: bytes.length, sha256: sha(bytes), detectionKey: "HKLM\\SOFTWARE\\TEST\\N" });
+  await api.upload(`/admin/packages/${rec.id}/content`, bytes);
+  await api.post(`/admin/applications/${app.id}/lifecycle`, { lifecycle: "published" });
+  await api.post(`/admin/packages/${rec.id}/assign`, { target: { type: "all", id: "*" } });
+  for (const [status, outcome] of [["failed", "failure"], ["installed", "success"]]) {
+    assert.equal((await agentCall(ctx, d, "POST", "/agent/install-status", { packageId: rec.id, version: "1.0.0", status })).status, 202);
+    const [row] = await about(rec.id, { action: "install.status", outcome });
+    assert.deepEqual([row.outcome, row.fields.status, row.actorName, row.targetName], [outcome, status, "TEST-LAPTOP-1", "Named App (TEST DATA) 1.0.0"]);
+  }
+  const act = (await api.list("/admin/monitoring/activity", { q: "Named App" })).items[0];
+  assert.equal(act.targetName, "Named App (TEST DATA) 1.0.0");
+  assert.equal((await ctx.api("GET", "/admin/audit/verify", { token: adminToken(kc) })).json.ok, true, "looking up names does not touch the chain");
+});
+
+test("audit filters and download read every page of the real log", async () => {
+  const query = auditQuery({ q: "", filters: { category: "employee.", outcome: "success", period: "24" } }, {});
+  const total = (await api.list("/admin/audit", { ...query, pageSize: 1 })).total;
+  const all = await collectPages((p) => api.list("/admin/audit", { ...query, ...p }), { pageSize: 3 });
+  assert.equal(all.items.length, total);
+  assert.ok(total > 3 && new Set(all.items.map((r) => r.id)).size === total && all.items.every((r) => r.action.startsWith("employee.")));
+  assert.equal(toCsv(CSV_COLUMNS, all.items).trimEnd().split("\r\n").length, total + 1);
+  assert.equal((await api.list("/admin/audit", auditQuery({ q: "", filters: { period: "24" } }, { from: "2099-01-01T00:00:00.000Z" }))).total, 0, "exact dates replace the period");
+});
+
+test("devices that need attention: the report carries what the Monitoring page shows", async () => {
+  const emp = await api.post("/admin/employees", { name: "Report Owner (TEST DATA)", email: "report.owner@test.invalid" });
+  await api.post(`/admin/employees/${emp.id}/activate`);
+  const d = await enrollRaw(emp.id, "REPORT-1");
+  await api.post(`/admin/devices/${d.id}/approve`);
+  const row = async () => (await api.get("/admin/reports/non-compliant")).items.find((x) => x.id === d.id);
+  assert.deepEqual((await row()).failures.map(failureText), ["No report has been received from this device"]);
+  await agentCall(ctx, d, "POST", "/agent/report", { inventory: {}, compliance: { checks: [{ id: "firewall", status: "pass" }] } });
+  const after = await row();
+  assert.ok(!after || after.failures.every((f) => f.reason !== "no-report"));
 });
