@@ -10,7 +10,7 @@ if (!["server", "core", "web", "browser", "identity", "e2e"].includes(area)) { c
 const isTest = (name) => /\.test\.(mjs|js|cjs)$/.test(name);
 // "browser" is the part of platform/test/web that needs playwright-core and Chrome. There nothing may be skipped or missing.
 const browser = area === "browser";
-const files = browser ? ["platform/test/web/smoke.test.mjs", "platform/test/web/browser-real-server.test.mjs"]
+const files = browser ? ["platform/test/web/smoke.test.mjs", "platform/test/web/browser-real-server.test.mjs", "platform/test/web/hosted-csp.test.mjs"]
   : [...new Set([...walk(`platform/test/${area}`, isTest), ...walk(`platform/${area}`, isTest)])];
 if (files.length === 0) { console.log(`no test files for platform/${area} yet: nothing to run`); process.exit(0); }
 console.log(`running ${files.length} test file(s) for ${area}`);
