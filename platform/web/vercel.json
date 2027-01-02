@@ -8,6 +8,7 @@
     { "source": "/(.*)", "headers": [
       { "key": "X-Content-Type-Options", "value": "nosniff" },
       { "key": "X-Frame-Options", "value": "DENY" },
-      { "key": "Referrer-Policy", "value": "no-referrer" } ] }
+      { "key": "Referrer-Policy", "value": "no-referrer" },
+      { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://dev-w6xjx46hg3jssm5m.us.auth0.com; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" } ] }
   ]
 }
