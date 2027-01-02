@@ -53,3 +53,10 @@ Per-capability evidence, enforcement level (Enforced / Audit-only / Generated-on
 ## Completion rule
 
 Use the five evidence states in PROJECT_STATUS.md. Disposable Keycloak CI is not a substitute for physical-device acceptance.
+
+
+## Organization-wide scope and evidence sync — 2027-01-02
+
+Latest main evidence head observed: 6b82dead. No open PRs/issues returned; production-safety code changes do not by themselves prove live identity, policy and operational acceptance.
+
+Review date: 2027-01-02. Open pull requests remain proposed work until merged and verified. Epic state, completion and release readiness remain evidence-gated.
