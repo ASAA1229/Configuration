@@ -27,7 +27,9 @@ Either way works; the Action merges both:
 - User Management > Users > (user) > Details > `app_metadata`: `{ "roles": ["config-admin"] }`
 - User Management > Roles: create roles named exactly `config-admin`, `config-helpdesk`, `employee`, and assign them to users.
 
-Employees also need an employee record in the Configuration admin app with the same, verified email address.
+Employees also need an employee record in the Configuration admin app with the same, verified email address. A role label on that record (for example "developer") only targets policies and packages; it gives no access.
+
+The dashboard and the portal share one Auth0 session. Somebody who is signed in to the dashboard therefore reaches the portal with the same account. "Use a different account" (on the "No access" page and behind the settings icon) sends `prompt=login`, for which Auth0 shows its sign-in page even while that session is open.
 
 ## 3. API
 

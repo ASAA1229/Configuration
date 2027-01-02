@@ -170,7 +170,8 @@ export class OidcClient {
     return "signed-out";
   }
 
-  async login(returnTo) { await this._redirect({ returnTo }); }
+  // prompt "login": show the sign-in page even while the person is signed in there, so that they can choose another account.
+  async login(returnTo, { prompt } = {}) { await this._redirect({ returnTo, prompt }); }
 
   async _redirect({ prompt, silent = false, returnTo } = {}) {
     if (!this.crypto?.subtle) throw new OidcError("insecure_context", "Sign-in needs a secure (HTTPS) connection. Open this page over https:// and try again.");
@@ -197,6 +198,8 @@ export class OidcClient {
       throw new OidcError(cb.error, cb.errorDescription || "Sign-in was not completed.");
     }
     const meta = await this.discover();
+    // The keys are needed right after the token, so both are requested together.
+    const jwksAnswer = Promise.resolve().then(() => this.fetchImpl(meta.jwks_uri)).catch(() => ({ ok: false }));
     let res;
     try {
       res = await this.fetchImpl(meta.token_endpoint, {
@@ -208,8 +211,7 @@ export class OidcClient {
     if (!res.ok) { this._del(MARKER_KEY); throw new OidcError("token_exchange_failed", "Sign-in could not be completed. Please try again."); }
     const tok = await res.json();
     if (!tok.id_token || !tok.access_token) throw new OidcError("token_exchange_failed", "The sign-in service returned an incomplete response.");
-    let jwksRes;
-    try { jwksRes = await this.fetchImpl(meta.jwks_uri); } catch { jwksRes = { ok: false }; }
+    const jwksRes = await jwksAnswer;
     if (!jwksRes.ok) throw new OidcError("jwks_failed", "Could not load the sign-in service keys.");
     const claims = await validateIdToken(tok.id_token, { jwks: await jwksRes.json(), issuer: meta.issuer, audience: this.clientId, nonce: pending.nonce, now: this.now(), crypto: this.crypto });
     this.accessToken = tok.access_token;

@@ -59,6 +59,8 @@ export function createBreakGlass({ db, audit, now = () => new Date() }) {
       return { subject: id, reset: true, hadFactor: had };
     },
 
+    // Only looks: the same question as use(), without the audit entry.
+    isOpen: (subject) => Boolean(one(db, "SELECT 1 FROM break_glass_grants WHERE subject = ? AND expires_at > ?", subject, ts())),
     // True while a grant for this account is open. Each session that relies on it is audited once.
     use(principal, by) {
       const g = one(db, "SELECT * FROM break_glass_grants WHERE subject = ? AND expires_at > ?", principal.sub, ts());

@@ -20,7 +20,7 @@ export async function render(ctx) {
   return h("div", { class: "stack" },
     pageHead("Overview", "What needs attention right now."),
     failed.length ? h("div", { class: "alert warn", role: "alert" }, `Some panels could not load: ${describeError(failed[0].reason)}`) : null,
-    h("div", { class: "grid stats" },
+    h("div", { class: "grid stats six" },
       stat("Platform health", hl ? readable(hl.status) : "Unknown", { href: "#/monitoring", tone: hl?.status === "healthy" ? "ok" : "bad", note: hl?.status === "healthy" ? "Everything is working" : "Open Monitoring to see why" }),
       stat("Devices awaiting approval", p?.total ?? "?", { href: "#/enrollment", tone: p?.total ? "warn" : "", note: p?.total ? "Review and approve" : "Nobody is waiting" }),
       stat("Non-compliant devices", c?.nonCompliant ?? "?", { href: "#/monitoring?tab=devices", tone: c?.nonCompliant ? "bad" : "", note: c?.nonCompliant ? "See what is wrong" : "No failed checks reported" }),

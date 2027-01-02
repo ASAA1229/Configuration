@@ -1,27 +1,28 @@
 // Employees: onboarding, suspension (access revoked, devices flagged), departments, assignments.
 import { waitingNotice } from "./identity-queue.mjs";
 import { h } from "/shared/dom.mjs";
-import { dataTable, badge, formDialog, openDialog, tabs, toast, simpleTable, actionsDialog, copyText } from "/shared/ui.mjs";
+import { dataTable, badge, formDialog, openDialog, tabs, toast, simpleTable, actionsDialog, copyText, track } from "/shared/ui.mjs";
 import { count } from "/shared/wording.mjs";
 import { fmtAgo, fmtDate } from "/shared/dom.mjs";
 import { pageHead, btn, run, kv, historyButton } from "./util.mjs";
 
 async function departmentOptions(api) {
-  const { items } = await api.list("/admin/departments", { pageSize: 500 });
+  const { items } = await api.lookup("/admin/departments", { pageSize: 500 });
   return items.map((d) => ({ value: d.id, label: d.name }));
 }
 
 export async function render(ctx) {
   const { api, can } = ctx;
   const mock = Boolean(ctx.config.mock); // the TEST DATA mock also stores a job title and lets the email change; the server does not
-  const departments = await departmentOptions(api);
+  const departments = departmentOptions(api); departments.catch(() => {}); // the list does not wait for it
 
   const waiting = waitingNotice(ctx); // read again whenever the list is
-  const departmentChoices = mock ? departments : [{ value: "", label: "No department" }, ...departments];
+  const choices = async () => (mock ? await departmentOptions(api) : [{ value: "", label: "No department" }, ...await departmentOptions(api)]);
+  const withChoices = (open) => async (row) => { const list = await run(choices); if (list) await open(list, row); };
 
-  const addEmployee = () => formDialog({
+  const addEmployee = withChoices((departmentChoices) => formDialog({
     title: "Add employee", submitLabel: "Create employee",
-    intro: "Step 1 of onboarding. Next you can issue an enrollment token so the employee can register their device.",
+    intro: h("span", {}, "This adds the record here. To open the company portal, the person also needs the sign-in role ", h("code", {}, "employee"), " in the sign-in service, on the account with this email address. A role label on the record (for example \"developer\") gives no access. Next you can issue a token to register their device."),
     fields: [
       { name: "name", label: "Full name", required: true }, { name: "email", label: "Work email", type: "email", required: true },
       ...(mock ? [{ name: "title", label: "Job title" }] : []), { name: "departmentId", label: "Department", type: "select", options: departmentChoices },
@@ -30,12 +31,12 @@ export async function render(ctx) {
   }).then(async (created) => {
     if (!created) return;
     table.reload();
-    if (await ctx.confirm({ title: "Employee created", message: `${created.name} was added. Issue an enrollment token now so they can register a device?`, confirmLabel: "Issue token" })) {
+    if (await ctx.confirm({ title: "Employee created", message: `${created.name} was added. Check that their sign-in account has the role "employee"; without it the portal refuses them. Issue an enrollment token now so they can register a device?`, confirmLabel: "Issue token" })) {
       if (mock) ctx.go(`#/enrollment?employee=${encodeURIComponent(created.id)}`); else await onboard(created); // activates them; tokens need an active employee
     }
-  });
+  }));
 
-  const editEmployee = (row) => formDialog({
+  const editEmployee = withChoices((departmentChoices, row) => formDialog({
     title: `Edit ${row.name}`,
     fields: [
       { name: "name", label: "Full name", required: true, value: row.name },
@@ -44,7 +45,7 @@ export async function render(ctx) {
     ],
     intro: mock ? undefined : `${row.email}. The work email links this record to the sign-in account and cannot be changed here.`,
     onSubmit: (v) => api.put(`/admin/employees/${row.id}`, mock ? v : { ...v, departmentId: v.departmentId || null }),
-  }).then((r) => { if (r) { toast(`${row.name}: changes saved.`); table.reload(); } });
+  }).then((r) => { if (r) { toast(`${row.name}: changes saved.`); table.reload(); } }));
 
   async function suspend(row) {
     const ok = await ctx.confirm({ title: `Suspend ${row.name}?`, danger: true, confirmLabel: "Suspend employee",
@@ -64,7 +65,7 @@ export async function render(ctx) {
   async function onboard(row) {
     const r = await run(() => api.post(`/admin/employees/${row.id}/onboard`), { ok: `${row.name} onboarded and active. Share the one-time enrollment token with them.`, after: () => table.reload() });
     if (r?.enrollmentToken) openDialog({ title: "Enrollment token (shown once)", actions: [btn("Copy token", async () => { toast((await copyText(r.enrollmentToken.token)) ? "Token copied." : "Copy failed. Select the text and copy it manually."); }, { kind: "primary", sm: false })],
-      body: h("div", { class: "stack" }, h("p", {}, "Give this one-time token to the employee. It expires at " + fmtDate(r.enrollmentToken.expiresAt) + "."), h("code", { id: "onboard-token", class: "token-box", tabindex: "0" }, r.enrollmentToken.token), h("p", { class: "small muted" }, "The employee must also enroll an authenticator app in the portal under Security.")) });
+      body: h("div", { class: "stack" }, h("p", {}, "Give this one-time token to the employee. It expires at " + fmtDate(r.enrollmentToken.expiresAt) + "."), h("code", { id: "onboard-token", class: "token-box", tabindex: "0" }, r.enrollmentToken.token), h("p", { class: "small muted" }, "At the first visit to the portal the employee sets up an authenticator app. Their sign-in account needs the role \"employee\" for it.")) });
   }
   async function offboard(row) {
     if (!(await ctx.confirm({ title: `Offboard ${row.name}?`, danger: true, confirmLabel: "Offboard", typeToConfirm: row.name,
@@ -87,6 +88,8 @@ export async function render(ctx) {
 
   const tokenStatuses = mock ? ["active", "created"] : ["active"];
   async function detail(row) {
+    const assignable = can("assignment.manage") ? Promise.all([api.list("/admin/applications", { pageSize: 500 }), api.list("/admin/policies", { pageSize: 500 })]) : null;
+    assignable?.catch(() => {});
     const e = await api.get(`/admin/employees/${row.id}`);
     const body = h("div", { class: "stack" });
     const renderAssignments = (list) => list.length ? h("ul", {}, list.map((a) => h("li", {}, `${a.type}: ${a.name}`, " ", can("assignment.manage") ? btn("Remove", async () => {
@@ -99,7 +102,7 @@ export async function render(ctx) {
       h("h3", {}, "Assignments"), renderAssignments(e.assignments ?? []),
     );
     if (can("assignment.manage")) {
-      const [apps, pols] = await Promise.all([api.list("/admin/applications", { pageSize: 500 }), api.list("/admin/policies", { pageSize: 500 })]);
+      const [apps, pols] = await assignable;
       const opts = [...apps.items.map((a) => ({ type: "application", id: a.id, label: `Application: ${a.name}` })), ...pols.items.map((p) => ({ type: "policy", id: p.id, label: `Policy: ${p.name}` }))];
       const sel = h("select", { id: "assign-sel", "aria-label": "Item to assign" }, opts.map((o, i) => h("option", { value: i }, o.label)));
       body.append(h("div", { class: "row" }, sel, btn("Assign", async () => {
@@ -110,7 +113,7 @@ export async function render(ctx) {
         body.append(h("div", { class: "row" }, role, btn("Add role label", async () => {
           if (!role.value.trim()) { toast("Enter a role label.", "error"); return; }
           if (await run(() => api.post("/admin/assignments", { employeeId: e.id, kind: "role", value: role.value.trim() }), { ok: "Role label added." })) { dlg.close(); detail(row); }
-        })));
+        })), h("p", { class: "small muted" }, "A role label only decides which policies and packages apply. It does not let the person sign in anywhere: for the portal their account needs the role ", h("code", {}, "employee"), " in the sign-in service."));
       }
     }
     const actions = [historyButton(ctx, e.id, () => dlg.close())].filter(Boolean);
@@ -136,15 +139,15 @@ export async function render(ctx) {
 
   const table = dataTable({
     caption: "Employees", searchLabel: "Search employees",
-    filters: [{ name: "status", label: "Status", options: ["active", "created", "suspended", "deactivated"] }, { name: "departmentId", label: "Department", options: departments }],
+    filters: [{ name: "status", label: "Status", options: ["active", "created", "suspended", "deactivated"] }, { name: "departmentId", label: "Department", options: [], later: departments }],
     columns: [
       { label: "Name", render: (r) => h("div", {}, h("strong", {}, r.name), r.title ? h("div", { class: "small muted" }, r.title) : null) },
       { label: "Email", key: "email" }, { label: "Department", key: "department" },
       { label: "Status", render: (r) => badge(r.status) }, { label: "Devices", key: "deviceCount" },
     ],
-    load: ({ q, filters, page, pageSize }) => { waiting.refresh(); return api.list("/admin/employees", { q, status: filters.status, departmentId: filters.departmentId, page, pageSize }); },
+    load: ({ q, filters, page, pageSize }) => { track(waiting.refresh()); return api.list("/admin/employees", { q, status: filters.status, departmentId: filters.departmentId, page, pageSize }); },
     rowActions: (row) => [
-      btn("View", () => detail(row)),
+      btn("View", () => run(() => detail(row))),
       can("employee.update") ? btn("Edit", () => editEmployee(row)) : null,
       can("enrollment.issue") && tokenStatuses.includes(row.status) ? btn("Issue token", () => ctx.go(`#/enrollment?employee=${encodeURIComponent(row.id)}`)) : null,
       can("employee.onboard") && row.status === "created" ? btn("Onboard", () => onboard(row), { kind: "primary" }) : null,
@@ -165,6 +168,6 @@ export async function render(ctx) {
           btn("Delete", async () => { if (await ctx.confirm({ title: `Delete ${d.name}?`, danger: true, confirmLabel: "Delete", message: "Only a department without employees can be deleted." })) await run(() => api.del(`/admin/departments/${d.id}`), { ok: "Department deleted.", after: () => ctx.refresh() }); }, { kind: "danger" }))] : [])]), "No departments yet."));
   };
 
-  return h("div", {}, pageHead("Employees", "Onboard people, issue enrollment, and suspend access.", can("employee.create") ? btn("Add employee", addEmployee, { kind: "primary", sm: false }) : null),
+  return h("div", {}, pageHead("Employees", "Add people, give them a device token, and suspend access.", can("employee.create") ? btn("Add employee", addEmployee, { kind: "primary", sm: false }) : null),
     tabs([{ label: "People", render: () => h("div", {}, waiting.el, table.el) }, { label: "Departments", render: deptTab }]));
 }

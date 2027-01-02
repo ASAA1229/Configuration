@@ -55,3 +55,9 @@ export async function probeApi(apiBase, { attempts = 3, backoffMs = 1000, sleep 
 export function displayName(claims) {
   return claims?.name || claims?.email || claims?.preferred_username || claims?.nickname || "your account";
 }
+
+// The account exactly, for "which account am I using?": name and email, whichever the sign-in service sent.
+export function accountText(claims) {
+  const name = displayName(claims), email = claims?.email || claims?.preferred_username;
+  return email && email !== name ? `${name} (${email})` : name;
+}

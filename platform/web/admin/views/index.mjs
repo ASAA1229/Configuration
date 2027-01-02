@@ -1,4 +1,6 @@
 // Route table. Views are loaded on demand.
+// Pages about the signed-in person: in the account menu, not in the sidebar.
+export const MENU_ROUTES = ["security"];
 export const ROUTES = {
   overview: { title: "Overview", load: () => import("./overview.mjs") },
   employees: { title: "Employees", load: () => import("./employees.mjs") },

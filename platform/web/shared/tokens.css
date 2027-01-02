@@ -27,7 +27,10 @@
   --nav-active: #1c3d57;
   --radius: 8px;
   --shadow: 0 1px 2px rgb(0 0 0 / 8%), 0 4px 14px rgb(0 0 0 / 6%);
-  --gap: 16px;
+  --gap: 14px;
+  --fast: 130ms;
+  --move: 180ms;
+  --ease: cubic-bezier(.2, .7, .3, 1);
   color-scheme: light;
 }
 

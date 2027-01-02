@@ -2,7 +2,8 @@
 // authentication (user JWT / signed device) and error rendering. Business logic lives in services/*.
 
 import { createServer } from "node:http";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { extname, join, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { loadConfig, resolveUserAuth, securityPosture } from "./config.mjs";
@@ -97,6 +98,25 @@ export function staticTarget(webRoot, path) {
   return { file, type: MIME[extname(file).toLowerCase()] ?? "application/octet-stream" };
 }
 
+// A file's ETag comes from its content; the hash is made again only when the file changes.
+const tags = new Map();
+function etagOf(file, stat) {
+  const known = tags.get(file), mark = `${stat.mtimeMs}:${stat.size}`;
+  if (known?.mark === mark) return known.tag;
+  const tag = `"${createHash("sha256").update(readFileSync(file)).digest("base64url").slice(0, 27)}"`;
+  tags.set(file, { mark, tag });
+  return tag;
+}
+
+// What the second-step rule still asks of this sign-in; null when nothing. The gate and GET /me/mfa both use it.
+export function missingStep({ config, mfa, principal }) {
+  if (!config.requireMfa || !principal.mfaOwner) return null;
+  if (config.mfaSource === "keycloak") return principal.amr.some((m) => m === "otp" || m === "mfa") ? null : "provider";
+  if (!mfa.isEnrolled(principal.mfaOwner)) return "enroll";
+  if (!principal.sid) return "session";
+  return mfa.isSessionVerified(principal.sid) ? null : "verify";
+}
+
 export function createApp(configOverrides = {}, deps = {}) {
   const config = deps.config ?? loadConfig(process.env, configOverrides);
   const now = deps.now ?? (() => new Date());
@@ -173,17 +193,19 @@ export function createApp(configOverrides = {}, deps = {}) {
     // The only way around it is a break-glass grant made on the server itself (cli-db.mjs break-glass): timed and audited.
     const staff = STAFF.some((r) => principal.roles.includes(r));
     principal.mfaOwner = employee || staff ? mfa.ownerFor(principal) : null;
-    const gated = config.requireMfa && !route.mfaExempt && principal.mfaOwner && !(ADMIN.some((r) => principal.roles.includes(r)) && breakGlass.use(principal, actor));
+    const isAdmin = ADMIN.some((r) => principal.roles.includes(r));
+    const missing = missingStep({ config, mfa, principal });
+    principal.step = missing && isAdmin && breakGlass.isOpen(principal.sub) ? null : missing; // shown by GET /me/mfa
+    const gated = config.requireMfa && !route.mfaExempt && principal.mfaOwner && !(isAdmin && breakGlass.use(principal, actor));
     if (config.mfaSource === "keycloak" && route.path.startsWith("/me/mfa") && req.method !== "GET") {
       throw conflict("MFA is managed by the company login (Keycloak); use its account console or ask an administrator to reset your authenticator", "MFA_MANAGED_BY_IDP");
     }
-    if (gated && config.mfaSource === "keycloak") {
+    if (gated) {
       // honour the identity provider's assertion: the realm browser flow requires password + TOTP and marks the token amr=otp
-      if (!principal.amr.some((m) => m === "otp" || m === "mfa")) throw forbidden("Sign in with your authenticator app (company login) to continue", "MFA_REQUIRED");
-    } else if (gated) {
-      if (!mfa.isEnrolled(principal.mfaOwner)) throw forbidden("Enroll an authenticator app before continuing", "MFA_ENROLLMENT_REQUIRED");
-      if (!principal.sid) throw forbidden("Your sign-in has no session id, so the second factor cannot be recorded for it. The sign-in service must add one to the token", "MFA_REQUIRED");
-      if (!mfa.isSessionVerified(principal.sid)) throw forbidden("Verify your authenticator code to continue", "MFA_REQUIRED");
+      if (missing === "provider") throw forbidden("Sign in with your authenticator app (company login) to continue", "MFA_REQUIRED");
+      if (missing === "enroll") throw forbidden("Enroll an authenticator app before continuing", "MFA_ENROLLMENT_REQUIRED");
+      if (missing === "session") throw forbidden("Your sign-in has no session id, so the second factor cannot be recorded for it. The sign-in service must add one to the token", "MFA_REQUIRED");
+      if (missing === "verify") throw forbidden("Verify your authenticator code to continue", "MFA_REQUIRED");
     }
     return principal;
   }
@@ -226,8 +248,11 @@ export function createApp(configOverrides = {}, deps = {}) {
           if (!url.pathname.endsWith("/") && path === "/" + path.split("/")[1]) { status = 301; res.writeHead(301, { location: path + "/" }); return res.end(); }
           res.setHeader("content-security-policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' " + idpOrigins + "; frame-ancestors 'none'; base-uri 'none'");
           res.setHeader("cache-control", "no-cache");
+          const stat = statSync(t.file), etag = etagOf(t.file, stat);
+          res.setHeader("etag", etag);
+          if (String(req.headers["if-none-match"] ?? "").split(",").some((x) => x.trim().replace(/^W\//, "") === etag)) { status = 304; res.writeHead(304); return res.end(); }
           status = 200;
-          res.writeHead(200, { "content-type": t.type, "content-length": statSync(t.file).size });
+          res.writeHead(200, { "content-type": t.type, "content-length": stat.size });
           if (req.method === "HEAD") return res.end();
           await pipeline(createReadStream(t.file), res);
           return;

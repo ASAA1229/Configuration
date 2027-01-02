@@ -8,7 +8,6 @@ const PLATFORMS = ["windows", "macos", "linux"];
 
 export async function render(ctx) {
   const { api, can } = ctx;
-  const { items: departments } = await api.list("/admin/departments", { pageSize: 500 });
   const canWrite = can("application.write");
 
   const appFields = (a = {}) => [
@@ -29,7 +28,7 @@ export async function render(ctx) {
   }
 
   async function detail(row) {
-    const a = await api.get(`/admin/applications/${row.id}`);
+    const [a, { items: departments }] = await Promise.all([api.get(`/admin/applications/${row.id}`), api.lookup("/admin/departments", { pageSize: 500 })]);
     const body = h("div", { class: "stack" });
     const avail = a.availability ?? { all: false, departments: [], platforms: PLATFORMS };
     const allBox = h("input", { type: "checkbox", id: "av-all", checked: Boolean(avail.all), disabled: !canWrite });
@@ -58,7 +57,7 @@ export async function render(ctx) {
     filters: [{ name: "lifecycle", label: "Lifecycle", options: ["draft", "published", "deprecated", "retired"] }],
     columns: [{ label: "Name", render: (r) => h("div", {}, h("strong", {}, r.name), h("div", { class: "small muted" }, r.vendor)) }, { label: "Category", key: "category" }, { label: "Lifecycle", render: (r) => badge(r.lifecycle) }, { label: "Versions", render: (r) => r.versions?.map((v) => v.version).join(", ") || "—" }],
     load: ({ q, filters, page, pageSize }) => api.list("/admin/applications", { q, lifecycle: filters.lifecycle, page, pageSize }),
-    rowActions: (row) => [btn("Open", () => detail(row)), canWrite ? btn("Edit", () => edit(row)) : null,
+    rowActions: (row) => [btn("Open", () => run(() => detail(row))), canWrite ? btn("Edit", () => edit(row)) : null,
       can("application.lifecycle") && row.lifecycle !== "retired" && row.lifecycle !== "published" ? btn("Publish", () => lifecycle(row, "published")) : null,
       canWrite && row.lifecycle !== "published" ? btn("Delete", () => remove(row), { kind: "danger" }) : null],
     emptyText: canWrite ? "No applications yet. Choose Add application to start the catalog." : "No applications yet.",

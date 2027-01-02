@@ -67,9 +67,8 @@ async function list(ctx) {
 
 async function detail(ctx, id) {
   const { api, can } = ctx;
-  let policy = await api.get(`/admin/policies/${id}`);
   const mock = Boolean(ctx.config.mock);
-  const [depts, people, pending] = await Promise.all([api.list("/admin/departments", { pageSize: 500 }), api.list("/admin/employees", { status: "active", pageSize: 500 }), mock ? {} : api.get("/admin/policy-changes", { status: "pending", policyName: id, pageSize: 1 })]);
+  let [policy, depts, people, pending] = await Promise.all([api.get(`/admin/policies/${id}`), api.lookup("/admin/departments", { pageSize: 500 }), api.list("/admin/employees", { status: "active", pageSize: 500 }), mock ? {} : api.get("/admin/policy-changes", { status: "pending", policyName: id, pageSize: 1 })]);
   const gated = Boolean(pending.approvalRequired); // every change needs a second administrator
   const root = h("div", { class: "stack" });
 
@@ -78,7 +77,7 @@ async function detail(ctx, id) {
     const canWrite = can("policy.write");
 
     // ----- editor: validate -> conflicts -> publish -----
-    const ta = h("textarea", { id: "policy-editor", rows: 12, "aria-label": "Policy content (JSON)", readonly: !canWrite }, json(active.content));
+    const ta = h("textarea", { id: "policy-editor", rows: Math.min(24, json(active.content).split("\n").length + 2), "aria-label": "Policy content (JSON)", readonly: !canWrite }, json(active.content));
     const note = h("input", { id: "policy-note", type: "text", placeholder: "What changed and why", "aria-label": "Change note", disabled: !canWrite });
     const result = h("div", { "aria-live": "polite" });
     const publish = h("button", { type: "button", class: "btn primary", disabled: true }, gated ? "Request approval" : "Publish new version");
@@ -152,7 +151,7 @@ async function detail(ctx, id) {
     replaceChildren(root,
       pageHead(policy.name, policy.description, btn("All policies", () => ctx.go("#/policies"), { sm: false })),
       card(canWrite ? "Edit, validate and publish" : "Current content (read only)",
-        h("p", { class: "muted" }, `Editing from active version v${active.number}. Flow: validate, review conflicts, then publish a new version.`),
+        h("p", { class: "muted" }, `Based on the active version v${active.number}. Validate, review conflicts, then publish.`),
         h("div", { class: "field" }, h("label", { for: "policy-editor" }, "Policy content (JSON)"), ta),
         canWrite ? h("div", { class: "field" }, h("label", { for: "policy-note" }, "Change note"), note) : null,
         canWrite ? h("div", { class: "row" }, checkBtn, publish, ask) : null, result),

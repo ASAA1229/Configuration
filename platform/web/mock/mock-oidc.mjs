@@ -101,6 +101,7 @@ export function createMockOidc({ origin, now = () => Date.now() }) {
         if (user) return issueCode(res, params, user, cookieSid(req)), true;
         const u = new URL(params.redirect_uri); u.searchParams.set("error", "login_required"); u.searchParams.set("state", params.state); redirect(res, u.toString()); return true;
       }
+      if (user && params.prompt !== "login") return issueCode(res, params, user, cookieSid(req)), true; // one session for all apps, as the real services do
       page(res, loginHtml(params)); return true;
     }
 
