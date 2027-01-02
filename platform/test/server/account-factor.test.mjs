@@ -171,3 +171,35 @@ describe("break-glass", () => {
     assert.equal((await ctx.api("GET", "/admin/employees", { token })).status, 200);
   }));
 });
+
+describe("GET /me/mfa says what the sign-in still has to do", () => {
+  const step = async (ctx, token) => (await ctx.api("GET", "/me/mfa", { token })).json.step;
+
+  test("the answer always agrees with the gate: enroll, nothing, verify, session; break-glass asks for nothing", () => withApp({ requireMfa: true }, async (ctx) => {
+    const gate = async (token) => { const r = await ctx.api("GET", "/admin/departments", { token }); return r.status === 200 ? null : r.json.error.code; };
+    const token = mint("step-admin", "s1");
+    assert.deepEqual([await step(ctx, token), await gate(token)], ["enroll", "mfa_enrollment_required"]);
+    const en = await ctx.api("POST", "/me/mfa/enroll", { token });
+    assert.equal(await step(ctx, token), "enroll", "started is not finished");
+    await ctx.api("POST", "/me/mfa/confirm", { token, body: { code: code(en.json.secret) } });
+    assert.deepEqual([await step(ctx, token), await gate(token)], [null, null]);
+    const later = mint("step-admin", "s2");
+    assert.deepEqual([await step(ctx, later), await gate(later)], ["verify", "mfa_required"]);
+    const noSession = kc.mint({ sub: "step-admin", sid: null, roles: ["config-admin"], azp: "config-admin" });
+    assert.deepEqual([await step(ctx, noSession), await gate(noSession)], ["session", "mfa_required"]);
+    const used = () => ctx.app.db.prepare("SELECT COUNT(*) AS n FROM audit WHERE action = 'auth.break_glass.used'").get().n;
+    createBreakGlass({ db: ctx.app.db, audit: ctx.app.audit }).grant("step-admin", { reason: "TEST step" });
+    assert.equal(await step(ctx, later), null);
+    assert.equal(used(), 0, "asking is not using");
+    assert.equal(await gate(later), null);
+    assert.equal(used(), 1);
+  }));
+
+  test("with the identity provider's factor the step is there; with the rule off there is none", async () => {
+    await withApp({ requireMfa: true, mfaSource: "keycloak" }, async (ctx) => {
+      assert.equal(await step(ctx, mint("idp-admin", "s1")), "provider");
+      assert.equal(await step(ctx, mint("idp-admin", "s2", { extra: { amr: ["pwd", "otp"] } })), null);
+    });
+    await withApp({}, async (ctx) => assert.equal(await step(ctx, mint("off-admin", "s1")), null));
+  });
+});

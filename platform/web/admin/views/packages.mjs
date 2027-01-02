@@ -4,7 +4,7 @@ import { dataTable, badge, formField, formDialog, readForm, openDialog, toast, t
 import { describeError } from "/shared/api.mjs";
 import { b64uEncode } from "/shared/oidc.mjs";
 import { count } from "/shared/wording.mjs";
-import { pageHead, btn, card, run, kv } from "./util.mjs";
+import { pageHead, btn, run, kv } from "./util.mjs";
 
 export async function sha256Hex(buffer, c = globalThis.crypto) {
   const d = new Uint8Array(await c.subtle.digest("SHA-256", buffer));
@@ -14,7 +14,7 @@ export const MAX_PACKAGE_BYTES = 512 * 1024 * 1024;
 
 export async function render(ctx) {
   const { api, can } = ctx;
-  const [apps, depts, people] = await Promise.all([api.list("/admin/applications", { pageSize: 500 }), api.list("/admin/departments", { pageSize: 500 }), api.list("/admin/employees", { status: "active", pageSize: 500 })]);
+  const applications = can("package.upload") ? api.list("/admin/applications", { pageSize: 500 }) : null;
 
   const log = h("ol", { class: "steps", "aria-live": "polite" });
   const step = (text, kind) => log.append(h("li", {}, text, kind ? [" ", badge(kind)] : null));
@@ -36,7 +36,7 @@ export async function render(ctx) {
     return done;
   }
 
-  const form = h("form", { onsubmit: async (e) => {
+  const form = h("form", { class: "form-grid", onsubmit: async (e) => {
     e.preventDefault(); const v = readForm(form); submit.disabled = true; err.classList.add("hidden");
     try { const p = await upload(v); toast(p.signatureStatus === "verified" ? "Package uploaded and signature verified. You can assign it now." : `Package uploaded but its signature is ${p.signatureStatus}. It cannot be assigned.`, p.signatureStatus === "verified" ? "info" : "error"); table.reload(); }
     catch (ex) { err.textContent = describeError(ex); err.classList.remove("hidden"); } finally { submit.disabled = false; }
@@ -44,12 +44,14 @@ export async function render(ctx) {
   const err = h("div", { class: "alert bad hidden", role: "alert" });
   const submit = h("button", { type: "submit", class: "btn primary" }, "Upload and verify");
   form.append(err,
-    formField({ name: "applicationId", label: "Application", type: "select", required: true, options: apps.items.map((a) => ({ value: a.id, label: a.name })) }),
+    formField({ name: "applicationId", label: "Application", type: "select", required: true, options: [] }),
     formField({ name: "version", label: "Version", required: true, help: "For example 1.5.3" }),
     formField({ name: "detectionKey", label: "Install detection", required: !ctx.config.mock, help: "How the agent confirms the install: an MSI product code like {XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX} or a registry key like HKLM\\SOFTWARE\\Vendor\\App. Required by the server." }),
-    formField({ name: "file", label: "Package file", type: "file", required: true, help: "Signed installers only. The signature is checked by the server." }), submit);
+    formField({ name: "file", label: "Package file", type: "file", required: true, help: "Signed installers only. The signature is checked by the server." }), h("div", {}, submit));
+  applications?.then(({ items }) => form.querySelector("select").append(...items.map((a) => h("option", { value: a.id }, a.name))), (e) => { err.textContent = describeError(e); err.classList.remove("hidden"); });
 
   async function assign(row) {
+    const [depts, people] = await Promise.all([api.lookup("/admin/departments", { pageSize: 500 }), api.list("/admin/employees", { status: "active", pageSize: 500 })]);
     const fields = [
       formField({ name: "type", label: "Assign to", type: "select", options: [{ value: "all", label: "All approved devices" }, { value: "department", label: "A department" }, { value: "employee", label: "One employee" }, { value: "os", label: "An operating system" }] }),
       formField({ name: "target", label: "Target", type: "select", options: [] }),
@@ -94,15 +96,15 @@ export async function render(ctx) {
     columns: [{ label: "Package", render: (r) => h("div", {}, h("strong", {}, r.name), h("div", { class: "small muted" }, `${r.fileName} · ${fmtBytes(r.sizeBytes)}`)) }, { label: "Signature", render: (r) => badge(r.signatureStatus) },
       { label: "Install status", render: (r) => h("div", {}, `${r.installStatus.installed} installed, ${r.installStatus.pending} waiting`, r.installStatus.failed ? h("div", {}, badge(`${r.installStatus.failed} failed`, "bad")) : null) }, { label: "Assigned to", render: (r) => r.assignments?.map((a) => a.label).join(", ") || "Nobody yet" }],
     load: ({ q, filters, page, pageSize }) => api.list("/admin/packages", { q, signatureStatus: filters.signatureStatus, page, pageSize }),
-    rowActions: (row) => [btn("Details", () => showDetail(row)),
+    rowActions: (row) => [btn("Details", () => run(() => showDetail(row))),
       can("package.revoke") && row.signatureStatus !== "revoked" ? btn("Revoke", () => revoke(row), { kind: "danger" }) : null,
       can("package.assign") && !ctx.config.mock && row.signatureStatus === "verified" ? btn("Staged rollout", () => stage(row)) : null,
-      can("package.assign") ? btn("Assign", () => assign(row), { kind: "primary", disabled: row.signatureStatus !== "verified", title: row.signatureStatus !== "verified" ? "Only packages with a verified signature can be assigned." : undefined }) : null],
+      can("package.assign") ? btn("Assign", () => run(() => assign(row)), { kind: "primary", disabled: row.signatureStatus !== "verified", title: row.signatureStatus !== "verified" ? "Only packages with a verified signature can be assigned." : undefined }) : null],
     emptyText: "No packages yet. Upload a signed installer above.",
   });
 
   return h("div", { class: "stack" },
     pageHead("Packages", "Upload a signed installer, confirm its signature, assign it, then watch the rollout."),
-    can("package.upload") ? card("Upload a package", ctx.config.mock ? h("p", { class: "small muted" }, "Mock mode: a file name containing \"unsigned\" or \"tampered\" simulates a failed signature check.") : null, form, log) : h("div", { class: "alert" }, "Your role can view packages but not upload them."),
+    can("package.upload") ? h("details", { class: "card more" }, h("summary", {}, "Upload a package"), ctx.config.mock ? h("p", { class: "small muted" }, "Mock mode: a file name containing \"unsigned\" or \"tampered\" simulates a failed signature check.") : null, form, log) : h("div", { class: "alert" }, "Your role can view packages but not upload them."),
     table.el);
 }

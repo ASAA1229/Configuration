@@ -64,6 +64,8 @@ export function loadConfig(env = process.env, overrides = {}) {
     uninstallUnassigned: env.UNINSTALL_UNASSIGNED === "true",
     // Four-eyes policy change control: create/publish/rollback become change requests that a different admin approves.
     policyApprovalRequired: env.POLICY_APPROVAL_REQUIRED === "true",
+    // Outbound webhook for alerts and the SIEM feed (services/webhook.mjs). Off while the address is empty.
+    webhook: { url: env.ALERT_WEBHOOK_URL || "", secret: env.ALERT_WEBHOOK_SECRET || "", send: list(env.ALERT_WEBHOOK_SEND, ["audit", "events", "alerts"]), intervalMs: 30_000 },
     // The oldest a good backup may be before the server reports it. Production always checks; elsewhere 0 turns it off.
     backupMaxAgeHours: int(env.BACKUP_MAX_AGE_HOURS, env.CONFIG_ENVIRONMENT === "production" ? 26 : 0),
     webRoot: p(env.WEB_ROOT, resolve(SERVER_DIR, "..", "web")),

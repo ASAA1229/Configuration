@@ -1,7 +1,7 @@
 // Devices: inventory with compliance and check-in, plus approve / reject / suspend / revoke.
 import { h, fmtAgo, fmtDate } from "/shared/dom.mjs";
 import { dataTable, badge, openDialog } from "/shared/ui.mjs";
-import { checkFix, checkLabel, count } from "/shared/wording.mjs";
+import { RINGS, checkFix, checkLabel, count } from "/shared/wording.mjs";
 import { pageHead, btn, run, kv, historyButton } from "./util.mjs";
 
 export const DEVICE_ACTIONS = [
@@ -28,9 +28,12 @@ export async function render(ctx) {
   const { api } = ctx;
   const showDetail = async (row) => {
     const d = await api.get(`/admin/devices/${row.id}`);
+    const ring = ctx.can("device.ring") && !ctx.config?.mock ? h("select", { id: "device-ring", "aria-label": "Rollout group", onchange: (e) => run(() => api.patch(`/admin/devices/${d.id}`, { ring: e.target.value }), { ok: "Rollout group saved." }) },
+      [["auto", "Chosen automatically"], ...Object.entries(RINGS)].map(([v, t]) => h("option", { value: v, selected: (d.ring ?? "auto") === v }, v === "all" ? "last (all devices)" : t))) : null;
     const handle = openDialog({ title: d.name, wide: true, actions: [historyButton(ctx, d.id, () => handle.close())].filter(Boolean), body: h("div", { class: "stack" }, kv([
       ["Owner", d.ownerName], ["Operating system", `${d.os} ${d.osVersion}`], ["Status", badge(d.status)], ["Compliance", badge(d.compliance)],
       ["Last check-in", d.lastCheckInAt ? `${fmtDate(d.lastCheckInAt)} (${fmtAgo(d.lastCheckInAt)})` : "never"], ["Enrolled", fmtDate(d.enrolledAt)],
+      ...(ring ? [["Rollout group", ring]] : []),
       ["Flagged", d.flagged ? `Yes: ${d.flagReason ?? ""}` : "No"],
     ]), h("h3", {}, "Problems found"), d.complianceIssues?.length ? h("ul", {}, d.complianceIssues.map((i) => h("li", {}, h("strong", {}, i.code ? checkLabel(i.code) : i.message), i.code && i.message !== i.code ? `: ${i.message}` : "", checkFix(i.code) ? h("div", { class: "small muted" }, checkFix(i.code)) : null))) : h("p", { class: "muted" }, "None reported.")) });
   };
@@ -43,8 +46,8 @@ export async function render(ctx) {
       { label: "Compliance", render: complianceCell }, { label: "Last check-in", render: (r) => fmtAgo(r.lastCheckInAt) }, { label: "Status", render: (r) => badge(r.status) },
     ],
     load: ({ q, filters, page, pageSize }) => api.list("/admin/devices", { q, ...filters, page, pageSize }),
-    rowActions: (row, reload) => [btn("Details", () => showDetail(row)), ...deviceActionButtons(ctx, row, reload)],
+    rowActions: (row, reload) => [btn("Details", () => run(() => showDetail(row))), ...deviceActionButtons(ctx, row, reload)],
     emptyText: "No devices yet. Issue a token under Enrollment so an employee can register one.",
   });
-  return h("div", {}, pageHead("Devices", "Compliance, last check-in and approval for every enrolled device."), table.el);
+  return h("div", {}, pageHead("Devices", "Every enrolled device: compliance, last check-in and approval."), table.el);
 }

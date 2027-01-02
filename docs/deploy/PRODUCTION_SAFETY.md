@@ -76,10 +76,10 @@ Monitoring > Health lists the three settings as the server applies them. All are
 
 **`REQUIRE_PLATFORM_MFA=true`**, with `MFA_SOURCE` empty (Auth0 does not put `amr` in the token). Set up the authenticator before turning it on, so nobody is locked out:
 
-1. Every administrator and helpdesk person opens the administrator dashboard > Your sign-in, sets up an authenticator app and saves the recovery codes. This works while the setting is off, and also without an employee record.
+1. Every administrator and helpdesk person opens the administrator dashboard > settings icon > Your sign-in, sets up an authenticator app and saves the recovery codes. This works while the setting is off, and also without an employee record.
 2. Still there, sign out, sign in again and enter a code under "Verify". It must be accepted.
 3. The sign-in token must carry a session id (`https://asaa1229/sid`, added by the Action in [AUTH0.md](AUTH0.md)). `GET /api/v1/me/sessions` lists your current session if it does.
-4. Turn the setting on. Employees are asked to set up an authenticator in the portal under Security.
+4. Turn the setting on. From then on, anyone without an authenticator gets the set-up step directly after signing in, in the portal and in the dashboard; anyone with one enters a code once per session.
 
 **`POLICY_APPROVAL_REQUIRED=true`** only when a second person has the `config-admin` role. With one administrator no policy could be changed.
 
@@ -94,7 +94,7 @@ docker compose exec configuration node platform/server/cli-db.mjs accounts      
 docker compose exec configuration node platform/server/cli-db.mjs break-glass '<subject>' --reason "lost phone" --minutes 30
 ```
 
-That account now gets in with its normal sign-in and its administrator role, without the second factor, for 30 minutes (at most 240). Everybody else still needs theirs. If the phone and the recovery codes are lost, remove the old authenticator, set up a new one under Your sign-in, and end the access:
+That account now gets in with its normal sign-in and its administrator role, without the second factor, for 30 minutes (at most 240). Everybody else still needs theirs. If the phone and the recovery codes are lost, remove the old authenticator, set up a new one under settings icon > Your sign-in, and end the access:
 
 ```sh
 docker compose exec configuration node platform/server/cli-db.mjs mfa-reset '<subject>'
@@ -118,4 +118,4 @@ Note the date, the live commit and the result of each line in [PROJECT_STATUS.md
 | Owner (`config-admin`) | Open every page of the administrator dashboard; Monitoring > Health; Audit, open one entry | No error; backups "Up"; your sign-in is in the audit log |
 | Owner | Add a test employee, onboard, suspend, activate, offboard, delete | Each step is confirmed and is in the audit log |
 | Helpdesk (`config-helpdesk`) | Open Employees and Devices; look for Add employee, Approve and Audit | None of the three is offered |
-| Employee (`employee`, with a record) | Portal: Apps, Install history, Devices, Security; then open `/admin/` | Pages load; `/admin/` says "No access" |
+| Employee (`employee`, with a record) | Portal: Apps, Install history, Devices, Security; then open `/admin/` | Pages load; `/admin/` says "No access" and names the account and the missing role |

@@ -144,6 +144,17 @@ describe("web app support (static apps, paging, monitoring aliases)", () => {
       assert.match(await a.text(), /TEST admin/);
       assert.match(a.headers.get("content-security-policy"), /script-src 'self'/);
       assert.equal((await fetch(`${c.base}/shared/api.js`)).headers.get("content-type").startsWith("text/javascript"), true);
+      // A file the browser already has is not sent again; after a change it is.
+      const tag = (await fetch(`${c.base}/shared/api.js`)).headers.get("etag");
+      const again = (t) => fetch(`${c.base}/shared/api.js`, { headers: { "if-none-match": t, "cache-control": "no-cache" } });
+      assert.match(tag, /^"[\w-]{27}"$/);
+      const same = await again(`W/${tag}`);
+      assert.deepEqual([same.status, await same.text(), same.headers.get("etag")], [304, "", tag]);
+      assert.match(same.headers.get("content-security-policy"), /script-src 'self'/);
+      assert.equal((await again('"other"')).status, 200);
+      writeFileSync(join(root, "shared", "api.js"), "export const x = 22;");
+      const changed = await again(tag);
+      assert.deepEqual([changed.status, await changed.text()], [200, "export const x = 22;"]);
       assert.equal((await fetch(`${c.base}/portal/`)).status, 404, "no index.html in portal");
       assert.equal((await fetch(`${c.base}/admin/..%2fsecret.txt`)).status, 404);
       assert.equal((await fetch(`${c.base}/admin/%2e%2e/secret.txt`)).status, 404);

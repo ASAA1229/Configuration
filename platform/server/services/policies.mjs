@@ -9,6 +9,7 @@ import { intsOnly } from "../crypto.mjs";
 import { PLATFORMS, TARGET_NAME, matches, subjectFor } from "./targeting.mjs";
 import { object, oneOf, str } from "../validate.mjs";
 import { createPolicyChangeService } from "./policy-changes.mjs";
+import { createPolicyRolloutService } from "./policy-rollouts.mjs";
 
 const NAME = /^[a-z0-9][a-z0-9._-]{1,63}$/;
 const TARGETS = ["all", "employee", "department", "role", "device", "os"];
@@ -41,22 +42,25 @@ export function createPolicyService({ db, audit, signingKey, config = {}, now = 
     if (!v.valid) throw new ApiError(422, "INVALID_POLICY", "Policy document failed validation", v.errors);
   }
 
+  const activate = (name, version) => run(db, "INSERT INTO policy_heads(name, active_version, updated_at) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET active_version = excluded.active_version, updated_at = excluded.updated_at", name, version, ts());
+  const rollouts = createPolicyRolloutService({ db, audit, bump, activate, now });
+
   function insertVersion(name, document, note, actor, extra = {}) {
     const last = one(db, "SELECT MAX(version) AS v FROM policies WHERE name = ?", name)?.v ?? 0;
     const version = last + 1;
     run(db, "INSERT INTO policies(name, version, description, content, content_hash, note, rolled_back_from, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
       name, version, document.description ?? null, core.canonicalize(document), core.sha256Hex(core.canonicalize(document)), note ?? null, extra.rolledBackFrom ?? null, actor.actorId ?? "unknown", ts());
-    run(db, "INSERT INTO policy_heads(name, active_version, updated_at) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET active_version = excluded.active_version, updated_at = excluded.updated_at", name, version, ts());
+    if (!extra.staged) activate(name, version);
     bump();
     return version;
   }
 
   const policies = {
-    list: () => all(db, "SELECT h.name, h.active_version AS activeVersion, h.updated_at AS updatedAt, p.description, (SELECT COUNT(*) FROM policies WHERE name = h.name) AS versions, (SELECT COUNT(*) FROM policy_assignments WHERE policy_name = h.name) AS assignments FROM policy_heads h JOIN policies p ON p.name = h.name AND p.version = h.active_version ORDER BY h.name"),
+    list: () => all(db, "SELECT h.name, h.active_version AS activeVersion, h.updated_at AS updatedAt, p.description, (SELECT COUNT(*) FROM policies WHERE name = h.name) AS versions, (SELECT COUNT(*) FROM policy_assignments WHERE policy_name = h.name) AS assignments FROM policy_heads h JOIN policies p ON p.name = h.name AND p.version = h.active_version ORDER BY h.name").map((p) => ({ ...p, rollout: rollouts.brief(p.name) })),
     get(name) {
       const head = one(db, "SELECT * FROM policy_heads WHERE name = ?", name);
       if (!head) throw notFound("Policy");
-      return { name, activeVersion: head.active_version, versions: all(db, "SELECT * FROM policies WHERE name = ? ORDER BY version DESC", name).map(toVersion) };
+      return { name, activeVersion: head.active_version, rollout: rollouts.brief(name), versions: all(db, "SELECT * FROM policies WHERE name = ? ORDER BY version DESC", name).map(toVersion) };
     },
     version(name, version) {
       const r = one(db, "SELECT * FROM policies WHERE name = ? AND version = ?", name, Number(version));
@@ -67,19 +71,27 @@ export function createPolicyService({ db, audit, signingKey, config = {}, now = 
       object(body);
       const name = str(body, "name", { pattern: NAME });
       if (one(db, "SELECT 1 FROM policy_heads WHERE name = ?", name)) throw conflict("A policy with this name already exists; publish a new version instead");
+      if (body.rollout) throw new ApiError(422, "INVALID_ROLLOUT", "A new policy has no earlier version, so it cannot be rolled out in stages. It reaches no device until it is assigned");
       body.document ??= body.content;
       checkDocument(body.document);
       const version = tx(db, () => insertVersion(name, body.document, str(body, "note", { required: false, max: 500 }), actor));
       audit.append({ ...actor, action: "policy.create", targetType: "policy", targetId: name, detail: { version } });
       return { ...policies.version(name, version), warnings: enforcementWarnings(body.document) };
     },
+    // With body.rollout ({} for the defaults) the new version reaches the devices in stages instead of all at once.
     publish(name, body, actor) {
       object(body);
-      policies.get(name);
+      const previousVersion = policies.get(name).activeVersion;
+      rollouts.assertNone(name);
       body.document ??= body.content;
       checkDocument(body.document);
-      const version = tx(db, () => insertVersion(name, body.document, str(body, "note", { required: false, max: 500 }), actor));
-      audit.append({ ...actor, action: "policy.publish", targetType: "policy", targetId: name, detail: { version } });
+      const staged = Boolean(body.rollout);
+      const version = tx(db, () => {
+        const v = insertVersion(name, body.document, str(body, "note", { required: false, max: 500 }), actor, { staged });
+        audit.append({ ...actor, action: "policy.publish", targetType: "policy", targetId: name, detail: { version: v, ...(staged ? { staged } : {}) } });
+        if (staged) rollouts.start(name, { version: v, previousVersion, body: body.rollout }, actor);
+        return v;
+      });
       return { ...policies.version(name, version), warnings: enforcementWarnings(body.document) };
     },
     diff(name, from, to) {
@@ -91,6 +103,7 @@ export function createPolicyService({ db, audit, signingKey, config = {}, now = 
       const toVersionNo = Number(body.toVersion);
       const reason = str(body, "reason", { max: 500 });
       const target = policies.version(name, toVersionNo);
+      rollouts.assertNone(name);
       const version = tx(db, () => insertVersion(name, target.document, reason, actor, { rolledBackFrom: toVersionNo }));
       audit.append({ ...actor, action: "policy.rollback", targetType: "policy", targetId: name, detail: { toVersion: toVersionNo, newVersion: version, reason } });
       return policies.version(name, version);
@@ -193,6 +206,12 @@ export function createPolicyService({ db, audit, signingKey, config = {}, now = 
   function effectiveFor(device) {
     const s = subjectFor(db, { deviceId: device.id, employeeId: device.employee_id });
     const rows = all(db, "SELECT a.*, p.version, p.content FROM policy_assignments a JOIN policy_heads h ON h.name = a.policy_name JOIN policies p ON p.name = h.name AND p.version = h.active_version ORDER BY a.id").filter((a) => matches(a, s));
+    // A policy with an open rollout: devices the rollout reached get its version instead of the active one.
+    const staged = rollouts.openFor(device);
+    for (const r of rows) {
+      const ro = staged.get(r.policy_name);
+      if (ro) Object.assign(r, one(db, "SELECT version, content FROM policies WHERE name = ? AND version = ?", ro.policy_name, ro.version), { rollout: ro });
+    }
     const coreAssignments = rows.map((r) => ({
       id: r.id, policyId: r.policy_name, policyVersion: r.version, policy: JSON.parse(r.content),
       target: targetFor(r, device.id, s.employeeId),
@@ -205,6 +224,7 @@ export function createPolicyService({ db, audit, signingKey, config = {}, now = 
     const { eff, rows } = effectiveFor(device);
     const payload = { version: revision(), issuedAt: ts(), policies: toAgentPolicies(eff, device, config, rows) };
     const signed = core.signBundle(payload, signingKey.privateKey);
+    for (const r of rows) if (r.rollout) rollouts.delivered(r.rollout, device);
     run(db, "UPDATE devices SET last_sync_at = ?, last_policy_version = ? WHERE id = ?", ts(), payload.version, device.id);
     return { ...payload, signature: signed.signature, signatureAlg: "Ed25519", keyId: signingKey.keyId };
   }
@@ -232,7 +252,7 @@ export function createPolicyService({ db, audit, signingKey, config = {}, now = 
   }
 
   // Four-eyes change control (POLICY_APPROVAL_REQUIRED=true routes every create/publish/rollback through it).
-  const changes = createPolicyChangeService({ db, audit, policies, checkDocument, namePattern: NAME, now });
+  const changes = createPolicyChangeService({ db, audit, policies, rollouts, checkDocument, namePattern: NAME, now });
 
-  return { policies, assignments, overrides, changes, approvalRequired: Boolean(config.policyApprovalRequired), bundleFor, effectiveFor, validateDocument, conflictsFor, revision };
+  return { policies, assignments, overrides, changes, rollouts, approvalRequired: Boolean(config.policyApprovalRequired), bundleFor, effectiveFor, validateDocument, conflictsFor, revision };
 }

@@ -18,7 +18,7 @@ export const ACTIONS = Object.freeze({
   "application.write": A, "application.lifecycle": A,
   "package.upload": A, "package.revoke": A, "package.assign": A,
   "policy.write": A, "policy.assign": A, "policy.rollback": A,
-  "rollout.control": A,
+  "rollout.control": A, "webhook.manage": A, "device.ring": A,
   "portal.view": [ROLE_EMPLOYEE],
 });
 
@@ -45,6 +45,10 @@ export function can(roles, action) {
 export const canViewAdmin = (roles) => can(roles, "admin.view");
 export const canUsePortal = (roles) => can(roles, "portal.view");
 export const isReadOnly = (roles) => canViewAdmin(roles) && !roles.includes(ROLE_ADMIN);
+
+const ROLE_NAMES = { [ROLE_ADMIN]: "administrator", [ROLE_HELPDESK]: "helpdesk", [ROLE_EMPLOYEE]: "employee" };
+// Plain name of a role; a role this platform does not know keeps its own name.
+export const roleName = (role) => (Object.hasOwn(ROLE_NAMES, role) ? ROLE_NAMES[role] : role);
 
 export function primaryRoleLabel(roles) {
   if (roles.includes(ROLE_ADMIN)) return "Administrator";

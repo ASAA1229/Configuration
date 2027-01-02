@@ -10,7 +10,7 @@
 // catalog:   createCatalog() -> {addApplication, setAvailability, addVersion, transition, get, catalogFor(employee, device), history}
 // packages:  ingestPackage(meta); buildManifest(record); signManifest(m, privPem); verifyManifest(signed, pubPem); verifyArtifact(stream, expected);
 //            createIntegrityStream(expected); verifyDelivery(d); installPlan / updatePlan / removalPlan
-// rollout:   createRollout(o); shouldReceive; offerFor; pause; resume; advance; recordResult; rollback; deviceBucket; updateHistory
+// rollout:   createRollout(o); shouldReceive; offerFor; pause; resume; advance; completeRollout; recordResult; rollback; deviceBucket; updateHistory
 // audit:     createAuditLog(); makeAuditEntry(entries, event); verifyAuditChain(entries)
 export * from "./util.mjs";
 export * from "./audit.mjs";

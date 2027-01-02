@@ -20,7 +20,9 @@ export const ACTIONS = {
   "package_rollout.advance": "Rollout widened", "package_rollout.auto_halted": "Rollout stopped after failures", "package_rollout.pause": "Rollout paused", "package_rollout.resume": "Rollout resumed", "package_rollout.rollback": "Rollout rolled back", "package_rollout.start": "Rollout started",
   "policy.assign": "Policy assigned", "policy.change.approve": "Policy change approved", "policy.change.reject": "Policy change rejected", "policy.change.request": "Policy change sent for approval", "policy.change.withdraw": "Policy change withdrawn", "policy.create": "Policy created", "policy.override.create": "Emergency override issued", "policy.override.revoke": "Emergency override ended",
   "policy.publish": "New policy version published", "policy.rollback": "Policy rolled back", "policy.unassign": "Policy assignment removed",
+  "policy_rollout.advance": "Policy rollout widened", "policy_rollout.auto_halted": "Policy rollout stopped after failures", "policy_rollout.complete": "Policy rollout finished", "policy_rollout.pause": "Policy rollout paused", "policy_rollout.resume": "Policy rollout resumed", "policy_rollout.rollback": "Policy rollout rolled back", "policy_rollout.start": "Policy rollout started",
   "session.expired": "Session ended after no activity", "session.revoke": "Session ended by an administrator", "session.revoke_all": "Signed out everywhere",
+  "webhook.retry": "Alert delivery tried again", "webhook.test": "Test alert sent",
 };
 const IDENTITY = { disable_user: "Turn off sign-in account", enable_user: "Turn on sign-in account", logout_user: "Sign out of the sign-in service" };
 const IDENTITY_STATE = { queued: "waiting", failed: "failed", done: "done" };
@@ -41,8 +43,8 @@ export function actionLabel(action) {
 // Filter choices for the Audit page. The value is the start of the action code, which is what the server filters on.
 export const AUDIT_CATEGORIES = [
   { value: "auth.", label: "Sign-in and refused access" }, { value: "employee.", label: "Employees" }, { value: "department.", label: "Departments" }, { value: "device.", label: "Devices" }, { value: "enrollment_token.", label: "Enrollment tokens" },
-  { value: "policy.", label: "Policies" }, { value: "application.", label: "Applications" }, { value: "package", label: "Packages and rollouts" }, { value: "install", label: "Installs" }, { value: "agent_release.", label: "Agent releases" },
-  { value: "mfa.", label: "Authenticator" }, { value: "session.", label: "Sessions" }, { value: "access.", label: "App access decisions" }, { value: "identity.", label: "Sign-in service changes" }, { value: "backup.", label: "Backups" },
+  { value: "policy", label: "Policies" }, { value: "application.", label: "Applications" }, { value: "package", label: "Packages and rollouts" }, { value: "install", label: "Installs" }, { value: "agent_release.", label: "Agent releases" },
+  { value: "mfa.", label: "Authenticator" }, { value: "session.", label: "Sessions" }, { value: "access.", label: "App access decisions" }, { value: "identity.", label: "Sign-in service changes" }, { value: "backup.", label: "Backups" }, { value: "webhook.", label: "Alert deliveries" },
 ];
 
 const FIELD = { client: "Using", idpActionId: "Change id", deviceId: "Device id", employeeId: "Employee id", requestId: "Request", tokenId: "Token id", expiresAt: "Expires", toVersion: "Back to version", newVersion: "New version", baseVersion: "Based on version", targetType: "Applies to", targetId: "Target id", devicesRevoked: "Devices removed", displayName: "Name", departmentId: "Department id", keycloakUserId: "Sign-in id", why: "Reason", idleMinutes: "Idle minutes", hadFactor: "Had an authenticator", sha256: "File fingerprint (SHA-256)" };
@@ -118,6 +120,21 @@ export function failureText(f) {
   if (f?.reason === "stale-report") return "The last report is too old";
   const why = REASONS[f?.reason] ?? readable(f?.reason).toLowerCase();
   return `${checkLabel(f?.id)} ${why}${f?.detail ? ` (${f.detail})` : ""}`;
+}
+
+// ---------- Staged rollouts: the groups in the order a change reaches them
+export const RINGS = { pilot: "test group", broad: "wider group", all: "all devices" };
+export const ringLabel = (ring) => (Object.hasOwn(RINGS, ring) ? RINGS[ring] : readable(ring).toLowerCase());
+
+// ---------- Why a webhook delivery failed
+const DELIVERY = {
+  address_not_allowed: "The address does not lead to the public internet, so nothing was sent", name_not_found: "The receiver's name could not be found", redirect_refused: "The receiver tried to send us to another address. Use its final address",
+  timeout: "The receiver did not answer in time", econnrefused: "The receiver refused the connection", econnreset: "The connection was cut", cert_has_expired: "The receiver's certificate has expired", err_tls_cert_altname_invalid: "The receiver's certificate belongs to another name", depth_zero_self_signed_cert: "The receiver's certificate is not from a trusted authority", self_signed_cert_in_chain: "The receiver's certificate is not from a trusted authority", unable_to_verify_leaf_signature: "The receiver's certificate could not be verified",
+};
+export function deliveryError(code) {
+  if (!code) return null;
+  const http = /^http_(\d+)$/.exec(code)?.[1];
+  return http ? `The receiver answered with error ${http}` : Object.hasOwn(DELIVERY, code) ? DELIVERY[code] : `The connection failed (${readable(code).toLowerCase()})`;
 }
 
 // "1 device", "3 devices"

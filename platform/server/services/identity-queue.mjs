@@ -1,7 +1,8 @@
+// The background worker of the server, used for identity-provider changes and for the webhook.
 // Sends waiting identity-provider changes automatically: once when the server starts, then at a fixed interval, and less
 // often after failures. One timer, set again only after a run has ended, so runs never overlap. Logs carry counts only.
 
-export function createIdentityQueueWorker({ configured, flush, logger, intervalMs, maxDelayMs = 15 * 60_000, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createIdentityQueueWorker({ name = "identity queue", configured, flush, logger, intervalMs, maxDelayMs = 15 * 60_000, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let started = false;
   let timer = null;
   let current = null;
@@ -14,11 +15,11 @@ export function createIdentityQueueWorker({ configured, flush, logger, intervalM
       const sent = items.filter((i) => i.status === "done").length;
       const failed = items.filter((i) => i.status === "failed").length;
       if (failed) slower(); else delay = intervalMs;
-      if (sent || failed) logger[failed ? "warn" : "info"]("identity queue run", { sent, failed, nextRunSeconds: Math.round(delay / 1000) });
+      if (sent || failed) logger[failed ? "warn" : "info"](`${name} run`, { sent, failed, nextRunSeconds: Math.round(delay / 1000) });
     } catch (err) {
       if (!started) return; // the server is closing
       slower();
-      logger.error("identity queue run stopped", { error: err?.code ?? err?.name ?? "Error" });
+      logger.error(`${name} run stopped`, { error: err?.code ?? err?.name ?? "Error" });
     }
   }
   function schedule(ms) {

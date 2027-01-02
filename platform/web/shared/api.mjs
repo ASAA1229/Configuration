@@ -81,21 +81,44 @@ export function normalizeList(data) {
   return { items, total: Number.isFinite(data?.total) ? data.total : items.length };
 }
 
-import { adaptRequest, adaptResponse, intercept } from "./adapt.mjs";
+import { adaptRequest, adaptResponse, intercept, warm } from "./adapt.mjs";
+
+const LOOKUP_MS = 30_000;
 
 // contract "platform" (default): talk to the real backend through the contract adapter. "mock": the TEMPORARY / TEST DATA mock
 // already speaks the view model, so nothing is adapted.
 export function createApi({ baseUrl = "/api/v1", getToken, onUnauthorized, onSecondFactor, fetchImpl, crypto: c, contract = "platform" } = {}) {
   const doFetch = fetchImpl ?? ((...a) => globalThis.fetch(...a));
   const adapting = contract === "platform";
-  const cache = {};
+  const lookups = new Map(); // key -> { at, answer }; short lists that several pages need, such as departments
+  const pending = new Map(); // GETs on their way: asking twice at the same time is one request
+  let writes = 0;
+  // A raw GET whose answer may be reused for a short time. Every change made here empties the store.
+  function lookup(path, query, maxAgeMs = LOOKUP_MS) {
+    const key = path + buildQuery(query), hit = lookups.get(key);
+    if (hit && Date.now() - hit.at < maxAgeMs) return hit.answer;
+    const answer = request("GET", path, { query, noAdapt: true });
+    lookups.set(key, { at: Date.now(), answer });
+    answer.catch(() => { if (lookups.get(key)?.answer === answer) lookups.delete(key); });
+    return answer;
+  }
   const ctx = {
-    cache,
+    lookup,
     call: (m, p, o = {}) => request(m, p, { ...o, noAdapt: true }),
     get: (p, q) => request("GET", p, { query: q }),
   };
 
-  async function request(method, path, opts = {}) {
+  function request(method, path, opts = {}) {
+    if (method !== "GET") return send(method, path, opts).finally(() => { writes++; lookups.clear(); });
+    const key = `${opts.noAdapt ? "raw" : "view"} ${path}${buildQuery(opts.query)}`;
+    const running = pending.get(key);
+    if (running && running.writes === writes) return running.answer;
+    const entry = { writes, answer: send(method, path, opts).finally(() => { if (pending.get(key) === entry) pending.delete(key); }) };
+    pending.set(key, entry);
+    return entry.answer;
+  }
+
+  async function send(method, path, opts = {}) {
     let { query, body, headers: extra, raw } = opts;
     const origPath = path, origQuery = query, adapt = adapting && !opts.noAdapt;
     if (adapt && !raw) {
@@ -103,6 +126,7 @@ export function createApi({ baseUrl = "/api/v1", getToken, onUnauthorized, onSec
       if (i.handled) return i.value;
       ({ method, path, query, body } = adaptRequest(method, path, query, body));
     }
+    if (adapt && method === "GET") warm(origPath, ctx);
     const requestId = newRequestId(c);
     const headers = { Accept: "application/json", "X-Request-Id": requestId, ...(extra ?? {}) };
     const token = getToken ? await getToken() : null;
@@ -138,6 +162,10 @@ export function createApi({ baseUrl = "/api/v1", getToken, onUnauthorized, onSec
 
   return {
     request,
+    // A short list for a form or filter, at most 30 seconds old.
+    lookup: async (p, query) => normalizeList(await (adapting ? lookup(p, query) : request("GET", p, { query }))),
+    writes: () => writes,
+    clear: () => { writes++; lookups.clear(); },
     get: (p, query) => request("GET", p, { query }),
     post: (p, body) => request("POST", p, { body: body ?? {} }),
     put: (p, body) => request("PUT", p, { body: body ?? {} }),

@@ -1,9 +1,9 @@
 // Monitoring: server health, devices that need attention, security events and recent activity.
 import { h, fmtAgo, fmtExact, timeEl, replaceChildren } from "/shared/dom.mjs";
 import { describeError } from "/shared/api.mjs";
-import { dataTable, badge, tabs, simpleTable, openDialog } from "/shared/ui.mjs";
-import { actionLabel, checkFix, checkLabel, count, detailPairs, detailSummary, eventAdvice, eventLabel, failureText, readable } from "/shared/wording.mjs";
-import { pageHead, btn, kv, stat } from "./util.mjs";
+import { dataTable, badge, tabs, simpleTable, openDialog, toast } from "/shared/ui.mjs";
+import { actionLabel, checkFix, checkLabel, count, deliveryError, detailPairs, detailSummary, eventAdvice, eventLabel, failureText, readable } from "/shared/wording.mjs";
+import { pageHead, btn, run, kv, stat } from "./util.mjs";
 import { pollHealth, HEALTH_POLL_MS, HEALTH_TIMEOUT_MS } from "/shared/poll.mjs";
 
 // What each part does, in plain words. The keys are the component names from shared/adapt.mjs healthView.
@@ -13,6 +13,7 @@ const PARTS = {
   "Audit chain": ["Audit record", "Checks that no past audit entry was changed or removed."],
   "Signing key": ["Signing key", "Signs policies so that devices can trust them."],
   Backups: ["Backups", "Copies the database and keys every day, encrypted, to a place off this server."],
+  Alerts: ["Alerts to another system", "Sends problems and the audit record to the address set on the server."],
   "Identity provider": ["Sign-in service", "Signs people in."],
 };
 const SETTINGS = [
@@ -40,7 +41,7 @@ function securitySettings(s) {
   return simpleTable("Security settings", ["Setting", "Status", "Detail"], rows);
 }
 
-export const TABS = ["health", "devices", "security", "activity"];
+export const TABS = ["health", "devices", "security", "activity", "alerts"];
 
 export async function render(ctx) {
   const { api } = ctx;
@@ -66,7 +67,7 @@ export async function render(ctx) {
     return h("div", { class: "stack" },
       h("h2", {}, "Contact with devices"), h("div", { class: "grid stats" }, stat("Online", c.online, { note: "Checked in during the last 15 minutes" }), stat("Quiet", c.stale, { note: "Last checked in 15 minutes to 24 hours ago", tone: c.stale ? "warn" : "" }), stat("Offline", c.offline, { note: "No contact for more than 24 hours", tone: c.offline ? "bad" : "" })),
       h("h2", {}, "Company requirements"), h("div", { class: "grid stats" }, stat("Meet the requirements", k.compliant, { href: "#/devices?compliance=compliant", note: "Compliant in their last report" }), stat("Do not meet them", k.nonCompliant, { href: "#/devices?compliance=non_compliant", note: "Not compliant in their last report", tone: k.nonCompliant ? "bad" : "" }), stat("Not known", k.unknown, { href: "#/devices?compliance=unknown", note: "No complete report yet", tone: k.unknown ? "warn" : "" })),
-      k.topIssues?.length ? h("div", {}, h("h3", {}, "Most common problems"), h("ul", {}, k.topIssues.map((i) => h("li", {}, `${checkLabel(i.message)}: ${count(i.count, "device")}`)))) : null,
+      k.topIssues?.length ? h("div", {}, h("h3", {}, "Most common problems"), h("ul", {}, k.topIssues.map((i) => h("li", {}, `${checkLabel(i.message).replace(/\.$/, "")}: ${count(i.count, "device")}`)))) : null,
       h("div", {}, h("h2", {}, "Devices that need attention"), h("p", { class: "muted" }, "Approved devices that fail a requirement, or whose last report is missing or too old. Access rules treat these as not compliant.")),
       simpleTable(count(rows.length, "device"), ["Device", "What is wrong", "How to fix it", "Last report"], rows.map((d) => {
         const fixes = [...new Set((d.failures ?? []).map((f) => checkFix(f.id)).filter(Boolean))];
@@ -91,6 +92,30 @@ export async function render(ctx) {
     load: ({ q, page, pageSize }) => api.list("/admin/monitoring/activity", { q, page, pageSize }),
     emptyText: "Nothing has happened yet.",
   }).el;
+  // The webhook is set up in the server's environment; here it is shown, tested and its deliveries are tried again.
+  const KIND = { audit: "Audit entries", events: "Device events", alerts: "Alerts", test: "Test" };
+  const told = (d) => (d.status === "delivered" ? toast("It arrived.") : toast(`It did not arrive. ${deliveryError(d.lastError)}.`, "error"));
+  const alerts = async () => {
+    const box = h("div");
+    const table = dataTable({
+      caption: "Deliveries, newest first", searchable: false, filters: [{ name: "status", label: "Status", options: ["pending", "delivered", "failed"] }],
+      columns: [{ label: "When", render: (r) => h("div", { class: "nowrap" }, timeEl(r.createdAt), h("div", { class: "small muted" }, fmtAgo(r.createdAt))) }, { label: "What", render: (r) => h("div", {}, h("strong", {}, KIND[r.kind] ?? readable(r.kind)), h("div", { class: "small muted" }, count(r.items, "entry", "entries"))) },
+        { label: "Status", render: (r) => badge(r.status, r.status === "delivered" ? "ok" : undefined) }, { label: "Detail", render: (r) => h("div", {}, deliveryError(r.lastError) ?? (r.status === "delivered" ? "Arrived" : "Not sent yet"), r.status === "pending" && r.attempts ? h("div", { class: "small muted" }, `Tried ${count(r.attempts, "time")}. Next: ${fmtExact(r.nextAttemptAt)}`) : null) }],
+      load: ({ filters, page, pageSize }) => api.list("/admin/webhook/deliveries", { status: filters.status, page, pageSize }),
+      rowActions: (r, reload) => r.status === "delivered" ? [] : [btn("Try now", () => run(() => api.post(`/admin/webhook/deliveries/${r.id}/retry`), { after: (d) => { told(d); reload(); return draw(); } }))],
+      emptyText: "Nothing was sent yet.",
+    });
+    async function draw() {
+      const s = await api.get("/admin/webhook");
+      const on = s.state === "on", bad = s.state === "misconfigured" || s.failed > 0;
+      replaceChildren(box, h("div", { class: `alert ${bad ? "bad" : on ? "ok" : ""} row between` }, h("div", {}, h("strong", {}, on ? `Sending to ${s.host}.` : s.state === "off" ? "Alerts to another system are off." : "The webhook is not used."),
+        h("div", { class: "small" }, on ? `${s.sends.map((k) => KIND[k]).join(", ")}. ${s.lastDeliveredAt ? `Last delivery: ${fmtExact(s.lastDeliveredAt)}.` : "Nothing was delivered yet."} ${s.pending} waiting, ${s.failed} failed.` : s.problem ? `${s.problem}.` : "Set ALERT_WEBHOOK_URL and ALERT_WEBHOOK_SECRET on the server to turn them on.")),
+        on ? btn("Send a test", () => run(() => api.post("/admin/webhook/test"), { after: (d) => { told(d); table.reload(); return draw(); } }), { sm: false }) : null));
+      return s;
+    }
+    const s = await draw();
+    return h("div", { class: "stack" }, box, s.state === "on" || s.pending + s.failed + s.delivered > 0 ? table.el : null);
+  };
   return h("div", {}, pageHead("Monitoring", "Is the platform working, and do any devices need attention?"), tabs([
-    { label: "Health", render: health }, { label: "Devices", render: devices }, { label: "Security events", render: events }, { label: "Activity", render: activity }], { initial: Math.max(0, TABS.indexOf(ctx.params?.tab)) }));
+    { label: "Health", render: health }, { label: "Devices", render: devices }, { label: "Security events", render: events }, { label: "Activity", render: activity }, ...(!mock && ctx.can?.("webhook.manage") ? [{ label: "Alerts", render: alerts }] : [])], { initial: !mock && ctx.can?.("webhook.manage") || ctx.params?.tab !== "alerts" ? Math.max(0, TABS.indexOf(ctx.params?.tab)) : 0 }));
 }
