@@ -55,3 +55,12 @@ PR #53 change-control run 49023244041 failed because the new-to-dev promotion la
 - Latest main commit includes production-safety work (encrypted backups, truthful security flags and live checks). Treat this as merged code evidence, not proof of every production control being operational; retain the existing live identity, policy and security acceptance gates until current run evidence confirms them.
 
 **Status interpretation:** Open pull requests are proposed work, not merged implementation. No epic state, completion score or release state is upgraded by this sync alone. Preserve existing feature and test evidence; re-evaluate each epic only when its acceptance criteria have new merged and verified evidence.
+
+## Organization-wide epic and pending-work sync — 2027-01-02
+
+**Latest observed main commit:** recorded in the repository project-status document.  
+**Review basis:** GitHub default-branch commit history, open pull requests and open issues queried 2027-01-02.
+
+Continue to require live identity and authorization acceptance, policy/security verification, backup-restore evidence and production operational checks; merged code alone does not close these acceptance items.
+
+**Evidence rule:** No epic score or state is changed by an open PR, a planned task or a code-only merge. Retain each acceptance item until the required tests, runtime/business validation and owner approval are evidenced.
