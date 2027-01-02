@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { ACTIONS, actionLabel, checkLabel, detailSummary, eventAdvice, eventLabel, failureText, AUDIT_CATEGORIES } from "../../web/shared/wording.mjs";
+import { ACTIONS, actionLabel, checkLabel, detailSummary, eventAdvice, eventLabel, failureText, AUDIT_CATEGORIES, deliveryError, ringLabel } from "../../web/shared/wording.mjs";
 import { actorName, auditQuery, CSV_COLUMNS, targetName } from "../../web/shared/audit-view.mjs";
 import { collectPages, csvCell, toCsv } from "../../web/shared/csv.mjs";
 
@@ -74,4 +74,10 @@ test("collectPages stops at the limit and says so", async () => {
   assert.deepEqual([(await collectPages(load, { pageSize: 10 })).items.length, (await collectPages(load, { pageSize: 10 })).truncated], [25, false]);
   const cut = await collectPages(load, { pageSize: 10, max: 15 });
   assert.deepEqual([cut.items.length, cut.truncated], [15, true]);
+});
+
+test("rollout groups and delivery errors in plain words; an unknown code stays readable", () => {
+  assert.equal(ringLabel("pilot"), "test group"); assert.equal(ringLabel("later"), "later");
+  assert.match(deliveryError("address_not_allowed"), /public internet/); assert.equal(deliveryError("http_503"), "The receiver answered with error 503");
+  assert.equal(deliveryError("constructor"), "The connection failed (constructor)"); assert.equal(deliveryError(null), null);
 });

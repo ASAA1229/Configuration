@@ -14,11 +14,11 @@ const STATUSES = ["pending", "approved", "rejected", "withdrawn"];
 
 const toRequest = (r) => r && {
   id: r.id, policyName: r.policy_name, kind: r.kind, status: r.status, document: r.content ? JSON.parse(r.content) : null, contentHash: r.content_hash,
-  rollbackTo: r.rollback_to, baseVersion: r.base_version, note: r.note, requestedBy: r.requested_by, requestedAt: r.requested_at,
+  rollout: r.rollout ? JSON.parse(r.rollout) : null, rollbackTo: r.rollback_to, baseVersion: r.base_version, note: r.note, requestedBy: r.requested_by, requestedAt: r.requested_at,
   decidedBy: r.decided_by, decidedAt: r.decided_at, decisionNote: r.decision_note, resultVersion: r.result_version,
 };
 
-export function createPolicyChangeService({ db, audit, policies, checkDocument, namePattern, now = () => new Date() }) {
+export function createPolicyChangeService({ db, audit, policies, rollouts, checkDocument, namePattern, now = () => new Date() }) {
   const ts = () => now().toISOString();
   const activeVersion = (name) => one(db, "SELECT active_version AS v FROM policy_heads WHERE name = ?", name)?.v ?? null;
   const row = (id) => {
@@ -27,7 +27,7 @@ export function createPolicyChangeService({ db, audit, policies, checkDocument, 
     return r;
   };
 
-  /** File a change request. body: { policyName, kind, document? (create/publish), toVersion? (rollback), note? (reason, required for rollback) } */
+  /** File a change request. body: { policyName, kind, document? (create/publish), toVersion? (rollback), rollout? (publish: reach the devices in stages), note? (reason, required for rollback) } */
   function request(body, actor) {
     object(body);
     const kind = oneOf(body, "kind", KINDS);
@@ -38,6 +38,12 @@ export function createPolicyChangeService({ db, audit, policies, checkDocument, 
       if (base !== null) throw conflict("A policy with this name already exists; request a new version instead");
       if (one(db, "SELECT 1 FROM policy_change_requests WHERE policy_name = ? AND kind = 'create' AND status = 'pending'", name)) throw conflict("A create request for this policy is already pending");
     } else if (base === null) throw notFound("Policy");
+    else rollouts.assertNone(name);
+    const staged = body.rollout ?? null;
+    if (staged) {
+      if (kind !== "publish") throw new ApiError(422, "INVALID_ROLLOUT", "Only a new version of a policy can be rolled out in stages");
+      rollouts.plan(staged, { name });
+    }
     if (kind === "rollback") {
       rollbackTo = Number(body.toVersion);
       policies.version(name, rollbackTo); // 404 when the target version does not exist
@@ -46,9 +52,9 @@ export function createPolicyChangeService({ db, audit, policies, checkDocument, 
       content = core.canonicalize(body.document);
     }
     const id = randomUUID();
-    run(db, "INSERT INTO policy_change_requests(id, policy_name, kind, content, content_hash, rollback_to, base_version, note, requested_by, requested_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-      id, name, kind, content, content ? core.sha256Hex(content) : null, rollbackTo, base, note ?? null, actor.actorId ?? "unknown", ts());
-    audit.append({ ...actor, action: "policy.change.request", targetType: "policy", targetId: name, detail: { requestId: id, kind, baseVersion: base, rollbackTo } });
+    run(db, "INSERT INTO policy_change_requests(id, policy_name, kind, content, content_hash, rollback_to, base_version, note, requested_by, requested_at, rollout) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+      id, name, kind, content, content ? core.sha256Hex(content) : null, rollbackTo, base, note ?? null, actor.actorId ?? "unknown", ts(), staged ? JSON.stringify(staged) : null);
+    audit.append({ ...actor, action: "policy.change.request", targetType: "policy", targetId: name, detail: { requestId: id, kind, baseVersion: base, rollbackTo, ...(staged ? { staged: true } : {}) } });
     return get(id);
   }
 
@@ -87,7 +93,7 @@ export function createPolicyChangeService({ db, audit, policies, checkDocument, 
     const result = tx(db, () => {
       let v;
       if (r.kind === "create") v = policies.create({ name: r.policy_name, document: JSON.parse(r.content), note: noted }, actor);
-      else if (r.kind === "publish") v = policies.publish(r.policy_name, { document: JSON.parse(r.content), note: noted }, actor);
+      else if (r.kind === "publish") v = policies.publish(r.policy_name, { document: JSON.parse(r.content), note: noted, ...(r.rollout ? { rollout: JSON.parse(r.rollout) } : {}) }, actor);
       else v = policies.rollback(r.policy_name, { toVersion: r.rollback_to, reason: noted }, actor);
       run(db, "UPDATE policy_change_requests SET status = 'approved', decided_by = ?, decided_at = ?, decision_note = ?, result_version = ? WHERE id = ?", actor.actorId ?? "unknown", ts(), decisionNote, v.version, r.id);
       return v;

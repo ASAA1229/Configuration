@@ -26,12 +26,12 @@ const rec = (r, type, by, detail, now) => ({ ...r, history: [...r.history, { at:
 
 /**
  * Creates a rollout.
- * @param {{id: string, target: "application"|"agent", packageId: string, version: string, previousVersion?: string,
+ * @param {{id: string, target: "application"|"agent"|"policy", packageId: string, version: string, previousVersion?: string,
  *   strategy: {type: "rings", stage?: string}|{type: "percentage", percent: number},
  *   failureThreshold?: {maxFailures?: number, maxFailureRate?: number, minSamples?: number}, by?: string, now?: Date}} o
  */
 export function createRollout(o) {
-  if (!["application", "agent"].includes(o.target)) throw new Error("target must be application or agent");
+  if (!["application", "agent", "policy"].includes(o.target)) throw new Error("target must be application, agent or policy");
   if (o.strategy.type === "percentage" && !(o.strategy.percent >= 0 && o.strategy.percent <= 100)) throw new Error("percent must be 0-100");
   if (o.strategy.type === "rings" && o.strategy.stage && !RINGS.includes(o.strategy.stage)) throw new Error("unknown ring");
   const r = {
@@ -78,6 +78,12 @@ export function advance(r, by, arg, now) {
   const i = RINGS.indexOf(r.strategy.stage);
   if (i >= RINGS.length - 1) return rec({ ...r, state: "completed" }, "completed", by, null, now);
   return rec({ ...r, strategy: { type: "rings", stage: RINGS[i + 1] } }, "advanced", by, { stage: RINGS[i + 1] }, now);
+}
+
+/** Ends a rollout that has reached every device. Refused unless active. */
+export function completeRollout(r, by, now) {
+  if (r.state !== "active") throw new Error(`cannot complete a ${r.state} rollout`);
+  return rec({ ...r, state: "completed" }, "completed", by, null, now);
 }
 
 /**

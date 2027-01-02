@@ -71,6 +71,16 @@ test("line endings are not drift: a database migrated from a CRLF checkout start
   }
 });
 
+test("007: policies and waiting change requests of a version 6 database are unchanged, and nothing is staged or sent", () => {
+  const db = openDb(":memory:"); migrate(db, dirUpTo(6));
+  db.exec("INSERT INTO policies(name, version, content, content_hash, created_by, created_at) VALUES ('p', 1, '{}', 'h', 'u', 't'); INSERT INTO policy_heads(name, active_version, updated_at) VALUES ('p', 1, 't'); INSERT INTO policy_change_requests(id, policy_name, kind, content, content_hash, base_version, requested_by, requested_at) VALUES ('r', 'p', 'publish', '{}', 'h', 1, 'u', 't')");
+  assert.deepEqual(migrate(db, dirUpTo(7)).applied, ["007_policy_rollouts_webhook.sql"]);
+  assert.equal(db.prepare("SELECT active_version AS v FROM policy_heads").get().v, 1);
+  assert.deepEqual({ ...db.prepare("SELECT status, rollout FROM policy_change_requests").get() }, { status: "pending", rollout: null });
+  for (const t of ["policy_rollouts", "policy_rollout_devices", "webhook_deliveries", "webhook_alerts"]) assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 0);
+  db.close();
+});
+
 test("down: restoring the pre-migration backup returns the previous version with data intact; re-applying works", () => {
   const dbPath = join(work, "live", "configuration.db");
   const previous = dirUpTo(files.length - 1);

@@ -18,7 +18,7 @@ export const ACTIONS = Object.freeze({
   "application.write": A, "application.lifecycle": A,
   "package.upload": A, "package.revoke": A, "package.assign": A,
   "policy.write": A, "policy.assign": A, "policy.rollback": A,
-  "rollout.control": A,
+  "rollout.control": A, "webhook.manage": A, "device.ring": A,
   "portal.view": [ROLE_EMPLOYEE],
 });
 

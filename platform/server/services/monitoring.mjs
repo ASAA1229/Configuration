@@ -7,7 +7,7 @@ import { deviceCompliance } from "./access.mjs";
 
 const PASSING = ["pass", "passed", "ok", "compliant"];
 
-export function createMonitoringService({ db, audit, config, devices, policies, backups, keycloak, asaa, startedAt, now = () => new Date() }) {
+export function createMonitoringService({ db, audit, config, devices, policies, backups, webhook = () => undefined, keycloak, asaa, startedAt, now = () => new Date() }) {
   function fleetSummary() {
     const byStatus = Object.fromEntries(all(db, "SELECT status, COUNT(*) AS n FROM devices GROUP BY status").map((r) => [r.status, r.n]));
     const rows = all(db, "SELECT * FROM devices WHERE status = 'approved'");
@@ -68,6 +68,7 @@ export function createMonitoringService({ db, audit, config, devices, policies, 
       auditChain: chain,
       security: securityPosture(config),
       backup,
+      webhook: webhook(),
       integrations: { ...configSummary(config), keycloakAdminActive: keycloak.configured, asaa: asaa.configured ? "enabled" : "disabled (NOT_YET_AVAILABLE)" },
       core: coreStatus(),
     };

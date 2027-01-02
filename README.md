@@ -56,7 +56,7 @@ npm run db:restore -- <backup-file>   # stop the server first; the previous data
 npm run openapi                       # regenerate platform/contracts/openapi.v1.json
 ```
 
-The API is served under `/api/v1` with these groups: `/health`, `/me` (profile, own MFA and sessions), `/agent/*` (signed device requests: enroll, status, keys, policy, report, events, packages, install status, update, access), `/admin/*` (employees, departments, assignments, enrollment tokens, devices, applications, packages and rollouts, agent releases, policies with versions/diff/rollback, overrides, access evaluation, backups, monitoring, reports, events, audit and audit verification, identity actions, ASAA sync) and `/portal/*` (me, catalog, install requests, history, access). The service manifest is at `/.well-known/asaa-service`. When `WEB_ROOT` (default `platform/web`) exists, the admin UI and portal are served at `/admin/` and `/portal/`.
+The API is served under `/api/v1` with these groups: `/health`, `/me` (profile, own MFA and sessions), `/agent/*` (signed device requests: enroll, status, keys, policy, report, events, packages, install status, update, access), `/admin/*` (employees, departments, assignments, enrollment tokens, devices, applications, packages and rollouts, agent releases, policies with versions/diff/rollback and staged rollouts, overrides, access evaluation, backups, monitoring, reports, events, audit and audit verification, webhook deliveries, identity actions, ASAA sync) and `/portal/*` (me, catalog, install requests, history, access). The service manifest is at `/.well-known/asaa-service`. When `WEB_ROOT` (default `platform/web`) exists, the admin UI and portal are served at `/admin/` and `/portal/`.
 
 The server reads the process environment only (no `.env` loading). `platform/server/.env.example` lists the main variable names. Variables read by the code:
 
@@ -74,6 +74,7 @@ The server reads the process environment only (no `.env` loading). `platform/ser
 | `PORTAL_URL`, `UNINSTALL_UNASSIGNED`, `AUTO_SUSPEND_ON_TAMPER`, `WEB_ROOT` | Agent policy hints and static web root |
 | `BACKUP_MAX_AGE_HOURS` | `26` with `CONFIG_ENVIRONMENT=production`, otherwise off. An older, failed, unencrypted or never copied backup shows in `/admin/status`, Monitoring and the service manifest |
 | `POLICY_APPROVAL_REQUIRED` | `false`. When `true`, policy create/publish/rollback answer 202 with a change request that a different `config-admin` must approve (`/admin/policy-changes`); needs at least two admins |
+| `ALERT_WEBHOOK_URL`, `ALERT_WEBHOOK_SECRET`, `ALERT_WEBHOOK_SEND` | Off when the address is empty. Signed alerts, device events and audit entries to one HTTPS receiver, for example a SIEM: [docs/deploy/ALERT_WEBHOOK.md](docs/deploy/ALERT_WEBHOOK.md) |
 | `ASAA_API_BASE_URL`, `ASAA_SERVICE_TOKEN` | Read-only ASAA HR employee/department integration; reports not available when unset |
 | `CONFIG_ENVIRONMENT`, `CONFIG_BUILD_COMMIT` | Reported in the `/.well-known/asaa-service` manifest |
 

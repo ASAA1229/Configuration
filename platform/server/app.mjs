@@ -31,6 +31,7 @@ import { createBreakGlass } from "./services/break-glass.mjs";
 import { createLifecycleService } from "./services/lifecycle.mjs";
 import { createAccessService } from "./services/access.mjs";
 import { createBackupService } from "./services/backups.mjs";
+import { createWebhookService } from "./services/webhook.mjs";
 
 // ---- router
 const compile = (path) => {
@@ -136,12 +137,14 @@ export function createApp(configOverrides = {}, deps = {}) {
   const idpOrigins = [...new Set([config.keycloak.issuer, config.oidc?.issuer].filter(Boolean).map((u) => new URL(u).origin))].join(" ");
 
   const policies = createPolicyService({ db, audit, signingKey, config, now });
-  const devices = createDeviceService({ db, audit, config, signingKey, policyRevision: policies.revision, now });
+  const devices = createDeviceService({ db, audit, config, signingKey, policyRevision: policies.revision, onReport: policies.rollouts.onReport, onEvents: policies.rollouts.onEvents, now });
   const employees = createEmployeeService({ db, audit, keycloak, sessionIdleMinutes: config.sessionIdleMinutes, now });
   const identityQueue = createIdentityQueueWorker({ configured: keycloak.configured, intervalMs: config.identityQueueIntervalMs, logger, flush: (o) => employees.flushIdpQueue({ actorType: "system" }, { automatic: true, ...o }) });
   const packages = createPackageService({ db, audit, config, signingKey, now });
   const backups = createBackupService({ db, audit, config, now });
-  const monitoring = createMonitoringService({ db, audit, config, devices, policies, backups, keycloak, asaa, startedAt, now });
+  const monitoring = createMonitoringService({ db, audit, config, devices, policies, backups, keycloak, asaa, startedAt, now, webhook: () => { const { state, problem, failed } = webhook.status(); return { state, problem, failed }; } });
+  const webhook = createWebhookService({ db, audit, config: config.webhook, logger, nonCompliantDevices: monitoring.nonCompliantDevices, now, net: deps.webhookNet });
+  const webhookWorker = createIdentityQueueWorker({ name: "webhook", configured: webhook.configured, intervalMs: config.webhook.intervalMs, maxDelayMs: config.webhook.intervalMs, logger, flush: webhook.run });
   const mfa = createMfaService({ db, audit, signingKey, now });
   const breakGlass = createBreakGlass({ db, audit, now });
   const lifecycle = createLifecycleService({ db, audit, employees, devices, mfa });
@@ -155,7 +158,7 @@ export function createApp(configOverrides = {}, deps = {}) {
     const checks = { database: database ? "ok" : "fail", signingKey: key ? "ok" : "fail", userAuth: userAuth.issuer ? userAuth.provider : "not_configured" };
     return { ready: database && key, checks };
   };
-  const svc = { readiness, signingKeys: signingKey, mfa, lifecycle, employees, devices, policies, packages, monitoring, access, backups, audit, asaa, asaaSync: createAsaaSync({ db, audit, asaa, now }) };
+  const svc = { readiness, signingKeys: signingKey, mfa, lifecycle, employees, devices, policies, packages, monitoring, access, backups, webhook, audit, asaa, asaaSync: createAsaaSync({ db, audit, asaa, now }) };
 
   const rate = new Map();
   const limited = (ip, max = 30, windowMs = 60_000) => {
@@ -331,6 +334,9 @@ export function createApp(configOverrides = {}, deps = {}) {
       const a = server.address();
       logger.info("listening", { host: config.host, port: a.port });
       identityQueue.start();
+      webhook.begin();
+      webhookWorker.start();
+      if (webhook.settings.problem) logger.warn("the webhook is not used", { problem: webhook.settings.problem });
       for (const w of securityPosture(config).warnings) logger.warn("security setting needs attention", w);
       if (config.requireMfa) logger.warn("administrators without an employee record now need a second factor too; if nobody can sign in, use break-glass on the server (docs/deploy/PRODUCTION_SAFETY.md)", { mfaSource: config.mfaSource });
       const b = backups.health();
@@ -338,7 +344,7 @@ export function createApp(configOverrides = {}, deps = {}) {
       resolve(`http://${config.host === "::" ? "localhost" : config.host}:${a.port}`);
     });
   });
-  const close = () => identityQueue.stop().then(() => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => { try { db.close(); } catch { /* already closed */ } resolve(); }); }));
+  const close = () => Promise.all([identityQueue.stop(), webhookWorker.stop()]).then(() => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => { try { db.close(); } catch { /* already closed */ } resolve(); }); }));
 
   return { server, db, config, svc, signingKey, audit, identityQueue, listen, close };
 }

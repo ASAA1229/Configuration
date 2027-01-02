@@ -8,6 +8,8 @@ This register sits beside, and does not replace, the epic-level view in `EPIC_RE
 
 **Updated 2026-12-30:** PRs #67 to #70 were merged on 2026-12-20 and are on `main`. Their seven rows and the totals now say so. Other rows were not reassessed.
 
+**Updated 2027-01-02:** CFG-POL-07, CFG-DRIFT-04 and CFG-AUD-04 were built. Their rows, the totals and the gap list now say so. None of them has run on a real device or with a real SIEM. Other rows were not reassessed.
+
 ## Evidence baseline (2026-12-20)
 
 | Check | Result |
@@ -73,7 +75,7 @@ Status values: **Implemented** (on `new`, tests pass), **Partial**, **Missing**,
 | CFG-POL-04 | Ed25519-signed policy bundles, agent verification, signing-key roll-over | Jamf signed profiles | `policy.test.mjs`, `signing-rollover.test.mjs`, agent `RolloverTests` | Enforced (agent rejects tampered bundles) | Implemented | — | — | — |
 | CFG-POL-05 | Four-eyes policy approval: request, approve by another admin, reject, withdraw, stale refusal | Intune multi-admin approval, ServiceNow change | PR #68 (`policy-approval.test.mjs`) | Enforced (server) | Implemented | Off by default (`POLICY_APPROVAL_REQUIRED`); needs two admins | P1 | POL-02 |
 | CFG-POL-06 | Targeting, precedence, conflict detection | Intune assignments and filters | core policy tests | Enforced | Implemented | — | — | — |
-| CFG-POL-07 | Ring rollout of policy changes | Intune deployment rings | none (only packages have rings) | None | Missing | A published policy reaches every assigned device on its next sync | P2 | POL-02 |
+| CFG-POL-07 | Ring rollout of policy changes | Intune deployment rings | `policy-rollouts.test.mjs`, browser test | Enforced (server) | Implemented | Chosen per version; without a plan a version reaches every assigned device on its next sync. Not run with a real device | P2 | POL-02 |
 | CFG-POL-08 | Settings that are stored but not enforced are flagged as such | — | PR #70 (`policy-warnings.test.mjs`) | Enforced (server warnings) | Implemented | `update` type, `approvedChannels` and boolean `screenLock` are accepted but not delivered to the agent | P1 | — |
 | CFG-WIN-01 | Registry policy (HKLM under Group Policy roots; sign-in surfaces refused on the server and on the agent) | Intune ADMX / OMA-URI, GPO | PR #67; read-only audit on this laptop | Audit-only verified live; enforce mode in code | Implemented | Enforcing writes tested only with an in-memory registry | P1 | test device |
 | CFG-WIN-02 | Remediate the security baseline (turn on firewall, Defender, BitLocker) | Intune endpoint security | checks only | Audit-only | Partial | No remediation | P1 | test device |
@@ -83,7 +85,7 @@ Status values: **Implemented** (on `new`, tests pass), **Partial**, **Missing**,
 | CFG-DRIFT-01 | Endpoint registry drift detection every cycle (`registry-baseline` check, `registry.drift` events) | Intune drift, Falcon | PR #67 | Audit-only | Implemented | — | P1 | WIN-01 |
 | CFG-DRIFT-02 | Automatic drift remediation (registry; enforce mode only, never during an override or recovery) | Intune remediations | PR #67 (engine integration test, in-memory registry) | Enforced (code), not verified on a device | Implemented | Device acceptance | P1 | WIN-01, test device |
 | CFG-DRIFT-03 | Repository configuration drift, environment profiles, ledger chain | GitOps | `checks/check-drift.mjs`; Organization Policy CI | Enforced (CI) | Implemented | — | — | — |
-| CFG-DRIFT-04 | Drift and compliance reporting (non-compliant report, monitoring endpoints) | Intune reports and alerts | monitoring tests | Audit-only | Partial | No outbound alerts (email or webhook). The non-compliant report uses the access freshness rule (stale, never-reported and missing-check devices are listed; monitoring-noncompliant.test.mjs) | P2 | — |
+| CFG-DRIFT-04 | Drift and compliance reporting (non-compliant report, monitoring endpoints) | Intune reports and alerts | monitoring tests, `webhook.test.mjs` | Audit-only | Implemented | Alerts go to one signed webhook, off by default; there is no email. Tested with a local receiver only. The non-compliant report uses the access freshness rule (stale, never-reported and missing-check devices are listed; monitoring-noncompliant.test.mjs) | P2 | — |
 | CFG-REC-01 | Server DB backup and restore; forward-only migrations with restore-based down | — | `migrations.test.mjs`, db-audit tests, `oracle-backup.test.mjs` | Enforced | Implemented | Encrypted backups, the copy off the server, the stale-backup warning and the restore test are built; none is switched on on the live server yet (`docs/deploy/PRODUCTION_SAFETY.md`) | — | — |
 | CFG-REC-02 | Agent self-update with a health check and rollback | Intune agent | agent update tests | Enforced | Implemented | Production builds are unsigned (SEC-04) | P1 | SEC-04 |
 | CFG-REC-03 | Restore the registry values the agent changed (journal) | — | PR #67 | Enforced | Implemented | — | P2 | WIN-01 |
@@ -95,7 +97,7 @@ Status values: **Implemented** (on `new`, tests pass), **Partial**, **Missing**,
 | CFG-AUD-01 | Hash-chained, append-only audit log with verification | — | db-audit tests; `/admin/audit/verify` | Enforced | Implemented | — | — | — |
 | CFG-AUD-02 | Compliance evaluation for access: required checks present, fresh report | Intune compliance | PR #69 | Enforced (server) | Implemented | — | — | — |
 | CFG-AUD-03 | Tamper detection: integrity manifest, service DACL and config | Falcon tamper protection | agent unit tests | Audit-only (events; auto-suspend is opt-in) | Implemented | Not run on a device | P2 | — |
-| CFG-AUD-04 | Export audit and events to a SIEM | Falcon, Intune diagnostics | none | None | Missing | No SIEM feed. Administrators can download the filtered audit log as CSV | P2 | — |
+| CFG-AUD-04 | Export audit and events to a SIEM | Falcon, Intune diagnostics | `webhook.test.mjs`, browser test | Audit-only | Implemented | The same webhook sends audit entries and device events in batches, off by default. Its own JSON format, not CEF or syslog; no SIEM product was tried. The filtered audit log can also be downloaded as CSV | P2 | — |
 | CFG-AUD-05 | Dependency-approval ledger and CI gate | — | `check-dependency-approval.mjs`; CI | Enforced (CI) | Implemented | — | — | — |
 | CFG-ADM-01 | Admin web console | Intune admin center | web tests (mock API and real backend) | UI-demo when hosted (the server enforces when local) | Partial | The Vercel deployment proxies `/api/*` to the Oracle VM server (`platform/web/vercel.json`); live after the next Vercel deploy, not yet verified there | P0 | ADM-04 |
 | CFG-ADM-02 | Server-side RBAC (config-admin, config-helpdesk, employee) | Intune RBAC | auth tests | Enforced | Implemented | — | — | — |
@@ -109,22 +111,22 @@ Status values: **Implemented** (on `new`, tests pass), **Partial**, **Missing**,
 
 | Status | Count | Rows |
 |---|---:|---|
-| Implemented | 39 | Includes the seven rows of PRs #67 to #70 |
-| Partial | 10 | — |
-| Missing | 7 | — |
+| Implemented | 42 | Includes the seven rows of PRs #67 to #70, and POL-07, DRIFT-04 and AUD-04 |
+| Partial | 9 | — |
+| Missing | 5 | — |
 | Blocked | 2 | — |
 
 **By enforcement level**
 
 | Level | Count |
 |---|---:|
-| Enforced | 34 |
-| Audit-only | 12 |
+| Enforced | 35 |
+| Audit-only | 13 |
 | Generated-only | 1 |
 | UI-demo | 1 |
-| None | 10 |
+| None | 8 |
 
-None of the 34 Enforced rows has been verified enforcing on a real endpoint.
+None of the 35 Enforced rows has been verified enforcing on a real endpoint.
 
 **Verified completion** = (Implemented + 0.5 × Partial) / 58:
 
@@ -132,6 +134,7 @@ None of the 34 Enforced rows has been verified enforcing on a real endpoint.
 |---|---|---:|
 | Baseline, `new` @ d8a33e3 | (32 + 5) / 58 | **63.8%** |
 | After PRs #67 to #70 (merged 2026-12-20) | (39 + 5) / 58 | **75.9%** |
+| After POL-07, DRIFT-04 and AUD-04 (2027-01-02) | (42 + 4.5) / 58 | **80.2%** |
 | Verified enforcing on a real endpoint | — | **0%** |
 
 ## Top gaps (priority order)
@@ -145,4 +148,4 @@ None of the 34 Enforced rows has been verified enforcing on a real endpoint.
 7. **CFG-WIN-02 (P1):** security baseline is checked but not remediated.
 8. **CFG-SEC-04 (P1, Blocked):** no production code-signing certificate.
 9. **CFG-APP-02 (P1):** process blocking is a polling sweep and is unverified.
-10. **CFG-POL-07 / DEV-06 / AUD-04 (P2):** no policy rings, no remote actions, no SIEM export.
+10. **CFG-DEV-06 (P2):** no remote actions. Policy rings (POL-07) and the SIEM feed (AUD-04) were built on 2027-01-02.

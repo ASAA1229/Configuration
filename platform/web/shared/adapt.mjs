@@ -5,10 +5,12 @@
 // Areas: employees (+department names, devices, direct assignments), devices, applications, packages, policies (the
 // backend addresses policies by name and versions by number), rollouts (= agent releases) and assignment routes.
 // Application lifecycle, availability rules, soft delete, the "os" assignment target and per-package rollouts are real backend
-// features (migration 003); rollouts in the view are agent releases plus package rollouts (ids "pkg:<packageId>").
+// features (migration 003); rollouts in the view are agent releases, package rollouts (ids "pkg:<packageId>")
+// and policy rollouts (ids "pol:<policy>@<version>").
 
 import { ApiError } from "./api.mjs";
 import { fmtDuration } from "./dom.mjs";
+import { ringLabel } from "./wording.mjs";
 
 const EMP = /^\/admin\/employees(\/[^/]+)?$/;
 const EMP_ASSIGN = /^\/admin\/employees\/([^/]+)\/assignments(?:\/([^/]+))?$/;
@@ -130,6 +132,15 @@ function packageRollout(r, pkgInfo) {
   };
 }
 
+// Staged rollout of a policy version. "Installed" means: the device received the new version and has no new problem.
+function policyRollout(r) {
+  const d = r.devices ?? { targeted: 0, delivered: 0, withProblems: 0 };
+  return {
+    id: `pol:${r.policyName}@${r.version}`, kind: "policy", name: r.policyName, applicationName: "Policy", version: `version ${r.version}`, previousVersion: r.previousVersion, status: ROLL_STATE[r.state] ?? r.state, rawState: r.state, strategyType: r.strategy?.type ?? null, percent: r.strategy?.percent ?? null,
+    lastStage: r.strategy?.type === "percentage" ? r.strategy.percent >= 100 : r.strategy?.stage === "all", startedAt: r.createdAt, total: d.targeted, succeeded: d.delivered - d.withProblems, failed: d.withProblems, pending: d.targeted - d.delivered, stage: r.strategy?.type === "percentage" ? `${r.strategy.percent}%` : ringLabel(r.strategy?.stage), rings: d.rings ?? null,
+  };
+}
+
 // ---------------------------------------------------------------- supporting lookups (raw backend calls)
 const DEPARTMENTS = ["/admin/departments", { pageSize: 500 }], POLICY_ASSIGNMENTS = ["/admin/policy-assignments", { pageSize: 500 }];
 // Department names by id. The list may be up to 30 seconds old; an id it does not know (added elsewhere) reads it again.
@@ -163,22 +174,25 @@ async function rolloutCall(method, ro, query, reqBody, ctx) {
   const [, id, verb] = ro;
   const isPkg = id?.startsWith("pkg:");
   if (method === "GET" && !id) {
-    const [rel, prs, pk] = await Promise.all([ctx.call("GET", "/admin/agent-releases", { query: { pageSize: 200 } }), ctx.call("GET", "/admin/package-rollouts", { query: { pageSize: 200 } }), ctx.call("GET", "/admin/packages", { query: { pageSize: 500 } })]);
+    const [rel, prs, pk, pol] = await Promise.all([ctx.call("GET", "/admin/agent-releases", { query: { pageSize: 200 } }), ctx.call("GET", "/admin/package-rollouts", { query: { pageSize: 200 } }), ctx.call("GET", "/admin/packages", { query: { pageSize: 500 } }), ctx.call("GET", "/admin/policy-rollouts", { query: { pageSize: 200 } })]);
     const info = new Map((pk?.items ?? []).map((p) => [p.id, p]));
-    let rows = [...(rel?.items ?? []).map(release), ...(prs?.items ?? []).map((r) => packageRollout(r, info.get(r.packageId)))];
+    let rows = [...(rel?.items ?? []).map(release), ...(prs?.items ?? []).map((r) => packageRollout(r, info.get(r.packageId))), ...(pol?.items ?? []).map(policyRollout)];
     if (query?.status) rows = rows.filter((r) => r.status === query.status);
     if (query?.q) rows = rows.filter((r) => `${r.name} ${r.applicationName}`.toLowerCase().includes(String(query.q).toLowerCase()));
     rows.sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
     const size = Number(query?.pageSize) || 20, page = Number(query?.page) || 1;
     return { items: rows.slice((page - 1) * size, page * size), total: rows.length, page, pageSize: size };
   }
+  const policy = /^pol:([^@]+)@/.exec(id ?? "")?.[1];
   if (method === "GET" && id) {
+    if (policy) return policyRollout(await ctx.call("GET", `/admin/policies/${enc(policy)}/rollout`));
     if (!isPkg) return release(await ctx.call("GET", `/admin/agent-releases/${enc(id)}`));
     const pid = id.slice(4);
     return packageRollout(await ctx.call("GET", `/admin/packages/${enc(pid)}/rollout`), await ctx.call("GET", `/admin/packages/${enc(pid)}`).then((p) => ({ application: p.application })));
   }
   if (method === "POST" && id && verb) {
     const body = { action: verb, ...(verb === "advance" && reqBody?.percent !== undefined ? { percent: reqBody.percent } : {}), ...(verb === "rollback" ? { reason: "Rolled back from admin console" } : {}) };
+    if (policy) return policyRollout(await ctx.call("POST", `/admin/policies/${enc(policy)}/rollout/control`, { body }));
     if (!isPkg) return release(await ctx.call("POST", `/admin/agent-releases/${enc(id)}/rollout`, { body }));
     const pid = id.slice(4);
     const r = await ctx.call("POST", `/admin/packages/${enc(pid)}/rollout/control`, { body });
@@ -282,6 +296,8 @@ export function healthView(d) {
   if (rd.userAuth !== undefined) components.push({ name: "Identity provider", status: rd.userAuth === "not_configured" ? "down" : "up", detail: rd.userAuth });
   // Scheduled backups: shown only where the server checks them.
   if (d?.backup && d.backup.state !== "not_monitored") components.push({ name: "Backups", status: up(d.backup.ok === true), detail: d.backup.message ?? null });
+  // Alerts to another system: shown only where a webhook is set up.
+  if (d?.webhook && d.webhook.state !== "off") components.push({ name: "Alerts", status: up(d.webhook.state === "on" && !d.webhook.failed), detail: d.webhook.problem ?? (d.webhook.failed ? `Deliveries that failed: ${d.webhook.failed}` : null) });
   const healthy = d?.status === "ok" && components.every((c) => c.status === "up");
   return { status: healthy ? "healthy" : "degraded", checkedAt: d?.checkedAt ?? null, components, ...(d?.security ? { security: d.security } : {}) };
 }

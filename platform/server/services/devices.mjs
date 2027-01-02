@@ -30,7 +30,7 @@ const NOT_TRUSTED = {
 };
 const FAIL_STATUSES = new Set(["fail", "failed", "noncompliant", "non_compliant", "error"]);
 
-export function createDeviceService({ db, audit, config, signingKey, policyRevision, now = () => new Date() }) {
+export function createDeviceService({ db, audit, config, signingKey, policyRevision, onReport, onEvents, now = () => new Date() }) {
   const ts = () => now().toISOString();
   const windowMs = config.timestampWindowSeconds * 1000;
 
@@ -220,6 +220,7 @@ export function createDeviceService({ db, audit, config, signingKey, policyRevis
       run(db, "DELETE FROM compliance WHERE device_id = ? AND id NOT IN (SELECT id FROM compliance WHERE device_id = ? ORDER BY id DESC LIMIT 50)", device.id, device.id);
       run(db, "UPDATE devices SET last_sync_at = ?, agent_version = COALESCE(?, agent_version), updated_at = ? WHERE id = ?", ts(), agentVersion, ts(), device.id);
     });
+    onReport?.(device, overall);
     return { accepted: true, apps: cleanApps.length, checks: checks.length, compliance: overall };
   }
 
@@ -236,6 +237,7 @@ export function createDeviceService({ db, audit, config, signingKey, policyRevis
     tx(db, () => {
       for (const r of rows) run(db, "INSERT INTO events(device_id, type, severity, occurred_at, received_at, data) VALUES (?,?,?,?,?,?)", device.id, r.type, r.severity, r.occurredAt, ts(), r.data);
     });
+    onEvents?.(device, rows);
     // Opt-in containment (AUTO_SUSPEND_ON_TAMPER=true): a critical tamper event from the agent suspends the device.
     // An administrator reviews and reactivates or revokes it; suspension blocks policy, packages and portal installs.
     const tamper = rows.find((r) => r.type.startsWith("tamper.") && r.severity === "critical");
