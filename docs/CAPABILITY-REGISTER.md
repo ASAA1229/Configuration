@@ -146,3 +146,8 @@ None of the 34 Enforced rows has been verified enforcing on a real endpoint.
 8. **CFG-SEC-04 (P1, Blocked):** no production code-signing certificate.
 9. **CFG-APP-02 (P1):** process blocking is a polling sweep and is unverified.
 10. **CFG-POL-07 / DEV-06 / AUD-04 (P2):** no policy rings, no remote actions, no SIEM export.
+
+
+## Evidence synchronization note — 2027-01-02
+
+2027-01-02 documentation sync: latest main commit 6b82dead. Existing capability classifications are retained; no open PRs/issues were returned. Merged production-safety work does not replace live identity, policy, security and recovery acceptance.
