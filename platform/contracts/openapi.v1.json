@@ -230,7 +230,7 @@
         "tags": [
           "MFA"
         ],
-        "summary": "Own MFA (TOTP) status",
+        "summary": "Own MFA (TOTP) status; step says what this sign-in still has to do: enroll, verify, provider, session or null",
         "operationId": "get_me_mfa",
         "responses": {
           "200": {

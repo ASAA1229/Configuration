@@ -131,26 +131,31 @@ function packageRollout(r, pkgInfo) {
 }
 
 // ---------------------------------------------------------------- supporting lookups (raw backend calls)
-async function lookups(ctx) {
-  // Always fresh: departments change rarely but a stale name next to a just-created department is worse than one extra GET.
-  const r = await ctx.call("GET", "/admin/departments", { query: { pageSize: 200 } });
-  return new Map((r?.items ?? []).map((d) => [d.id, d.name]));
+const DEPARTMENTS = ["/admin/departments", { pageSize: 500 }], POLICY_ASSIGNMENTS = ["/admin/policy-assignments", { pageSize: 500 }];
+// Department names by id. The list may be up to 30 seconds old; an id it does not know (added elsewhere) reads it again.
+async function lookups(ctx, ids = []) {
+  const names = (r) => new Map((r?.items ?? []).map((d) => [d.id, d.name]));
+  const known = names(await ctx.lookup(...DEPARTMENTS));
+  return ids.every((id) => known.has(id)) ? known : names(await ctx.lookup(...DEPARTMENTS, 0));
+}
+const departmentIds = (data) => [...JSON.stringify(data).matchAll(/"departmentId":"([^"]+)"|"targetType":"department","targetId":"([^"]+)"/g)].map((m) => m[1] ?? m[2]);
+
+// Starts the extra lists a page needs next to its own request instead of after it.
+export function warm(path, ctx) {
+  const start = (l, age) => { ctx.lookup(...l, age).catch(() => {}); };
+  if (EMP.test(path) || PKG.test(path) || POL.test(path)) start(DEPARTMENTS);
+  if (POL.test(path)) start(POLICY_ASSIGNMENTS, 2000);
 }
 
 async function employeeAssignments(ctx, empId) {
-  const dep = await lookups(ctx);
   const out = [];
-  const roles = await ctx.call("GET", "/admin/assignments", { query: { employeeId: empId } });
+  const [roles, pa, pk] = await Promise.all([ctx.call("GET", "/admin/assignments", { query: { employeeId: empId } }), ctx.lookup(...POLICY_ASSIGNMENTS, 2000), ctx.call("GET", "/admin/packages", { query: { pageSize: 500 } })]);
   for (const a of roles?.items ?? []) if (!a.employeeId || a.employeeId === empId) out.push({ id: `asg:${a.id}`, type: a.kind, name: a.value });
-  const pa = await ctx.call("GET", "/admin/policy-assignments", { query: { pageSize: 500 } });
   for (const a of pa?.items ?? []) if (a.targetType === "employee" && a.targetId === empId) out.push({ id: `pol:${a.id}`, type: "policy", name: a.policyName });
-  const pk = await ctx.call("GET", "/admin/packages", { query: { pageSize: 200 } });
-  for (const p of pk?.items ?? []) {
+  for (const p of pk?.items ?? []) { // the list carries each package's assignments
     if (p.revokedAt) continue;
-    const d = await ctx.call("GET", `/admin/packages/${enc(p.id)}`);
-    for (const a of d?.assignments ?? []) if (a.targetType === "employee" && a.targetId === empId) out.push({ id: `pkg:${a.id}`, type: "application", name: `${p.application} ${p.version}` });
+    for (const a of p.assignments ?? []) if (a.targetType === "employee" && a.targetId === empId) out.push({ id: `pkg:${a.id}`, type: "application", name: `${p.application} ${p.version}` });
   }
-  void dep;
   return out;
 }
 
@@ -299,12 +304,12 @@ export async function adaptResponse(path, data, ctx, query) {
 
   const needs = (re) => ctx && re.test(JSON.stringify(data));
   if (EMP.test(path)) {
-    const dep = needs(/"departmentId":"/) ? await lookups(ctx) : null;
+    const dep = needs(/"departmentId":"/) ? await lookups(ctx, departmentIds(data)) : null;
     const out = map((e) => employee(e, dep));
     if (!many && EMP.exec(path)[1] && ctx) {
       const id = data.id;
-      out.assignments = await employeeAssignments(ctx, id);
-      const devs = await ctx.call("GET", "/admin/devices", { query: { employeeId: id, pageSize: 100 } });
+      const [assignments, devs] = await Promise.all([employeeAssignments(ctx, id), ctx.call("GET", "/admin/devices", { query: { employeeId: id, pageSize: 100 } })]);
+      out.assignments = assignments;
       out.devices = (devs?.items ?? []).map(device);
     }
     return out;
@@ -321,7 +326,7 @@ export async function adaptResponse(path, data, ctx, query) {
 
   const pk = PKG.exec(path);
   if (pk) {
-    const dep = needs(/"targetType":"department"/) ? await lookups(ctx) : null;
+    const dep = needs(/"targetType":"department"/) ? await lookups(ctx, departmentIds(data)) : null;
     if (pk[2] === "/assign" && data.packageId) return { assignment: data, rollout: { ...data.rollout, total: undefined } };
     return map((p) => pkg(p, dep));
   }
@@ -338,8 +343,8 @@ export async function adaptResponse(path, data, ctx, query) {
   }
   const pm = POL.exec(path);
   if (pm) {
-    const pa = ctx ? (await ctx.call("GET", "/admin/policy-assignments", { query: { pageSize: 500 } }))?.items ?? [] : [];
-    const dep = pa.some((a) => a.targetType === "department") ? await lookups(ctx) : null;
+    const pa = ctx ? (await ctx.lookup(...POLICY_ASSIGNMENTS, 2000))?.items ?? [] : [];
+    const dep = pa.some((a) => a.targetType === "department") ? await lookups(ctx, departmentIds(pa)) : null;
     const assignmentsOf = (name) => pa.filter((a) => a.policyName === name).map((a) => policyAssign(a, dep));
     if (many) return many((p) => ({ ...p, id: p.name, activeVersionId: String(p.activeVersion), versionCount: typeof p.versions === "number" ? p.versions : (p.versions ?? []).length, versions: [], assignments: assignmentsOf(p.name), description: p.description ?? "" }));
     if (data.activeVersion !== undefined && Array.isArray(data.versions)) {

@@ -43,8 +43,8 @@ export async function render(ctx) {
       { label: "Compliance", render: complianceCell }, { label: "Last check-in", render: (r) => fmtAgo(r.lastCheckInAt) }, { label: "Status", render: (r) => badge(r.status) },
     ],
     load: ({ q, filters, page, pageSize }) => api.list("/admin/devices", { q, ...filters, page, pageSize }),
-    rowActions: (row, reload) => [btn("Details", () => showDetail(row)), ...deviceActionButtons(ctx, row, reload)],
+    rowActions: (row, reload) => [btn("Details", () => run(() => showDetail(row))), ...deviceActionButtons(ctx, row, reload)],
     emptyText: "No devices yet. Issue a token under Enrollment so an employee can register one.",
   });
-  return h("div", {}, pageHead("Devices", "Compliance, last check-in and approval for every enrolled device."), table.el);
+  return h("div", {}, pageHead("Devices", "Every enrolled device: compliance, last check-in and approval."), table.el);
 }

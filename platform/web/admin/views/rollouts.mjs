@@ -33,7 +33,7 @@ export async function render(ctx) {
     ] : [],
     emptyText: ctx.config.mock ? "No rollouts yet. Assigning a verified package from Packages starts one." : "No rollouts yet. Start one with Staged rollout on a verified package under Packages.",
   });
-  const timer = setInterval(() => { if (hasActive && !document.hidden) table.reload(); }, 5000);
+  const timer = setInterval(() => { if (hasActive && !document.hidden) table.reload({ quiet: true }); }, 5000);
   ctx.onLeave(() => clearInterval(timer));
-  return h("div", {}, pageHead("Rollouts", "Watch package deployments and stop or undo them.", btn("Refresh", () => table.reload(), { sm: false })), table.el);
+  return h("div", {}, pageHead("Rollouts", "Watch package deployments, and stop or undo them. Running ones update every 5 seconds.", btn("Refresh", () => table.reload(), { sm: false })), table.el);
 }

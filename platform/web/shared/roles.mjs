@@ -46,6 +46,10 @@ export const canViewAdmin = (roles) => can(roles, "admin.view");
 export const canUsePortal = (roles) => can(roles, "portal.view");
 export const isReadOnly = (roles) => canViewAdmin(roles) && !roles.includes(ROLE_ADMIN);
 
+const ROLE_NAMES = { [ROLE_ADMIN]: "administrator", [ROLE_HELPDESK]: "helpdesk", [ROLE_EMPLOYEE]: "employee" };
+// Plain name of a role; a role this platform does not know keeps its own name.
+export const roleName = (role) => (Object.hasOwn(ROLE_NAMES, role) ? ROLE_NAMES[role] : role);
+
 export function primaryRoleLabel(roles) {
   if (roles.includes(ROLE_ADMIN)) return "Administrator";
   if (roles.includes(ROLE_HELPDESK)) return "Helpdesk (limited)";

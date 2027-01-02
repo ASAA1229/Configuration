@@ -27,6 +27,10 @@ export function kv(pairs) {
 export function card(title, ...children) {
   return h("section", { class: "card", "aria-label": title }, title ? h("h2", {}, title) : null, ...children);
 }
+// A card whose heading has an action next to it.
+export function cardWith(title, action, ...children) {
+  return h("section", { class: "card", "aria-label": title }, h("div", { class: "card-head" }, h("h2", {}, title), action), ...children);
+}
 
 // A number with its label and one line of context. With href the whole card is a link. tone: ok, warn or bad.
 export function stat(label, value, { href, note, tone = "" } = {}) {

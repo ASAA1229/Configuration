@@ -1,33 +1,47 @@
 // Company portal: sign-in, then Apps, Install history, My devices.
 import { boot } from "/shared/boot.mjs";
 import { h, replaceChildren, fmtDate, fmtAgo, titleCase } from "/shared/dom.mjs";
-import { brand, initTheme, toast, toastError, badge, simpleTable } from "/shared/ui.mjs";
+import { brand, accountMenu, toast, toastError, badge, simpleTable, switchAccountButton } from "/shared/ui.mjs";
+import { createPages } from "/shared/pages.mjs";
+import { secondStep, stepFor } from "/shared/second-step.mjs";
+import { accountText } from "/shared/config.mjs";
 import { checkLabel, count as plural } from "/shared/wording.mjs";
 import { describeError } from "/shared/api.mjs";
-import { securityPage } from "/shared/security-page.mjs";
 import { actionFor, filterCatalog, defaultVersionId, hintFor, complianceSummary } from "./logic.mjs";
 
 const root = document.getElementById("root");
+let asking = false, askSecondStep = null;
 const { api, claims, oidc, config } = await boot({
+  onSecondFactor: (err) => askSecondStep?.(err),
   root, title: "Company portal", subtitle: "Company portal", requiredAction: "portal.view",
-  deniedMessage: "The company portal is for employees. If you work here and see this, ask the service desk to check your account.",
+  deniedMessage: "The company portal is for employees. The role is given in the sign-in service; a role label on the employee record does not count. If this is your work account, ask an administrator to add the role.",
+  other: { action: "admin.view", href: "/admin/", label: "Open the administrator dashboard instead" },
 });
 
 const PAGES = { apps: "Apps", history: "Install history", devices: "My devices", security: "Security" };
 const timers = [];
 const main = h("main", { id: "main", tabindex: "-1" });
-const nav = h("nav", { class: "pnav", "aria-label": "Main" }, Object.entries(PAGES).map(([k, t]) => h("a", { href: `#/${k}`, dataset: { route: k } }, t)));
-const themeBtn = h("button", { type: "button", class: "btn sm", "aria-pressed": "false" }, "Dark mode");
-replaceChildren(root,
-  h("a", { class: "skip-link", href: "#main", onclick: (e) => { e.preventDefault(); main.focus(); } }, "Skip to content"),
+const nav = h("nav", { class: "pnav", "aria-label": "Main" }, Object.entries(PAGES).filter(([k]) => k !== "security").map(([k, t]) => h("a", { href: `#/${k}`, dataset: { route: k } }, t)));
+const pages = createPages({ main, writes: api.writes });
+const account = accountMenu({ name: claims.name ?? accountText(claims), email: claims.email ?? claims.preferred_username, role: "Employee", oidc, links: [{ label: PAGES.security, href: "#/security", route: "security" }] });
+const shell = h("div", {},
+  h("a", { class: "skip-link", href: "#main", onclick: (e) => { e.preventDefault(); main.focus(); } }, "Skip to content"), pages.bar, pages.live,
   config.mock ? h("div", { class: "banner-test", role: "note" }, "MOCK MODE: TEMPORARY / TEST DATA. Nothing here is real.") : null,
-  h("header", { class: "pbar" }, brand("Company portal"), nav, h("span", { class: "spacer" }), h("span", { class: "small name" }, claims.name ?? "Signed in"), themeBtn,
-    h("button", { type: "button", class: "btn sm", onclick: () => oidc.logout() }, "Sign out")),
-  main);
-initTheme(themeBtn);
+  h("header", { class: "pbar" }, brand("Company portal"), nav, h("span", { class: "spacer" }), account), main);
+replaceChildren(root, shell);
 
-const loading = () => h("div", { class: "loading" }, "Loading…");
-const errBox = (e, retry) => h("div", { class: "alert bad", role: "alert" }, h("p", {}, describeError(e)), h("button", { type: "button", class: "btn sm", onclick: () => (retry ?? route)() }, "Try again"));
+// The server asks for the second step while the portal is open: ask for it here, then go on with the same page.
+askSecondStep = async (err) => {
+  if (asking || location.hash.startsWith("#/security")) return;
+  asking = true; pages.clear();
+  await secondStep(root, { api, oidc, subtitle: "Company portal", step: stepFor(err) });
+  asking = false; replaceChildren(root, shell); route();
+};
+
+const noRecord = () => h("div", { class: "card stack" }, h("h1", {}, "Your employee record is not active"),
+  h("p", {}, "You are signed in as ", h("strong", {}, accountText(claims)), ". The portal needs an active employee record with this email address. Ask an administrator to add or activate it under Employees."),
+  h("div", { class: "row" }, h("button", { type: "button", class: "btn primary", onclick: () => route() }, "Try again"), switchAccountButton(oidc, "btn")));
+const errBox = (e, retry) => e?.code === "employee_not_active" ? noRecord() : h("div", { class: "alert bad", role: "alert" }, h("p", {}, describeError(e)), h("button", { type: "button", class: "btn sm", onclick: () => (retry ?? route)() }, "Try again"));
 
 // ---------- Apps ----------
 async function appsPage(deviceId) {
@@ -47,7 +61,7 @@ async function appsPage(deviceId) {
       button.textContent = a.kind === "install" || a.kind === "update" ? `${a.label} ${app.name}` : a.label;
       button.disabled = a.disabled; button.className = `btn ${a.disabled ? "" : "primary"}`;
       button.setAttribute("aria-label", `${a.label} ${app.name}`);
-      note.textContent = a.reason ?? "";
+      note.textContent = a.reason ?? ""; note.hidden = !a.reason;
     };
     sel.addEventListener("change", () => { selected = sel.value; refresh(); });
     button.addEventListener("click", async () => {
@@ -60,11 +74,11 @@ async function appsPage(deviceId) {
       } catch (e) { toastError(e); refresh(); }
     });
     refresh();
-    const compat = app.blockedReason ? null : app.compatible ? badge("compatible", "ok") : badge("not compatible with your device", "bad");
+    const compat = app.blockedReason ? null : app.compatible ? null : badge("not compatible with your device", "bad");
     return h("article", { class: "card app-card" }, h("div", { class: "row between" }, h("h3", {}, app.name), badge(app.category, "info")),
-      h("p", { class: "small muted" }, app.vendor), h("p", {}, app.description),
+      app.vendor ? h("p", { class: "small muted" }, app.vendor) : null, app.description ? h("p", {}, app.description) : null,
       h("div", { class: "row" }, compat, app.deprecated ? badge("deprecated", "warn") : null, app.installedVersionId ? badge("installed", "ok") : null),
-      h("div", { class: "field" }, h("label", { for: `v-${app.id}` }, "Version"), sel), note, h("span", { class: "spacer" }), button);
+      app.versions.length > 1 ? h("div", { class: "field" }, h("label", { for: `v-${app.id}` }, "Version"), sel) : h("p", { class: "small muted" }, `Version ${app.versions[0]?.version ?? "not available"}`), note, h("span", { class: "spacer" }), button);
   }
 
   function draw() {
@@ -77,38 +91,39 @@ async function appsPage(deviceId) {
   const cat = h("select", { id: "app-cat", onchange: (e) => { state.category = e.target.value; draw(); } }, h("option", { value: "" }, "All categories"), categories.map((c) => h("option", { value: c }, c)));
   const compat = h("input", { id: "app-compat", type: "checkbox", onchange: (e) => { state.compatibleOnly = e.target.checked; draw(); } });
   // Installs go to one device; with several approved devices the employee chooses which.
-  const devSel = (data.devices?.length ?? 0) > 1 ? h("div", { class: "field" }, h("label", { for: "app-device" }, "Device"), h("select", { id: "app-device", onchange: (e) => show(() => appsPage(e.target.value)) }, data.devices.map((d) => h("option", { value: d.id, selected: d.id === data.device.id }, d.name)))) : null;
+  const devSel = (data.devices?.length ?? 0) > 1 ? h("div", { class: "field" }, h("label", { for: "app-device" }, "Device"), h("select", { id: "app-device", onchange: (e) => open("apps", () => appsPage(e.target.value)) }, data.devices.map((d) => h("option", { value: d.id, selected: d.id === data.device.id }, d.name)))) : null;
   draw();
-  return h("div", { class: "stack" }, h("h1", {}, "Apps"),
-    h("p", { class: "muted" }, data.device ? `Showing apps approved for you and compatible with ${data.device.name} (${data.device.os}).` : ["You do not have an approved device yet, so you cannot install apps. ", h("a", { href: "#/devices" }, "See My devices"), "."]),
+  return h("div", { class: "stack tight" }, h("h1", {}, "Apps"),
+    h("p", { class: "muted small" }, data.device ? `Showing apps approved for you and compatible with ${data.device.name} (${data.device.os}).` : ["You do not have an approved device yet, so you cannot install apps. ", h("a", { href: "#/devices" }, "See My devices"), "."]),
     data.device && data.notice ? h("div", { class: "alert warn", role: "status" }, data.notice) : null,
-    h("div", { class: "toolbar" }, devSel, h("div", { class: "field" }, h("label", { for: "app-q" }, "Search apps"), search), h("div", { class: "field" }, h("label", { for: "app-cat" }, "Category"), cat),
+    h("div", { class: "toolbar" }, devSel, h("div", { class: "field" }, h("label", { for: "app-q", class: "visually-hidden" }, "Search apps"), search), h("div", { class: "field" }, h("label", { for: "app-cat", class: "visually-hidden" }, "Category"), cat),
       h("div", { class: "field" }, h("label", { class: "inline-field", for: "app-compat" }, compat, "Only apps that work on my device"))), count, grid);
 }
 
 // ---------- History ----------
 async function historyPage() {
-  const body = h("div"); let timer;
+  const body = h("div"); let timer, left = false, shown = null;
   async function load() {
     try {
       const d = await api.get("/portal/history");
       const open = d.items.some((r) => ["requested", "in_progress"].includes(r.status));
-      replaceChildren(body, d.items.length ? simpleTable("Newest first", ["App", "Version", "Type", "Device", "Requested", "Status", "Message"],
+      const same = JSON.stringify(d.items) === shown; shown = JSON.stringify(d.items);
+      if (!same) replaceChildren(body, d.items.length ? simpleTable("Newest first", ["App", "Version", "Type", "Device", "Requested", "Status", "Message"],
         d.items.map((r) => [h("strong", {}, r.applicationName), r.version, titleCase(r.action), r.deviceName ?? "—", fmtDate(r.requestedAt), badge(r.status), r.message || "—"]))
         : h("div", { class: "empty card" }, h("p", {}, "You have not requested any installs yet."), h("a", { class: "btn primary", href: "#/apps" }, "Browse apps")));
-      clearTimeout(timer); if (open && body.isConnected !== false) timer = setTimeout(load, 3000);
-    } catch (e) { replaceChildren(body, errBox(e, load)); }
+      clearTimeout(timer); if (open && !left) timer = setTimeout(load, 3000);
+    } catch (e) { if (shown === null) throw e; shown = ""; replaceChildren(body, errBox(e, load)); }
   }
-  timers.push(() => clearTimeout(timer));
+  timers.push(() => { left = true; clearTimeout(timer); });
   await load();
-  return h("div", { class: "stack" }, h("h1", {}, "Install history"), h("p", { class: "muted" }, "Requests are carried out by the agent on your device. This page updates while something is in progress."), body);
+  return h("div", { class: "stack tight" }, h("h1", {}, "Install history"), h("p", { class: "muted small" }, "The agent on your device carries out your requests. This page updates by itself."), body);
 }
 
 // ---------- Devices ----------
 async function devicesPage() {
   const me = await api.get("/portal/me");
-  return h("div", { class: "stack" }, h("h1", {}, "My devices"),
-    h("p", { class: "muted" }, `${me.employee.name} · ${me.employee.department ?? "No department"} · ${me.employee.email}`),
+  return h("div", { class: "stack tight" }, h("h1", {}, "My devices"),
+    h("p", { class: "muted small" }, `${me.employee.name} · ${me.employee.department ?? "No department"} · ${me.employee.email}`),
     me.devices.length ? h("div", { class: "grid cols-2" }, me.devices.map((d) => {
       const s = complianceSummary(d);
       return h("article", { class: "card" }, h("div", { class: "row between" }, h("h2", {}, d.name), badge(d.status)),
@@ -119,23 +134,16 @@ async function devicesPage() {
 }
 
 // ---------- Router ----------
-let seq = 0;
-async function show(page) {
-  const mine = ++seq;
-  replaceChildren(main, loading());
-  try {
-    const el = await page();
-    if (mine !== seq) return;
-    replaceChildren(main, el); main.focus({ preventScroll: true });
-  } catch (e) { if (mine === seq) replaceChildren(main, errBox(e)); }
-}
+const LOAD = { apps: () => appsPage(), history: historyPage, devices: devicesPage, security: async () => (await import("/shared/security-page.mjs")).securityPage(api) };
+const open = (key, load = LOAD[key]) => pages.show({ key: `#/${key}`, title: PAGES[key], load, onError: (e) => errBox(e), keep: key !== "security" }); // keys and recovery codes are never kept
 async function route() {
+  if (asking) return;
   timers.splice(0).forEach((f) => f());
   const name = location.hash.replace(/^#\/?/, "").split(/[/?]/)[0];
-  const key = PAGES[name] ? name : "apps";
-  for (const a of nav.querySelectorAll("a")) { if (a.dataset.route === key) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+  const key = Object.hasOwn(PAGES, name) ? name : "apps";
+  for (const a of shell.querySelectorAll("a[data-route]")) { if (a.dataset.route === key) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
   document.title = `${PAGES[key]} · Configuration Company Portal`;
-  await show({ apps: () => appsPage(), history: historyPage, devices: devicesPage, security: () => securityPage(api) }[key]);
+  await open(key);
 }
 addEventListener("hashchange", route);
 route();
