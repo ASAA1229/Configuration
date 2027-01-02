@@ -281,7 +281,7 @@ test("keyboard: the account menu opens, closes with Escape and gives the focus b
   assert.equal(await page.textContent(".visually-hidden[role=status]"), "Audit loaded");
   // Somebody who moved on while a page was loading keeps the focus.
   await page.route("**/api/v1/admin/devices?*", async (r) => { await new Promise((f) => setTimeout(f, 400)); await r.continue(); });
-  await page.click('nav.sidebar a[data-route="devices"]'); await button.focus();
+  await page.click('nav.sidebar a[data-route="devices"]'); await page.waitForSelector("main#main[aria-busy]"); await button.focus();
   await page.waitForSelector('main#main:not([aria-busy]) h1:text-is("Devices")');
   assert.match(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), /Account and settings/);
   await button.click(); await page.getByRole("button", { name: "Sign out" }).click();
