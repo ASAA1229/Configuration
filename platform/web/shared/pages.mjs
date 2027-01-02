@@ -27,6 +27,7 @@ export function createPages({ main, writes = () => 0, now = () => Date.now() }) 
   async function show({ key, title, load, onError, keep = true }) {
     const mine = ++seq, refresh = key === current;
     const old = refresh ? null : recall(key);
+    const focused = globalThis.document?.activeElement;
     let timer = null;
     bar.classList.add("on"); main.setAttribute("aria-busy", "true");
     if (old) { old.inert = true; put(old, true); globalThis.scrollTo?.(0, 0); } // visible at once, usable when it is current
@@ -40,7 +41,10 @@ export function createPages({ main, writes = () => 0, now = () => Date.now() }) 
     current = failed ? null : key;
     kept.delete(key);
     if (keep && !failed) { kept.set(key, { el, writes: writes(), at: now() }); if (kept.size > KEEP_MAX) kept.delete(kept.keys().next().value); }
-    if (!refresh) { globalThis.scrollTo?.(0, 0); main.focus({ preventScroll: true }); live.textContent = failed ? "" : `${title} loaded`; }
+    if (!refresh) { globalThis.scrollTo?.(0, 0);
+      const at = globalThis.document?.activeElement; // somebody who went on to another control keeps the focus there
+      if (!at || at === focused || at === globalThis.document.body) main.focus({ preventScroll: true });
+      live.textContent = failed ? "" : `${title} loaded`; }
     return true;
   }
   return { show, bar, live, clear: () => { kept.clear(); current = null; } };

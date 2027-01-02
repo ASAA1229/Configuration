@@ -279,6 +279,11 @@ test("keyboard: the account menu opens, closes with Escape and gives the focus b
   await page.focus('nav.sidebar a[data-route="audit"]'); await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.activeElement?.id === "main");
   assert.equal(await page.textContent(".visually-hidden[role=status]"), "Audit loaded");
+  // Somebody who moved on while a page was loading keeps the focus.
+  await page.route("**/api/v1/admin/devices?*", async (r) => { await new Promise((f) => setTimeout(f, 400)); await r.continue(); });
+  await page.click('nav.sidebar a[data-route="devices"]'); await button.focus();
+  await page.waitForSelector('main#main:not([aria-busy]) h1:text-is("Devices")');
+  assert.match(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), /Account and settings/);
   await button.click(); await page.getByRole("button", { name: "Sign out" }).click();
   await page.waitForSelector("text=Sign in with your company account");
   await ctx.close();
@@ -297,7 +302,7 @@ test("motion: 120 to 220 ms, and none with prefers-reduced-motion; loading a pag
   await page.evaluate(() => { location.hash = "#/devices"; }); await page.waitForSelector('main#main:not([aria-busy]) h1:text-is("Devices")'); // a page not seen before
   assert.equal((await motion())[0], "none");
   await page.click('nav.sidebar a[data-route="employees"]');
-  await page.getByRole("button", { name: "Add employee" }).click(); await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Add employee" }).click(); await page.waitForSelector("dialog[open]"); await page.keyboard.press("Escape");
   await page.waitForFunction(() => !document.querySelector("dialog"));
   await ctx.close();
 });
